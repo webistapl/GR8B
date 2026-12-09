@@ -1,0 +1,237 @@
+﻿@model Gr8B.ViewModels.SalesQuotationTableVM
+
+@{
+    ViewBag.Title = $"Oferta: {Model.Quotation.QuotationId}";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="content-header mb-3">
+    <h1 class="m-0">
+        <i class="fas fa-file-invoice-dollar"></i> @ViewBag.Title
+        <small class="text-muted ms-2">@Model.Quotation.SalesQuotationStatusNavigation?.StatusCode</small>
+    </h1>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body pb-2 pt-3">
+        <div class="row gx-2">
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-calendar-alt text-secondary mr-1"></i> Data oferty
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.QuotationDate:yyyy-MM-dd</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-calendar-check text-secondary mr-1"></i> Ważna do
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.ValidUntilDate:yyyy-MM-dd</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-user text-secondary mr-1"></i> Kontrahent
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.Cust?.CustName</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-briefcase text-secondary mr-1"></i> Projekt
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.Project?.ProjName</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-coins text-secondary mr-1"></i> Waluta
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.CurrencyCodeNavigation?.CurrencyCode</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-hourglass text-secondary mr-1"></i> Status
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Quotation.SalesQuotationStatusNavigation?.StatusName</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="p-2 text-end">
+    <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine">
+        <i class="fas fa-plus"></i> Dodaj linię
+    </button>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header bg-light font-weight-bold">
+        <i class="fas fa-stream text-secondary"></i> Linie oferty (edycja in-line)
+    </div>
+    <div class="card-body p-0">
+        <form id="quotationLinesForm">
+            <table class="table table-sm table-hover m-0 align-middle">
+                <thead class="thead-light">
+                    <tr>
+                        <th>LP</th>
+                        <th>Kod towaru</th>
+                        <th>Opis</th>
+                        <th style="width: 90px;">Ilość</th>
+                        <th style="width: 120px;">Cena</th>
+                        <th style="width: 90px;">Rabat</th>
+                        <th>Kwota</th>
+                        <th class="text-center">Akcja</th>
+                    </tr>
+                </thead>
+                <tbody id="quotationLinesBody">
+                    @foreach (var line in Model.Lines)
+                    {
+                        <tr data-line-id="@line.RecId">
+                            <td>@line.LineNum</td>
+                            <td><input class="form-control form-control-sm line-desc" value="@line.ItemId" /></td>
+                            <td><input class="form-control form-control-sm line-desc" value="@line.Description" /></td>
+                            <td><input class="form-control form-control-sm line-qty" value="@line.SalesQty" /></td>
+                            <td><input class="form-control form-control-sm line-price" value="@line.SalesPrice" /></td>
+                            <td><input class="form-control form-control-sm line-discount" value="@line.LineDiscountPercent" /></td>
+                            <td class="text-end total-cell" id="Total_@line.RecId">@line.LineAmount.ToString("C")</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="@line.RecId">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body text-end">
+        <strong>Kwota brutto:</strong>
+        <span id="TotalAmount" class="ms-2 text-primary fw-bold">
+            @Model.TotalAmount?.ToString("C") ?? "0,00 zł"
+        </span>
+    </div>
+</div>
+@section Scripts {
+    <script>
+                const quotationId = parseInt('@Model.Quotation.RecId');
+                let newLineCounter = -1;
+
+                // Toast helper
+                function showToast(message, success = true) {
+                    const toast = $(`<div class="toast align-items-center text-white ${success ? 'bg-success' : 'bg-danger'} border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                        <div class="d-flex">
+                            <div class="toast-body">${message}</div>
+                            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                        </div>
+                    </div>`).appendTo('body');
+
+                    const bsToast = new bootstrap.Toast(toast[0]);
+                    bsToast.show();
+                    setTimeout(() => toast.remove(), 5000);
+                }
+
+                // Dodaj nową linię
+                $('#btnAddLine').on('click', function () {
+                    const lineId = newLineCounter--;
+                    const row = $(`
+        <tr data-line-id="${lineId}" style="display:none;">
+            <td>•</td>
+            <td><input name="ItemId" class="form-control form-control-sm line-desc" /></td>
+            <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
+            <td><input name="Qty" type="number" class="form-control form-control-sm line-qty" value="1" min="0.01" step="0.01" /></td>
+            <td><input name="SalesPrice" type="number" class="form-control form-control-sm line-price" value="0.00" step="0.01" /></td>
+            <td><input name="DiscountPercentage" type="number" class="form-control form-control-sm line-discount" value="0" min="0" max="100" step="0.01" /></td>
+            <td class="total-cell text-end" id="Total_${lineId}">0,00 zł</td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="${lineId}">
+                    <i class="fas fa-check"></i>
+                </button>
+            </td>
+        </tr>`);
+                    $('#quotationLinesBody').append(row);
+                    row.fadeIn(200);
+                });
+
+                // Przeliczanie pojedynczej linii
+                $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
+                    const row = $(this).closest('tr');
+                    const lineId = row.data('line-id');
+                    const quotationId = 1;
+                    const qty = parseFloat(row.find('.line-qty').val()) || 0;
+                    const price = parseFloat(row.find('.line-price').val()) || 0;
+                    const discount = parseFloat(row.find('.line-discount').val()) || 0;
+
+                    const total = qty * price * (1 - discount / 100);
+                    $(`#Total_${lineId}`).text(total.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+
+                    updateQuotationTotal();
+                });
+
+                // Zapis linii (nowa lub edytowana)
+                $('#quotationLinesBody').on('click', '.btn-save-line', function () {
+                    const button = $(this);
+                    const lineId = button.data('id');
+                    const row = $(`tr[data-line-id="${lineId}"]`);
+                    const quotationId = 1;
+                    const qty = parseFloat(row.find('.line-qty').val()) || 0;
+                    const discount = parseFloat(row.find('.line-discount').val()) || 0;
+
+                    if (qty <= 0) {
+                        showToast("Ilość musi być większa niż 0", false);
+                        return;
+                    }
+                    if (discount > 100) {
+                        showToast("Rabat nie może przekraczać 100%", false);
+                        return;
+                    }
+                    debugger;
+                    const data = {
+                        RecId: lineId,
+                        QuotationId: quotationId,
+                        Qty: qty,
+                        SalesPrice: parseFloat(row.find('.line-price').val()) || 0,
+                        DiscountPercentage: discount,
+                        Description: row.find('.line-desc').val() || ''
+                    };
+                    debugger;
+                    const url = lineId < 0
+                        ? '@Url.Action("AddLineAjax", "SalesQuotationTables")'
+                        : '@Url.Action("UpdateLineInline", "SalesQuotationTables")';
+
+                    button.prop('disabled', true);
+
+                    $.ajax({
+                        url: url,
+                        type: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify(data)
+                    }).done(function (result) {
+                        $(`#Total_${lineId}`).text(result.total || result.formattedTotal);
+
+                        if (lineId < 0 && result.id) {
+                            row.attr('data-line-id', result.id);
+                            row.find('.btn-save-line').data('id', result.id);
+                            row.find('td:first').text(result.lineNumber || '•');
+                        }
+
+                        showToast("Zapisano linię ✔️");
+                        updateQuotationTotal();
+                    }).fail(function () {
+                        showToast("Błąd zapisu linii ❌", false);
+                    }).always(function () {
+                        button.prop('disabled', false);
+                    });
+                });
+
+                // Przelicz łączną kwotę brutto
+                function updateQuotationTotal() {
+                    let sum = 0;
+                    $('.total-cell').each(function () {
+                        const val = $(this).text().replace(/[^\d,]/g, '').replace(',', '.');
+                        sum += parseFloat(val) || 0;
+                    });
+                    $('#TotalAmount').text(sum.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+                }
+    </script>
+}

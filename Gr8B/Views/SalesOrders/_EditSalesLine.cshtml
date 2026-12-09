@@ -1,0 +1,84 @@
+﻿@model Gr8B.DTO.SalesOrderLineEditDto
+
+<form id="lineEditForm" data-id="@Model.RecId">
+    <div class="form-row">
+        <div class="form-group col-md-4">
+            <label for="Qty" data-toggle="tooltip" title="Zamawiana ilość">Ilość</label>
+            <input asp-for="Qty" class="form-control" />
+            <span asp-validation-for="Qty" class="text-danger small"></span>
+        </div>
+        <div class="form-group col-md-4">
+            <label for="SalesPrice" data-toggle="tooltip" title="Cena jednostkowa sprzedaży">Cena</label>
+            <input asp-for="SalesPrice" class="form-control" />
+            <span asp-validation-for="SalesPrice" class="text-danger small"></span>
+        </div>
+        <div class="form-group col-md-4">
+            <label for="DiscountPercentage" data-toggle="tooltip" title="Rabat w %">Rabat</label>
+            <input asp-for="DiscountPercentage" class="form-control" />
+            <span asp-validation-for="DiscountPercentage" class="text-danger small"></span>
+        </div>
+        <div class="form-group col-md-4">
+            <label for="DiscountAmount" data-toggle="tooltip" title="Rabat kwotowy">Rabat</label>
+            <input asp-for="DiscountAmount" class="form-control" />
+            <span asp-validation-for="DiscountAmount" class="text-danger small"></span>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label for="Description" data-toggle="tooltip" title="Komentarz linii">Opis</label>
+        <input asp-for="Description" class="form-control" />
+    </div>
+
+    <button type="submit" class="btn btn-success">
+        <i class="fas fa-save"></i> Zapisz
+    </button>
+</form>
+
+
+
+@section Scripts {
+    <script>
+
+            $(document).on('submit', '#lineEditForm', function (e) {
+            e.preventDefault();
+            console.log('xxxxxxx');
+            const form = $(this);
+            const lineId = form.data('id');
+            const data = form.serialize();
+
+            $.ajax({
+                url: '/SalesOrder/EditLine',
+                type: 'POST',
+                data: data,
+                success: function (response) {
+                    $('#lineModal').modal('hide');
+
+                    const row = $(`tr[data-line-id="${lineId}"]`);
+                    row.find('.qty-cell').text(response.qty);
+                    row.find('.price-cell').text(response.price.toFixed(2));
+                    row.find('.discount-cell').text(response.discount + '%');
+                    row.find('.total-cell').text(response.total);
+
+                    toastr.success('Zmieniono linię zamówienia');
+                },
+                error: function (xhr) {
+                    if (xhr.status === 400) {
+                        const errors = xhr.responseJSON;
+                        form.find('.text-danger').empty();
+                        for (const key in errors) {
+                            form.find(`[data-valmsg-for="${key}"]`).text(errors[key][0]);
+                        }
+                    } else {
+                        toastr.error('Błąd podczas zapisu.');
+                    }
+                }
+            });
+        });
+
+        // tooltip init
+        $(function () {
+            $('[data-toggle="tooltip"]').tooltip();
+        });
+
+    </script>
+}

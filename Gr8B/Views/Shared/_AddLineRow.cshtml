@@ -1,0 +1,17 @@
+﻿@model Gr8B.ViewModels.SalesQuotationLineVM
+
+<tr data-line-id="@Model.RecId">
+    <td>•</td>
+    <td><input name="ItemName" class="form-control form-control-sm" /></td>
+    <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
+    <td><input type="number" name="Qty" class="form-control form-control-sm line-qty" value="1" /></td>
+    <td><input type="number" name="SalesPrice" class="form-control form-control-sm line-price" value="0.00" /></td>
+    <td><input type="number" name="DiscountPercentage" class="form-control form-control-sm line-discount" value="0" /></td>
+    <td class="total-cell text-end" id="Total_@Model.RecId">0,00 zł</td>
+    <td>Nowa</td>
+    <td class="text-center">
+        <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="@Model.RecId">
+            <i class="fas fa-check"></i>
+        </button>
+    </td>
+</tr>

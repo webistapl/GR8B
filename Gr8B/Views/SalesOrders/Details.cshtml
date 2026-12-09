@@ -1,0 +1,233 @@
+﻿@model Gr8B.ViewModels.SalesOrderVM
+@using Gr8B.Engine
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+
+@{
+    ViewBag.Title = $"Zamówienie: {Model.SalesOrderId}";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css" />
+}
+
+<div class="mt-4">
+    @if (ViewBag.CanCreateInvoice)
+    {
+        <form asp-action="CreateInvoice" method="post" class="mt-3">
+            <input type="hidden" name="salesOrderId" value="@Model.RecId" />
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-file-invoice"></i> Utwórz fakturę
+            </button>
+        </form>
+    }
+    else
+    {
+        <div class="alert alert-info mt-3">
+            Nie można utworzyć faktury dla tego zamówienia
+        </div>
+    }
+</div>
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger mt-3">@TempData["ErrorMessage"]</div>
+}
+
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body pb-2 pt-3">
+        <div class="row gx-2">
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-calendar-alt text-secondary mr-1"></i> Data zamówienia
+                </label>
+                <div class="form-control-plaintext py-1">@Model.CreatedDate?.ToString("yyyy-MM-dd")</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-user text-secondary mr-1"></i> Klient
+                </label>
+                <div class="form-control-plaintext py-1">@Model.Cust?.CustName</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-user-tie text-secondary mr-1"></i> Przedstawiciel
+                </label>
+                <div class="form-control-plaintext py-1">@Model.SalesRep?.FullName</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-cubes text-secondary mr-1"></i> Typ zamówienia
+                </label>
+                <div class="form-control-plaintext py-1">@Model.OrderType?.TypeName</div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-coins text-secondary mr-1"></i> Kwota brutto
+                </label>
+                <div class="form-control-plaintext py-1 font-weight-bold text-primary" id="TotalAmount">
+                    @Model.TotalAmount?.ToString("C")
+                </div>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-truck text-secondary mr-1"></i> Wysyłka
+                </label>
+                <div class="form-control-plaintext py-1">@Model.ExpectedShipDate?.ToString("yyyy-MM-dd")</div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Description))
+        {
+            <div class="mt-2">
+                <label class="text-muted small mb-0">
+                    <i class="fas fa-sticky-note text-secondary mr-1"></i> Opis
+                </label>
+                <p class="text-body small mb-0">@Model.Description</p>
+            </div>
+        }
+    </div>
+</div>
+<div class="p-2 text-right">
+    <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine">
+        <i class="fas fa-plus"></i> Dodaj linię
+    </button>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header bg-light font-weight-bold">
+        <i class="fas fa-stream text-secondary"></i> Linie zamówienia (edycja in-line)
+    </div>
+    <div class="card-body p-0">
+        <form id="orderLinesForm">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover m-0 align-middle">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>LP</th>
+                            <th>Produkt</th>
+                            <th>Opis</th>
+                            <th style="width: 90px;">Ilość</th>
+                            <th style="width: 120px;">Cena</th>
+                            <th style="width: 90px;">Rabat</th>
+                            <th>Kwota</th>
+                            <th>Status</th>
+                            <th class="text-center">Akcja</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <tbody id="orderLinesBody">
+                            @* istniejące linie *@
+                    </tbody>
+                        @foreach (var line in Model.SalesOrderLines) //in ViewBag.Lines as List<Gr8B.ViewModels.SalesOrderLineVM>)
+                        {
+                            <tr data-line-id="@line.RecId">
+                                <td>@line.LineNumber</td>
+                                <td>@line.Item?.ItemName</td>
+                                <td>@line.Description</td>
+                                <td>
+                                    <input name="Qty" value="@line.Qty" class="form-control form-control-sm line-qty" data-id="@line.RecId" />
+                                </td>
+                                <td>
+                                    <input name="SalesPrice" value="@line.SalesPrice.ToString("0.##")" class="form-control form-control-sm line-price" data-id="@line.RecId" />
+                                </td>
+                                <td>
+                                    <input name="DiscountPercentage" value="@line.DiscountPercentage" class="form-control form-control-sm line-discount" data-id="@line.RecId" />
+                                </td>
+                                <td class="total-cell text-right" id="Total_@line.RecId">
+                                    @line.TotalLineAmount?.ToString("C")
+                                </td>
+                                <td>@line.SalesLineStatus</td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="@line.RecId">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <script>
+        $(function () {
+            $('.btn-save-line').on('click', function () {
+                const lineId = $(this).data('id');
+                const row = $(`tr[data-line-id="${lineId}"]`);
+
+                const data = {
+                    RecId: lineId,
+                    Qty: row.find('.line-qty').val(),
+                    SalesPrice: row.find('.line-price').val(),
+                    DiscountPercentage: row.find('.line-discount').val()
+                };
+
+                $.post('/SalesOrders/UpdateLineInline', data)
+                    .done(function (result) {
+                        $(`#Total_${lineId}`).text(result.formattedTotal);
+                    })
+                    .fail(function () {
+                        alert('Błąd zapisu linii.');
+                    });
+            });
+        });
+
+
+
+                 let newLineCounter = -1;
+
+            $('#btnAddLine').on('click', function () {
+                const lineId = newLineCounter--;
+                const row = `
+        <tr data-line-id="${lineId}">
+            <td>•</td>
+            <td><input name="ItemName" class="form-control form-control-sm" /></td>
+            <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
+            <td><input type="number" name="Qty" class="form-control form-control-sm line-qty" value="1" /></td>
+            <td><input type="number" name="SalesPrice" class="form-control form-control-sm line-price" value="0.00" /></td>
+            <td><input type="number" name="DiscountPercentage" class="form-control form-control-sm line-discount" value="0" /></td>
+            <td class="total-cell text-right" id="Total_${lineId}">0,00 zł</td>
+            <td>Nowa</td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="${lineId}">
+                    <i class="fas fa-check"></i>
+                </button>
+            </td>
+        </tr>`;
+                $('#orderLinesBody').append(row);
+            });
+
+
+
+             $('#orderLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
+        const row = $(this).closest('tr');
+        const lineId = row.data('line-id');
+
+        const qty = parseFloat(row.find('.line-qty').val()) || 0;
+        const price = parseFloat(row.find('.line-price').val()) || 0;
+        const discount = parseFloat(row.find('.line-discount').val()) || 0;
+
+        const total = qty * price * (1 - discount / 100);
+        $(`#Total_${lineId}`).text(total.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+
+        updateOrderTotal();
+    });
+
+    function updateOrderTotal() {
+        let sum = 0;
+        $('.total-cell').each(function () {
+            const val = $(this).text().replace(/[^\d,]/g, '').replace(',', '.');
+            sum += parseFloat(val) || 0;
+        });
+        $('#TotalAmount').text(sum.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+    }
+
+
+
+    </script>
+}

@@ -1,0 +1,67 @@
+﻿<script>
+        let newLineCounter = -1;
+
+        $('#btnAddLine').on('click', function () {
+            const lineId = newLineCounter--;
+            const row = `
+    <tr data-line-id="${lineId}">
+        <td>•</td>
+        <td><input name="ItemName" class="form-control form-control-sm" /></td>
+        <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
+        <td><input type="number" name="Qty" class="form-control form-control-sm line-qty" value="1" /></td>
+        <td><input type="number" name="SalesPrice" class="form-control form-control-sm line-price" value="0.00" /></td>
+        <td><input type="number" name="DiscountPercentage" class="form-control form-control-sm line-discount" value="0" /></td>
+        <td class="total-cell text-end" id="Total_${lineId}">0,00 zł</td>
+        <td>Nowa</td>
+        <td class="text-center">
+            <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="${lineId}">
+                <i class="fas fa-check"></i>
+            </button>
+        </td>
+    </tr>`;
+            $('#quotationLinesBody').append(row);
+        });
+
+        $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
+            const row = $(this).closest('tr');
+            const lineId = row.data('line-id');
+
+            const qty = parseFloat(row.find('.line-qty').val()) || 0;
+            const price = parseFloat(row.find('.line-price').val()) || 0;
+            const discount = parseFloat(row.find('.line-discount').val()) || 0;
+
+            const total = qty * price * (1 - discount / 100);
+            $(`#Total_${lineId}`).text(total.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+
+            updateQuotationTotal();
+        });
+
+        $('#quotationLinesBody').on('click', '.btn-save-line', function () {
+            const lineId = $(this).data('id');
+            const row = $(`tr[data-line-id="${lineId}"]`);
+
+            const data = {
+                RecId: lineId,
+                Qty: row.find('.line-qty').val(),
+                SalesPrice: row.find('.line-price').val(),
+                DiscountPercentage: row.find('.line-discount').val()
+            };
+
+            $.post('/SalesQuotationTables/UpdateLineInline', data)
+                .done(function (result) {
+                    $(`#Total_${lineId}`).text(result.formattedTotal);
+                })
+                .fail(function () {
+                    alert('Błąd zapisu linii.');
+                });
+        });
+
+        function updateQuotationTotal() {
+            let sum = 0;
+            $('.total-cell').each(function () {
+                const val = $(this).text().replace(/[^\d,]/g, '').replace(',', '.');
+                sum += parseFloat(val) || 0;
+            });
+            $('#TotalAmount').text(sum.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
+        }
+</script>

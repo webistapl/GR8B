@@ -1,0 +1,108 @@
+﻿@model Gr8B.ViewModels.InventCreateVM
+
+<form asp-action="@ViewData["FormAction"]" method="post" class="modern-form">
+    @if (Model.Invent.RecId != 0)
+    {
+        <input type="hidden" asp-for="Invent.RecId" />
+    }
+
+    <ul class="nav nav-tabs mb-3" id="inventTabs" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link active" id="product-tab" data-toggle="tab" href="#product" role="tab">Produkt</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" id="dimensions-tab" data-toggle="tab" href="#dimensions" role="tab">Wymiary i cena</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" id="other-tab" data-toggle="tab" href="#other" role="tab">Pozostałe</a>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="inventTabContent">
+        <div class="tab-pane fade show active" id="product" role="tabpanel">
+            <div class="form-row">
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.ItemId"></label>
+                    <input asp-for="Invent.ItemId" class="form-control" />
+                    <span asp-validation-for="Invent.ItemId" class="text-danger"></span>
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.ItemName"></label>
+                    <input asp-for="Invent.ItemName" class="form-control" />
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.Ean">EAN</label>
+                    <input asp-for="Invent.Ean" class="form-control" />
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.IsActive">Aktywny?</label>
+                    <select asp-for="Invent.IsActive" class="form-control">
+                        <option value="true">Tak</option>
+                        <option value="false">Nie</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="dimensions" role="tabpanel">
+            <div class="form-row">
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.Length"></label>
+                    <input asp-for="Invent.Length" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.Width"></label>
+                    <input asp-for="Invent.Width" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.Height"></label>
+                    <input asp-for="Invent.Height" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.Weight"></label>
+                    <input asp-for="Invent.Weight" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.PackQty"></label>
+                    <input asp-for="Invent.PackQty" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.PalletQty"></label>
+                    <input asp-for="Invent.PalletQty" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.Price"></label>
+                    <input asp-for="Invent.Price" class="form-control" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="Invent.CurrencyId">Waluta</label>
+                    <select asp-for="Invent.CurrencyId" class="form-control" asp-items="Model.CurrencyList"></select>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="other" role="tabpanel">
+            <div class="form-row">
+                <div class="form-group col-md-4">
+                    <label asp-for="Invent.VendorId">Dostawca</label>
+                    <select asp-for="Invent.VendorId" class="form-control" asp-items="Model.VendorList"></select>
+                </div>
+                <div class="form-group col-md-4">
+                    <label asp-for="Invent.InventGroupId">Grupa</label>
+                    <select asp-for="Invent.InventGroupId" class="form-control" asp-items="Model.GroupList"></select>
+                </div>
+                <div class="form-group col-md-4">
+                    <label asp-for="Invent.InventTypeId">Typ produktu</label>
+                    <select asp-for="Invent.InventTypeId" class="form-control" asp-items="Model.TypeList"></select>
+                </div>
+                <div class="form-group col-md-4">
+                    <label asp-for="Invent.UnitId">Jednostka</label>
+                    <select asp-for="Invent.UnitId" class="form-control" asp-items="Model.UnitList"></select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-success mt-3"><i class="fas fa-save"></i> Zapisz</button>
+    <a asp-action="Index" class="btn btn-secondary ml-2 mt-3"><i class="fas fa-arrow-left"></i> Powrót</a>
+</form>

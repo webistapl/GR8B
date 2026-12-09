@@ -1,0 +1,187 @@
+﻿@model Gr8B.ViewModels.ProjTableVM
+
+@{
+    ViewBag.Title = "Szczegóły projektu";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css" />
+}
+
+<div class="content-header mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <h1><i class="fas fa-info-circle text-info"></i> Szczegóły projektu</h1>
+        </div>
+        <div class="col-md-6 text-right">
+            <a asp-action="Edit" asp-route-id="@Model.RecId" class="btn btn-primary">
+                <i class="fas fa-edit"></i> Edytuj
+            </a>
+            <a asp-action="Index" class="btn btn-outline-secondary ml-2">
+                <i class="fas fa-arrow-left"></i> Powrót
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Numer projektu</label>
+                <div class="form-control-plaintext font-weight-bold">@Model.ProjId</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Nazwa</label>
+                <div class="form-control-plaintext">@Model.ProjName</div>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Klient</label>
+                <div class="form-control-plaintext">@Model.CustomerName</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Kierownik</label>
+                <div class="form-control-plaintext">@Model.ManagerName</div>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Status</label>
+                <div class="form-control-plaintext">@Model.ProjStatusNavigation?.Name ?? "-"</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Typ projektu</label>
+                <div class="form-control-plaintext">@Model.ProjTypeName</div>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Data rozpoczęcia</label>
+                <div class="form-control-plaintext">@Model.StartDate?.ToString("yyyy-MM-dd")</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Data zakończenia</label>
+                <div class="form-control-plaintext">@Model.EndDate?.ToString("yyyy-MM-dd")</div>
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Postęp</label>
+                <div class="form-control-plaintext">@Model.ProgressPercent ?? 0 %</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="text-muted">Budżet</label>
+                <div class="form-control-plaintext">@Model.BudgetAmount?.ToString("C")</div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Model.Description))
+        {
+            <hr />
+            <div class="mb-2">
+                <label class="text-muted">Opis</label>
+                <p class="text-body">@Model.Description</p>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- 🔗 Sekcja dokumentów powiązanych -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-light font-weight-bold">
+        <i class="fas fa-folder-open text-secondary"></i> Dokumenty powiązane z projektem
+    </div>
+    <div class="card-body">
+        <ul class="nav nav-tabs mb-3" id="projectDocsTabs" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link active" id="sales-tab" data-toggle="tab" href="#sales" role="tab">Zamówienia sprzedaży</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="activities-tab" data-toggle="tab" href="#activities" role="tab">Aktywności</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="timesheet-tab" data-toggle="tab" href="#timesheet" role="tab">Rejestracja czasu</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="costs-tab" data-toggle="tab" href="#costs" role="tab">Koszty</a>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="projectDocsTabsContent">
+            <div class="tab-pane fade show active" id="sales" role="tabpanel">
+                @if (Model.SalesOrders?.Any() == true)
+                {
+                    <ul class="list-group">
+                        @foreach (var so in Model.SalesOrders)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-file-invoice-dollar mr-2"></i> Zamówienie: <strong>@so.SalesOrderId</strong></span>
+                                <small class="text-muted">@so.ExpectedShipDate?.ToString("yyyy-MM-dd")</small>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="text-muted">Brak zamówień sprzedaży.</div>
+                }
+            </div>
+
+            <div class="tab-pane fade" id="activities" role="tabpanel">
+                @if (Model.ProjActivities?.Any() == true)
+                {
+                    <ul class="list-group">
+                        @foreach (var a in Model.ProjActivities)
+                        {
+                            <li class="list-group-item">
+                                <strong>@a.ActivityName</strong> – @a.StartDate?.ToString("yyyy-MM-dd")
+                                <br /><small class="text-muted">@a.ActivityName</small>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="text-muted">Brak aktywności.</div>
+                }
+            </div>
+            <!--
+            <div class="tab-pane fade" id="timesheet" role="tabpanel">
+                if (Model.TimeRegistrations?.Any() == true)
+                {
+                    <ul class="list-group">
+                        foreach (var t in Model.TimeRegistrations)
+                        {
+                            <li class="list-group-item">
+                                <strong>t.EmployeeName</strong> – t.Hours godzin dnia t.Date?.ToString("yyyy-MM-dd")
+                                <br /><small class="text-muted">t.Comment</small>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="text-muted">Brak zarejestrowanych godzin.</div>
+                }
+            </div>-->
+            <!--
+            <div class="tab-pane fade" id="costs" role="tabpanel">
+                if (Model.ProjectCosts?.Any() == true)
+                {
+                    <ul class="list-group">
+                        foreach (var c in Model.ProjectCosts)
+                        {
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span><i class="fas fa-coins mr-1"></i> c.CostType – c.Description</span>
+                                <strong>c.Amount?.ToString("C")</strong>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="text-muted">Brak danych kosztowych.</div>
+                }
+            </div>-->
+        </div>
+    </div>
+</div>

@@ -1,0 +1,87 @@
+﻿@using Microsoft.AspNetCore.Mvc.Rendering
+@model IEnumerable<Gr8B.Models.MenuItem>
+@{
+    string currentCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    Func<string[], string> showIfActive = (ctrls) => ctrls.Contains(currentCtrl) ? "collapse show" : "collapse";
+    Func<string, string> isActive = (ctrl) => ctrl == currentCtrl ? "active font-weight-bold text-white" : "text-muted";
+}
+
+<ul class="navbar-nav bg-gradient-primary sidebar sidebar-dark accordion" id="accordionSidebar">
+
+    <!-- Brand -->
+    <a class="sidebar-brand d-flex align-items-center justify-content-center" href="/Home">
+        <div class="sidebar-brand-icon rotate-n-15"><i class="fas fa-cubes"></i></div>
+        <div class="sidebar-brand-text mx-3">GR8B<sup>ERP</sup></div>
+    </a>
+    
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="User" asp-action="Index">
+            <i class="fas fa-users-cog"></i> Użytkownicy
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Roles" asp-action="Index">
+            <i class="fas fa-users-cog"></i> Role
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="SalesQuotationTables" asp-action="Index">
+            <i class="fas fa-file-invoice-dollar"></i>
+            <span>Oferty sprzedaży</span>
+        </a>
+    </li>
+    @foreach (var menuGroup in Model.Where(m => m.ParentId == null).GroupBy(m => m.MenuGroup))
+    {
+        foreach (var item in menuGroup)
+        {
+            if (item.IsHeader)
+            {
+                <!-- Nagłówek grupy -->
+                <div class="sidebar-heading small">
+                    @item.Title
+                </div>
+            }
+            else if (string.IsNullOrEmpty(item.CollapseTarget))
+            {
+                <!-- Prosty link -->
+                <li class="nav-item @(currentCtrl == item.Url.Trim('/') ? "active" : "")">
+                    <a class="nav-link" href="@item.Url">
+                        @if (!string.IsNullOrEmpty(item.Icon))
+                        {
+                            <i class="@item.Icon"></i>
+                        }
+                        <span>@item.Title</span>
+                    </a>
+                </li>
+            }
+            else
+            {
+                <!-- Rozwijane menu -->
+                <li class="nav-item">
+                    <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#@item.CollapseTarget" aria-expanded="false">
+                        @if (!string.IsNullOrEmpty(item.Icon))
+                        {
+                            <i class="@item.Icon"></i>
+                        }
+                        <span>@item.Title</span>
+                    </a>
+                    <div id="@item.CollapseTarget" class="@showIfActive(item.InverseParent.Select(c => c.Url.Split('/')[1]).ToArray())" data-parent="#accordionSidebar">
+                        <div class="bg-white py-2 collapse-inner rounded small">
+                            @foreach (var child in item.InverseParent.OrderBy(c => c.OrderPosition))
+                            {
+                                if (child.IsHeader)
+                                {
+                                    <h6 class="collapse-header">@child.Title</h6>
+                                }
+                                else
+                                {
+                                    <a class="collapse-item @isActive(child.Url.Split('/')[1])" href="@child.Url">@child.Title</a>
+                                }
+                            }
+                        </div>
+                    </div>
+                </li>
+            }
+        }
+    }
+</ul>

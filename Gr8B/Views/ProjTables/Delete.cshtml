@@ -1,0 +1,102 @@
+﻿@model Gr8B.ViewModels.ProjTableVM
+
+@{
+    ViewBag.Title = "Usuń projekt";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css" />
+}
+
+<div class="content-header mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <h1><i class="fas fa-trash-alt text-danger"></i> Usuń projekt</h1>
+        </div>
+        <div class="col-md-6 text-right">
+            <a asp-action="Index" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Powrót
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+
+        @if (TempData["DeleteError"] != null)
+        {
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle"></i> @TempData["DeleteError"]
+            </div>
+        }
+
+        <p class="lead">
+            Czy na pewno chcesz usunąć projekt: <strong>@Model.ProjName</strong> (@Model.ProjId)?
+        </p>
+
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <label class="text-muted">Nazwa projektu</label>
+                <div class="form-control-plaintext">@Model.ProjName</div>
+            </div>
+            <div class="col-md-6">
+                <label class="text-muted">Numer projektu</label>
+                <div class="form-control-plaintext">@Model.ProjId</div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="text-muted">Klient</label>
+                <div class="form-control-plaintext">@Model.CustomerName</div>
+            </div>
+            <div class="col-md-6">
+                <label class="text-muted">Kierownik</label>
+                <div class="form-control-plaintext">@Model.ManagerName</div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="text-muted">Typ projektu</label>
+                <div class="form-control-plaintext">@Model.ProjTypeName</div>
+            </div>
+            <div class="col-md-6">
+                <label class="text-muted">Status</label>
+                <div class="form-control-plaintext">
+                    @Model.ProjStatusNavigation?.Name ?? "Nieznany"
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="text-muted">Data utworzenia</label>
+                <div class="form-control-plaintext">
+                    @Model.CreatedDate.ToString("yyyy-MM-dd")
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="text-muted">Postęp [%]</label>
+                <div class="form-control-plaintext">
+                    @(Model.ProgressPercent ?? 0) %
+                </div>
+            </div>
+        </div>
+
+        <form asp-action="Delete" method="post">
+            <input type="hidden" asp-for="RecId" />
+            <div class="text-right">
+                <button type="submit" class="btn btn-danger">
+                    <i class="fas fa-trash-alt"></i> Tak, usuń projekt
+                </button>
+                <a asp-action="Index" class="btn btn-outline-secondary ml-2">Anuluj</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('[data-toggle="tooltip"]').tooltip();
+            $('.toast').toast('show');
+        });
+    </script>
+}

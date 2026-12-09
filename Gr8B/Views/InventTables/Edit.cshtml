@@ -1,0 +1,26 @@
+﻿@model Gr8B.ViewModels.InventCreateVM
+
+@{
+    ViewData["FormAction"] = "Edit";
+    ViewBag.Title = "Edytuj produkt";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<h1><i class="fas fa-edit"></i> Edytuj produkt</h1>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger">
+        <ul>
+            @foreach (var state in ViewData.ModelState.Values)
+            {
+                foreach (var err in state.Errors)
+                {
+                    <li>@err.ErrorMessage</li>
+                }
+            }
+        </ul>
+    </div>
+}
+
+<partial name="_InventForm" model="Model" />

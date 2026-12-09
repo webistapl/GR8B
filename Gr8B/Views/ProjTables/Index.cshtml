@@ -1,0 +1,164 @@
+﻿@model IEnumerable<Gr8B.ViewModels.ProjTableVM>
+
+@{
+    ViewBag.Title = "Zarządzanie projektami";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+<link rel="stylesheet" href="~/css/sb-admin-2.css" />
+<style>
+    .status-badge {
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    }
+
+    .status-active {
+    background-color: #d4edda;
+    color: #155724;
+    }
+
+    .status-pending {
+    background-color: #fff3cd;
+    color: #856404;
+    }
+
+    .status-inactive {
+    background-color: #f8d7da;
+    color: #721c24;
+    }
+</style>
+}
+
+<div class="content-header mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <h1><i class="fas fa-project-diagram"></i> Kartoteka projektów</h1>
+        </div>
+        <div class="col-md-6 text-right">
+            <a asp-action="Create" class="btn btn-success">
+                <i class="fas fa-plus"></i> Dodaj projekt
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+
+        <!-- 🔍 Filtry -->
+        <form method="get" asp-action="Index" class="form-inline mb-4">
+            <label for="statusFilter" class="mr-2">Status:</label>
+            <select name="statusFilter" class="form-control mr-3" asp-items="ViewBag.StatusList">
+                <option value="">-- Wszystkie --</option>
+            </select>
+
+            <label for="customerFilter" class="mr-2">Klient:</label>
+            <select name="customerFilter" class="form-control mr-3" asp-items="ViewBag.CustomerList">
+                <option value="">-- Wszyscy --</option>
+            </select>
+
+            <label for="managerFilter" class="mr-2">Kierownik:</label>
+            <select name="managerFilter" class="form-control mr-3" asp-items="ViewBag.ManagerList">
+                <option value="">-- Wszyscy --</option>
+            </select>
+
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="fas fa-filter"></i> Filtruj
+            </button>
+        </form>
+
+        <!-- 📋 Tabela -->
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover" id="projectsTable">
+                <thead class="thead-light">
+                    <tr>
+                        <th>Numer</th>
+                        <th>Nazwa</th>
+                        <th>Klient</th>
+                        <th>Kierownik</th>
+                        <th>Typ</th>
+                        <th>Status</th>
+                        <th>Postęp</th>
+                        <th>Budżet</th>
+                        <th>Data utworzenia</th>
+                        <th>Akcje</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model)
+                    {
+                        <tr>
+                            <td>@p.ProjId</td>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@p.RecId">@p.ProjName</a>
+                            </td>
+                            <td>@p.Cust.CustAlias</td>
+                            <td>@p.Manager.FullName</td>
+                            <td>@p.ProjTypeNavigation.TypeName</td>
+                            <td>
+                                @{
+                                    var css = p.ProjStatus switch
+                                    {
+                                        0 => "status-active",
+                                        1 => "status-pending",
+                                        2 => "status-inactive",
+                                        _ => "badge-secondary"
+                                    };
+                                    var text = p.ProjStatusNavigation.Name;
+                                }
+                                <span class="status-badge @css">@text</span>
+                            </td>
+                            <td>
+                                @((p.ProgressPercent ?? 0).ToString() + " %")
+                            </td>
+                            <td>
+                                @((p.BudgetAmount ?? 0).ToString("C"))
+                            </td>
+                            <td>@p.CreatedDate.ToString("yyyy-MM-dd")</td>
+                            <td class="text-center">
+                                <div class="btn-group btn-group-sm">
+                                    <a asp-action="Edit" asp-route-id="@p.RecId" class="btn btn-sm btn-primary" title="Edytuj">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a asp-action="Details" asp-route-id="@p.RecId" class="btn btn-sm btn-info" title="Szczegóły">
+                                        <i class="fas fa-info-circle"></i>
+                                    </a>
+                                    <a asp-action="Delete" asp-route-id="@p.RecId" class="btn btn-sm btn-danger" title="Usuń">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('#projectsTable').DataTable({
+                language: {
+                    url: '//cdn.datatables.net/plug-ins/1.10.21/i18n/Polish.json'
+                },
+                order: [[8, "desc"]],
+                columnDefs: [{ orderable: false, targets: [9] }]
+            });
+
+            $('[data-toggle="tooltip"]').tooltip();
+        });
+
+        $(function () {
+            $('[data-toggle="tooltip"]').tooltip();
+        });
+    </script>
+}
+
+
+

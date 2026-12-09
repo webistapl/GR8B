@@ -1,0 +1,175 @@
+﻿@model Gr8B.ViewModels.InventCreateVM
+
+@{
+    ViewBag.Title = "Dodaj produkt";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <style>
+        .modern-form .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .modern-form label {
+            font-weight: 600;
+        }
+
+        .modern-form input, .modern-form select {
+            border-radius: 0.5rem;
+        }
+    </style>
+}
+
+<div class="content-header mb-3">
+    <h1><i class="fas fa-plus-circle"></i> Dodaj nowy produkt</h1>
+</div>
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger">
+        <ul>
+            @foreach (var modelState in ViewData.ModelState.Values)
+            {
+                foreach (var error in modelState.Errors)
+                {
+                    <li>@error.ErrorMessage</li>
+                }
+            }
+        </ul>
+    </div>
+}
+<div class="card shadow-sm">
+    <div class="card-body">
+        <form asp-action="Create" method="post" class="modern-form">
+
+            <!-- Zakładki -->
+            <ul class="nav nav-tabs mb-3" id="productTabs" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link active" id="basic-tab" data-bs-toggle="tab" href="#basic" role="tab">Dane podstawowe</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" id="dimensions-tab" data-bs-toggle="tab" href="#dimensions" role="tab">Wymiary i ilości</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" id="price-tab" data-bs-toggle="tab" href="#price" role="tab">Ceny i waluty</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" id="relations-tab" data-bs-toggle="tab" href="#relations" role="tab">Przynależność i status</a>
+                </li>
+            </ul>
+
+            <!-- Zawartość zakładek -->
+            <div class="tab-content" id="productTabContent">
+
+                <!-- Dane podstawowe -->
+                <div class="tab-pane fade show active" id="basic" role="tabpanel">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.ItemId"></label>
+                            <input asp-for="Invent.ItemId" class="form-control" />
+                            <span asp-validation-for="Invent.ItemId" class="text-danger"></span>
+                        </div>
+
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.ItemName"></label>
+                            <input asp-for="Invent.ItemName" class="form-control" />
+                        </div>
+
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.Ean">EAN</label>
+                            <input asp-for="Invent.Ean" class="form-control" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Wymiary i ilości -->
+                <div class="tab-pane fade" id="dimensions" role="tabpanel">
+                    <div class="form-row">
+                        <div class="form-group col-md-3">
+                            <label asp-for="Invent.Length"></label>
+                            <input asp-for="Invent.Length" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-3">
+                            <label asp-for="Invent.Width"></label>
+                            <input asp-for="Invent.Width" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-3">
+                            <label asp-for="Invent.Height"></label>
+                            <input asp-for="Invent.Height" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-3">
+                            <label asp-for="Invent.Weight"></label>
+                            <input asp-for="Invent.Weight" class="form-control" />
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.PackQty"></label>
+                            <input asp-for="Invent.PackQty" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.PalletQty"></label>
+                            <input asp-for="Invent.PalletQty" class="form-control" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ceny i waluty -->
+                <div class="tab-pane fade" id="price" role="tabpanel">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.Price"></label>
+                            <input asp-for="Invent.Price" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.CurrencyId">Waluta</label>
+                            <select asp-for="Invent.CurrencyId" class="form-control" asp-items="Model.CurrencyList"></select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Przynależność i status -->
+                <div class="tab-pane fade" id="relations" role="tabpanel">
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.VendorId">Dostawca</label>
+                            <select asp-for="Invent.VendorId" class="form-control" asp-items="Model.VendorList"></select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.InventGroupId">Grupa</label>
+                            <select asp-for="Invent.InventGroupId" class="form-control" asp-items="Model.GroupList"></select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.InventTypeId">Typ produktu</label>
+                            <select asp-for="Invent.InventTypeId" class="form-control" asp-items="Model.TypeList"></select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.UnitId">Jednostka</label>
+                            <select asp-for="Invent.UnitId" class="form-control" asp-items="Model.UnitList"></select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label asp-for="Invent.IsActive">Aktywny?</label>
+                            <select asp-for="Invent.IsActive" class="form-control">
+                                <option value="true">Tak</option>
+                                <option value="false">Nie</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr />
+            <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Zapisz</button>
+            <a asp-action="Index" class="btn btn-secondary ml-2"><i class="fas fa-arrow-left"></i> Powrót</a>
+        </form>
+
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

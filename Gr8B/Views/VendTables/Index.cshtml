@@ -1,0 +1,82 @@
+﻿@model IEnumerable<Gr8B.Models.VendTable>
+
+@{
+    ViewData["Title"] = "Index";
+}
+    <div class="card-header p-1">
+        <h6 class="m-0 font-weight-bold text-primary">Dostawcy</h6>
+    </div>
+    <div class="card-header m-1">
+        <a asp-action="Create">
+            <i class="fa fa-plus" aria-hidden="true"></i> new
+        </a>        
+    </div>
+
+
+<table id="vendTable" class="display">
+    <thead>
+        <tr>
+            <th>
+                @Html.DisplayNameFor(model => model.VendAlias)
+            </th>
+           <!-- <th>
+                Html.DisplayNameFor(model => model.VendName)
+            </th>
+            <th>
+                Html.DisplayNameFor(model => model.Nip)
+            </th>
+            <th>
+                Html.DisplayNameFor(model => model.Zip)
+            </th>
+            <th>
+                Html.DisplayNameFor(model => model.Street)
+            </th>
+            <th>
+                Html.DisplayNameFor(model => model.City)
+            </th>
+            <th>
+                Html.DisplayNameFor(model => model.Country)
+            </th>-->
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    </tbody>
+</table>
+
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <script>
+        $(document).ready(function () {
+            $('#vendTable').DataTable({
+                processing: true,
+                serverSide: true,
+                ajax: {
+                    url: '@Url.Action("LoadData", "VendTables")',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: function (d) {
+                        return JSON.stringify(d);
+                    }
+                },
+                columns: [
+                    { data:"salesOrderId" },
+                    { data:"description" },
+                    { data:"custAlias" },
+                    { data:"createdDate" },
+                    { data:"oznumber" },
+                    { data:"createdUser" },
+                    { data:"salesOrderStatus" },
+                    { data:"extSalesOrderId" },
+                    { data:"salesmanEmail" },
+                    { data:"projName" }
+                ],
+                language: {
+                    url: "//cdn.datatables.net/plug-ins/1.13.6/i18n/pl.json"
+                }
+            });
+        });
+    </script>
+}

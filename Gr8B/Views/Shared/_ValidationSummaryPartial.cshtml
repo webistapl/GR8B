@@ -1,0 +1,18 @@
+﻿@{
+    var modelState = ViewData.ModelState;
+}
+
+@if (!modelState.IsValid)
+{
+    <div class="alert alert-danger">
+        <ul>
+            @foreach (var state in modelState.Values)
+            {
+                foreach (var err in state.Errors)
+                {
+                    <li>@err.ErrorMessage</li>
+                }
+            }
+        </ul>
+    </div>
+}

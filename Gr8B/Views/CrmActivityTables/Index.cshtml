@@ -1,0 +1,62 @@
+﻿@model IEnumerable<Gr8B.Models.CrmActivityTable>
+
+@{
+    ViewBag.Title = "Lista interakcji z klientem";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css">
+}
+
+<div class="content-header">
+    <div class="container-fluid">
+        <div class="row mb-2">
+            <div class="col-sm-6">
+                <h1 class="m-0"><i class="fas fa-shopping-cart"></i> Interakcje z klientami</h1>
+            </div>
+            <div class="col-sm-6 text-right">
+                <a href="@Url.Action("Create", "CrmActivityTables")" class="btn btn-success" data-toggle="tooltip" title="Dodaj nową interakcję">
+                    <i class="fas fa-plus"></i> Nowa aktywność CRM
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+<form method="get" asp-action="Index" class="form-inline mb-3">
+    <div class="form-group mr-2">
+        <label for="salesRepId" class="mr-1">Handlowiec:</label>
+        <select name="salesRepId" class="form-control" asp-items="ViewBag.SalesRepList">
+            <option value="">-- Wszyscy --</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-outline-primary">
+        <i class="fas fa-filter"></i> Filtruj
+    </button>
+</form>
+
+
+<div class="card">
+    <div class="card-body p-0">
+        <div id="activityTable">
+            @Html.Partial("_CrmActivityTable", Model)
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('[data-toggle="tooltip"]').tooltip();
+        });
+
+              $(document).on("click", "a.sort-link, .pagination a", function (e) {
+            e.preventDefault();
+            const url = $(this).attr("href");
+            $.get(url, function (data) {
+                $("#activityTable").html(data);
+            });
+        });
+    </script>
+}

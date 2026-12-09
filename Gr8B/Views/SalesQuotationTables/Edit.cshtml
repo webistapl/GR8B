@@ -1,0 +1,125 @@
+﻿@model Gr8B.Models.SalesQuotationTable
+
+@{
+    ViewBag.Title = "Edycja oferty sprzedaży";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="content-header">
+    <div class="container-fluid">
+        <h1 class="m-0">
+            <i class="fas fa-file-invoice-dollar"></i> @ViewBag.Title
+            <small class="text-muted ms-2">[ @Model.QuotationId ]</small>
+        </h1>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="card-body">
+        <form asp-action="Edit">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="RecId" />
+            <input type="hidden" asp-for="QuotationId" />
+            <input type="hidden" asp-for="CreatedBy" />
+            <input type="hidden" asp-for="CreatedDateTime" />
+
+
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <!-- Numer oferty + status -->
+            <div class="alert alert-light border d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <strong>Numer oferty:</strong> @Model.QuotationId <br />
+                    <strong>Status:</strong>
+                    <span class="badge bg-secondary">
+                        @Model.SalesQuotationStatusNavigation?.StatusCode ?? "Brak statusu"
+                    </span>
+                </div>
+                <div class="text-muted small text-end">
+                    <div>Utworzono: @Model.CreatedDateTime.ToLocalTime().ToString("g")</div>
+                    @if (Model.ModifiedDateTime != null)
+                    {
+                        <div>Zmodyfikowano: @Model.ModifiedDateTime?.ToLocalTime().ToString("g")</div>
+                    }
+                </div>
+            </div>
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-danger">
+                    <ul>
+                        @foreach (var state in ViewData.ModelState)
+                        {
+                            foreach (var error in state.Value.Errors)
+                            {
+                                <li><strong>@state.Key:</strong> @error.ErrorMessage</li>
+                            }
+                        }
+                    </ul>
+                </div>
+            }
+            <!-- Reszta pól: jak w Create -->
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="QuotationDate"></label>
+                        <input asp-for="QuotationDate" type="date" class="form-control" />
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="ValidUntilDate"></label>
+                        <input asp-for="ValidUntilDate" type="date" class="form-control" />
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="CustId"></label>
+                        <select asp-for="CustId" class="form-control" asp-items="ViewBag.CustId"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="ProjectId"></label>
+                        <select asp-for="ProjectId" class="form-control" asp-items="ViewBag.ProjectId"></select>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="CurrencyCode"></label>
+                        <select asp-for="CurrencyCode" class="form-control" asp-items="ViewBag.CurrencyCode"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="SalesQuotationStatus"></label>
+                        <select asp-for="SalesQuotationStatus" class="form-control" asp-items="ViewBag.SalesQuotationStatus"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="PaymentTerms"></label>
+                        <select asp-for="PaymentTerms" class="form-control" asp-items="ViewBag.PaymentTerms"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="DeliveryTermsId"></label>
+                        <select asp-for="DeliveryTermsId" class="form-control" asp-items="ViewBag.DeliveryTermsId"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group mt-3">
+                <label asp-for="Notes"></label>
+                <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
+            </div>
+
+            <div class="form-group text-end mt-4">
+                <a asp-action="Index" class="btn btn-secondary">Anuluj</a>
+                <button type="submit" class="btn btn-primary">Zapisz zmiany</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

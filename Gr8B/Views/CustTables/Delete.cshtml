@@ -1,0 +1,89 @@
+﻿@model Gr8B.Models.CustTable
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewBag.Title = "Usuń klienta";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css">
+}
+
+<div class="container mt-4">
+    <div class="card shadow-lg">
+        <div class="card-header bg-danger text-white">
+            <h3 class="m-0"><i class="fas fa-trash-alt"></i> Usuń klienta</h3>
+        </div>
+        <div class="card-body">
+            <p class="alert alert-warning">
+                Czy na pewno chcesz usunąć tego klienta? Tej operacji nie można cofnąć.
+            </p>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <dl class="row">
+                        <dt class="col-sm-4">Alias:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.CustAlias)</dd>
+
+                        <dt class="col-sm-4">Nazwa:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.CustName)</dd>
+
+                        <dt class="col-sm-4">NIP:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Nip)</dd>
+
+                        <dt class="col-sm-4">Kod pocztowy:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Zip)</dd>
+
+                        <dt class="col-sm-4">Miasto:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.City)</dd>
+                    </dl>
+                </div>
+                <div class="col-md-6">
+                    <dl class="row">
+                        <dt class="col-sm-4">Kraj:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Country)</dd>
+
+                        <dt class="col-sm-4">Email:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.Email)</dd>
+
+                        <dt class="col-sm-4">Telefon:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.PhoneNumber)</dd>
+
+                        <dt class="col-sm-4">Typ klienta:</dt>
+                        <dd class="col-sm-8">@Html.DisplayFor(model => model.CustomerType.TypeName)</dd>
+
+                        <dt class="col-sm-4">Aktywny:</dt>
+                        <dd class="col-sm-8">
+                            @if (Model.IsActive)
+                            {
+                                <span class="badge badge-success">Tak</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-secondary">Nie</span>
+                            }
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+
+            <form asp-action="Delete">
+                <input type="hidden" asp-for="RecId" />
+                <div class="text-right">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-trash-alt"></i> Usuń
+                    </button>
+                    <a asp-action="Index" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Powrót
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

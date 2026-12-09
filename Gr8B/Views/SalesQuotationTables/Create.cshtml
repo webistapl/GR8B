@@ -1,0 +1,112 @@
+﻿@model Gr8B.Models.SalesQuotationTable
+
+@{
+    ViewBag.Title = "Nowa oferta sprzedaży";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="content-header">
+    <div class="container-fluid">
+        <h1 class="m-0"><i class="fas fa-file-invoice-dollar"></i> @ViewBag.Title</h1>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="card-body">
+        <form asp-action="Create">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="row">
+                <!-- Sekcja 1: Daty -->
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="QuotationDate" class="control-label"></label>
+                        <input asp-for="QuotationDate" type="date" class="form-control" />
+                        <span asp-validation-for="QuotationDate" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="ValidUntilDate" class="control-label"></label>
+                        <input asp-for="ValidUntilDate" type="date" class="form-control" />
+                        <span asp-validation-for="ValidUntilDate" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <!-- Sekcja 2: Kontrahent i warunki -->
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="CustId" class="control-label"></label>
+                        <select asp-for="CustId" class="form-control" asp-items="ViewBag.CustId"></select>
+                        <span asp-validation-for="CustId" class="text-danger"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="SalesQuotationStatus" class="control-label"></label>
+                        <select asp-for="SalesQuotationStatus" class="form-control" asp-items="ViewBag.SalesQuotationStatus"></select>
+                        <span asp-validation-for="SalesQuotationStatus" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="PaymentTerms" class="control-label"></label>
+                        <select asp-for="PaymentTerms" class="form-control" asp-items="ViewBag.PaymentTerms">
+                            <option value="">-- Wybierz --</option>
+                        </select>
+                        <span asp-validation-for="PaymentTerms" class="text-danger"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="DeliveryTermsId" class="control-label"></label>
+                        <select asp-for="DeliveryTermsId" class="form-control" asp-items="ViewBag.DeliveryTermsId">
+                            <option value="">-- Wybierz --</option>
+                        </select>
+                        <span asp-validation-for="DeliveryTermsId" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <!-- Sekcja 3: Waluta i projekt -->
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="CurrencyCode" class="control-label"></label>
+                        <select asp-for="CurrencyCode" class="form-control" asp-items="ViewBag.CurrencyCode"></select>
+                        <span asp-validation-for="CurrencyCode" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label asp-for="ProjectId" class="control-label"></label>
+                        <select asp-for="ProjectId" class="form-control" asp-items="ViewBag.ProjectId">
+                            <option value="">-- Wybierz --</option>
+                        </select>
+                        <span asp-validation-for="ProjectId" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sekcja 4: Uwagi -->
+            <div class="form-group">
+                <label asp-for="Notes" class="control-label"></label>
+                <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Notes" class="text-danger"></span>
+            </div>
+
+            <!-- Akcje -->
+            <div class="form-group text-end mt-4">
+                <a asp-action="Index" class="btn btn-secondary">Anuluj</a>
+                <button type="submit" class="btn btn-primary">Zapisz</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

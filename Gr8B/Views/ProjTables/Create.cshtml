@@ -1,0 +1,132 @@
+﻿@model Gr8B.ViewModels.ProjTableVM
+
+@{
+    ViewBag.Title = "Nowy projekt";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/sb-admin-2.css" />
+}
+
+<div class="content-header mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <h1><i class="fas fa-plus-circle"></i> Nowy projekt</h1>
+        </div>
+        <div class="col-md-6 text-right">
+            <a asp-action="Index" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Wróć do listy
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <form asp-action="Create" method="post" novalidate>
+            <div class="form-group">
+                <label asp-for="ProjName"></label>
+                <input asp-for="ProjName" class="form-control" />
+                <span asp-validation-for="ProjName" class="text-danger"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Description"></label>
+                <textarea asp-for="Description" class="form-control"></textarea>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group col-md-6">
+                    <label asp-for="CustId"></label>
+                    <select asp-for="CustId" class="form-control" asp-items="Model.CustomerOptions"></select>
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="VendId"></label>
+                    <select asp-for="VendId" class="form-control" asp-items="Model.VendorOptions"></select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group col-md-4">
+                    <label asp-for="ManagerId"></label>
+                    <select asp-for="ManagerId" class="form-control" asp-items="Model.ManagerOptions"></select>
+                </div>
+                <div class="form-group col-md-4">
+                    <label asp-for="ProjType"></label>
+                    <select asp-for="ProjType" class="form-control" asp-items="Model.ProjTypeOptions"></select>
+                </div>
+                <div class="form-group col-md-4">
+                    <label asp-for="ProjStatus"></label>
+                    <select asp-for="ProjStatus" class="form-control" asp-items="Model.ProjStatusOptions"></select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group col-md-3">
+                    <label asp-for="StartDate"></label>
+                    <input asp-for="StartDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="EndDate"></label>
+                    <input asp-for="EndDate" class="form-control" type="date" />
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="ProjPriority"></label>
+                    <select asp-for="ProjPriority" class="form-control" asp-items="Model.ProjPriorityOptions"></select>
+                </div>
+                <div class="form-group col-md-3">
+                    <label asp-for="ProgressPercent"></label>
+                    <input asp-for="ProgressPercent" class="form-control" type="number" min="0" max="100" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="BudgetAmount"></label>
+                <input asp-for="BudgetAmount" class="form-control" />
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Notes"></label>
+                <textarea asp-for="Notes" class="form-control"></textarea>
+            </div>
+
+            <div class="form-check mb-3">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label"></label>
+            </div>
+
+            <div class="text-right">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Zapisz
+                </button>
+                <a asp-action="Index" class="btn btn-outline-secondary ml-2">Anuluj</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+    @section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        $(function () {
+            $('[name="ProjName"]').on('blur', function () {
+                const input = $(this);
+                const name = input.val();
+                const feedback = $('<div class="text-danger small mt-1 projName-feedback"></div>');
+                input.next('.projName-feedback').remove();
+
+                if (name.length === 0)
+                    return;
+
+                $.get('@Url.Action("IsProjNameAvailable", "ProjTables")', { projName: name })
+                    .done(function (isAvailable) {
+                        if (!isAvailable) {
+                            input.after(feedback.text("Taka nazwa projektu już istnieje."));
+                        }
+                    });
+            });
+        });
+    </script>
+}

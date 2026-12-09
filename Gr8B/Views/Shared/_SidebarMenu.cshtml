@@ -1,0 +1,116 @@
+﻿@using Microsoft.AspNetCore.Mvc.Rendering
+
+@functions {
+    bool IsActive(string ctrl) => ViewContext.RouteData.Values["controller"]?.ToString() == ctrl;
+    string CollapseClass(params string[] ctrls) =>
+        ctrls.Contains(ViewContext.RouteData.Values["controller"]?.ToString()) ? "collapse show" : "collapse";
+}
+
+<ul class="navbar-nav bg-dark sidebar sidebar-dark accordion" id="accordionSidebar">
+
+    <!-- Brand -->
+    <a class="sidebar-brand d-flex align-items-center justify-content-center" href="/">
+        <div class="sidebar-brand-icon"><i class="fas fa-cubes"></i></div>
+        <div class="sidebar-brand-text mx-3">GR8B</div>
+    </a>
+
+    <!-- Dashboard -->
+    <li class="nav-item @(IsActive("Home") ? "active" : "")">
+        <a class="nav-link" href="/Home">
+            <i class="fas fa-tachometer-alt"></i>
+            <span>Pulpit cccccccccccccccccccccccc</span>
+        </a>
+    </li>
+
+    <!-- Sprzedaż -->
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseSales">
+            <i class="fas fa-shopping-cart"></i><span>Sprzedaż</span>
+        </a>
+        <div id="collapseSales" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/SalesOrders">Zamówienia sprzedaży</a>
+                <a class="collapse-item" href="/SalesInvoiceTables">Faktury sprzedaży</a>
+                <a class="collapse-item" href="/Customers">Klienci</a>
+                <a class="collapse-item" href="/SalesQuotations">Oferty sprzedaży</a>
+                <a class="collapse-item" href="/Returns">Zwroty i reklamacje</a>
+            </div>
+        </div>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapsePurchasing">
+            <i class="fas fa-file-invoice-dollar"></i><span>Zakupy</span>
+        </a>
+        <div id="collapsePurchasing" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/PurchaseOrders">Zamówienia zakupu</a>
+                <a class="collapse-item" href="/Vendors">Dostawcy</a>
+                <a class="collapse-item" href="/PurchaseInvoices">Faktury zakupu</a>
+                <a class="collapse-item" href="/PurchaseReceipts">Przyjęcia zakupowe</a>
+                <a class="collapse-item" href="/Requisitions">Zapytania ofertowe</a>
+            </div>
+        </div>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseInventory">
+            <i class="fas fa-warehouse"></i><span>Magazyn</span>
+        </a>
+        <div id="collapseInventory" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/Inventory">Stany magazynowe</a>
+                <a class="collapse-item" href="/Transfers">Przesunięcia</a>
+                <a class="collapse-item" href="/StockAdjustments">Korekty zapasu</a>
+                <a class="collapse-item" href="/WarehouseLocations">Lokalizacje</a>
+                <a class="collapse-item" href="/StockTaking">Inwentaryzacja</a>
+            </div>
+        </div>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseProduction">
+            <i class="fas fa-industry"></i><span>Produkcja</span>
+        </a>
+        <div id="collapseProduction" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/ProductionOrders">Zlecenia produkcyjne</a>
+                <a class="collapse-item" href="/BOM">Struktury materiałowe (BOM)</a>
+                <a class="collapse-item" href="/WorkCenters">Gniazda robocze</a>
+                <a class="collapse-item" href="/Routes">Trasy technologiczne</a>
+                <a class="collapse-item" href="/ProductionReporting">Raportowanie produkcji</a>
+            </div>
+        </div>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseProjects">
+            <i class="fas fa-project-diagram"></i><span>Projekty</span>
+        </a>
+        <div id="collapseProjects" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/Projects">Lista projektów</a>
+                <a class="collapse-item" href="/Tasks">Zadania projektowe</a>
+                <a class="collapse-item" href="/Timesheets">Karty czasu pracy</a>
+                <a class="collapse-item" href="/Budgets">Budżety</a>
+                <a class="collapse-item" href="/ProjectInvoices">Fakturowanie projektowe</a>
+            </div>
+        </div>
+    </li>
+
+    <li class="nav-item">
+        <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseAdmin">
+            <i class="fas fa-tools"></i><span>Administracja</span>
+        </a>
+        <div id="collapseAdmin" class="collapse" data-parent="#accordionSidebar">
+            <div class="bg-white py-2 collapse-inner rounded">
+                <a class="collapse-item" href="/Users">Użytkownicy</a>
+                <a class="collapse-item" href="/Roles">Role i uprawnienia</a>
+                <a class="collapse-item" href="/Parameters">Parametry systemowe</a>
+                <a class="collapse-item" href="/Audit">Logi operacji</a>
+                <a class="collapse-item" href="/Workflow">Procesy i workflow</a>
+            </div>
+        </div>
+    </li>
+
+</ul>

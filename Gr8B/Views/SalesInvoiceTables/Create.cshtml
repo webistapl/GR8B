@@ -1,0 +1,191 @@
+﻿@model Gr8B.Models.SalesInvoiceTable
+
+@{
+    ViewData["Title"] = "Create";
+}
+
+<h1>Create</h1>
+
+<h4>SalesInvoiceTable</h4>
+<hr />
+<div class="row">
+    <div class="col-md-4">
+        <form asp-action="Create">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div class="form-group">
+                <label asp-for="InvoiceId" class="control-label"></label>
+                <input asp-for="InvoiceId" class="form-control" />
+                <span asp-validation-for="InvoiceId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="InvoiceType" class="control-label"></label>
+                <select asp-for="InvoiceType" class ="form-control" asp-items="ViewBag.InvoiceType"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="InvoiceDate" class="control-label"></label>
+                <input asp-for="InvoiceDate" class="form-control" />
+                <span asp-validation-for="InvoiceDate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="DueDate" class="control-label"></label>
+                <input asp-for="DueDate" class="form-control" />
+                <span asp-validation-for="DueDate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="PostingDate" class="control-label"></label>
+                <input asp-for="PostingDate" class="form-control" />
+                <span asp-validation-for="PostingDate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="DocumentDate" class="control-label"></label>
+                <input asp-for="DocumentDate" class="form-control" />
+                <span asp-validation-for="DocumentDate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="CurrencyCode" class="control-label"></label>
+                <input asp-for="CurrencyCode" class="form-control" />
+                <span asp-validation-for="CurrencyCode" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ExchangeRate" class="control-label"></label>
+                <input asp-for="ExchangeRate" class="form-control" />
+                <span asp-validation-for="ExchangeRate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="SalesOrderId" class="control-label"></label>
+                <select asp-for="SalesOrderId" class ="form-control" asp-items="ViewBag.SalesOrderId"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="SalesQuotationId" class="control-label"></label>
+                <input asp-for="SalesQuotationId" class="form-control" />
+                <span asp-validation-for="SalesQuotationId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="SalesAgreementId" class="control-label"></label>
+                <input asp-for="SalesAgreementId" class="form-control" />
+                <span asp-validation-for="SalesAgreementId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="DeliveryNoteId" class="control-label"></label>
+                <input asp-for="DeliveryNoteId" class="form-control" />
+                <span asp-validation-for="DeliveryNoteId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="CustId" class="control-label"></label>
+                <select asp-for="CustId" class ="form-control" asp-items="ViewBag.CustId"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="ShipToId" class="control-label"></label>
+                <input asp-for="ShipToId" class="form-control" />
+                <span asp-validation-for="ShipToId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ContactPersonId" class="control-label"></label>
+                <input asp-for="ContactPersonId" class="form-control" />
+                <span asp-validation-for="ContactPersonId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="NetAmount" class="control-label"></label>
+                <input asp-for="NetAmount" class="form-control" />
+                <span asp-validation-for="NetAmount" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="TaxAmount" class="control-label"></label>
+                <input asp-for="TaxAmount" class="form-control" />
+                <span asp-validation-for="TaxAmount" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="GrossAmount" class="control-label"></label>
+                <input asp-for="GrossAmount" class="form-control" />
+                <span asp-validation-for="GrossAmount" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="OutstandingAmount" class="control-label"></label>
+                <input asp-for="OutstandingAmount" class="form-control" />
+                <span asp-validation-for="OutstandingAmount" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="InvoiceStatus" class="control-label"></label>
+                <select asp-for="InvoiceStatus" class ="form-control" asp-items="ViewBag.InvoiceStatus"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="PaymentStatus" class="control-label"></label>
+                <select asp-for="PaymentStatus" class ="form-control" asp-items="ViewBag.PaymentStatus"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="ApprovalStatus" class="control-label"></label>
+                <input asp-for="ApprovalStatus" class="form-control" />
+                <span asp-validation-for="ApprovalStatus" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ProjectId" class="control-label"></label>
+                <select asp-for="ProjectId" class ="form-control" asp-items="ViewBag.ProjectId"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="CostCenterId" class="control-label"></label>
+                <input asp-for="CostCenterId" class="form-control" />
+                <span asp-validation-for="CostCenterId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="EinvoiceGuid" class="control-label"></label>
+                <input asp-for="EinvoiceGuid" class="form-control" />
+                <span asp-validation-for="EinvoiceGuid" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="FiscalizationId" class="control-label"></label>
+                <input asp-for="FiscalizationId" class="form-control" />
+                <span asp-validation-for="FiscalizationId" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="TaxCompliance" class="control-label"></label>
+                <select asp-for="TaxCompliance" class ="form-control" asp-items="ViewBag.TaxCompliance"></select>
+            </div>
+            <div class="form-group">
+                <label asp-for="CreatedBy" class="control-label"></label>
+                <input asp-for="CreatedBy" class="form-control" />
+                <span asp-validation-for="CreatedBy" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ModifiedBy" class="control-label"></label>
+                <input asp-for="ModifiedBy" class="form-control" />
+                <span asp-validation-for="ModifiedBy" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ModifiedDateTime" class="control-label"></label>
+                <input asp-for="ModifiedDateTime" class="form-control" />
+                <span asp-validation-for="ModifiedDateTime" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="PostedBy" class="control-label"></label>
+                <input asp-for="PostedBy" class="form-control" />
+                <span asp-validation-for="PostedBy" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="PostedDateTime" class="control-label"></label>
+                <input asp-for="PostedDateTime" class="form-control" />
+                <span asp-validation-for="PostedDateTime" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Notes" class="control-label"></label>
+                <input asp-for="Notes" class="form-control" />
+                <span asp-validation-for="Notes" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="InternalComments" class="control-label"></label>
+                <input asp-for="InternalComments" class="form-control" />
+                <span asp-validation-for="InternalComments" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <input type="submit" value="Create" class="btn btn-primary" />
+            </div>
+        </form>
+    </div>
+</div>
+
+<div>
+    <a asp-action="Index">Back to List</a>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

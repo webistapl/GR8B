@@ -1,0 +1,69 @@
+﻿@model IPagedList<Gr8B.Models.CrmActivityTable>
+@using X.PagedList
+@using X.PagedList.Mvc.Core
+
+<table class="table table-bordered table-hover table-striped mb-0">
+    <thead class="table-dark">
+        <tr>
+            <th>
+                @Html.ActionLink("Temat", "Index", new { sortOrder = ViewBag.SubjectSortParm }, new { @class = "sort-link" })
+            </th>
+            <th>Opis</th>
+            <th>
+                @Html.ActionLink("Data", "Index", new { sortOrder = ViewBag.DateSortParm }, new { @class = "sort-link" })
+            </th>
+            <th>Typ</th>
+            <th>Klient</th>
+            <th>Kontakt</th>
+            <th>Handlowiec</th>
+            <th class="text-end">Akcje</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td>@item.Subject</td>
+                <td>@item.Description</td>
+                <td>@item.ActivityDate.ToString("yyyy-MM-dd")</td>
+                <td>@item.ActivityType?.Name</td>
+                <td>@item.Cust?.CustName</td>
+                <td>@item.ContactPersonRec?.FullName</td>
+                <td>@item.Owner?.FullName</td>
+                <td class="text-end">
+                    <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-warning me-1" data-bs-toggle="tooltip" title="Edytuj">
+                        <i class="fas fa-edit"></i>
+                    </a>
+                    <a asp-action="Details" asp-route-id="@item.RecId" class="btn btn-sm btn-info me-1" data-bs-toggle="tooltip" title="Szczegóły">
+                        <i class="fas fa-eye"></i>
+                    </a>
+                    <a asp-action="Delete" asp-route-id="@item.RecId" class="btn btn-sm btn-danger" data-bs-toggle="tooltip" title="Usuń">
+                        <i class="fas fa-trash-alt"></i>
+                    </a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<div class="mt-4 d-flex justify-content-center">
+    @Html.PagedListPager(Model, page => Url.Action("Index", new { page, sortOrder = ViewBag.CurrentSort }),
+            new PagedListRenderOptions
+    {
+        UlElementClasses = new[] { "pagination" },
+        LiElementClasses = new[] { "page-item" },
+        PageClasses = new[] { "page-link" },
+        DisplayLinkToFirstPage = PagedListDisplayMode.Always,
+        DisplayLinkToLastPage = PagedListDisplayMode.Always,
+        DisplayLinkToPreviousPage = PagedListDisplayMode.Always,
+        DisplayLinkToNextPage = PagedListDisplayMode.Always,
+        DisplayLinkToIndividualPages = true,
+        MaximumPageNumbersToDisplay = 5
+    })
+</div>
+
+<script>
+    $(function () {
+        $('[data-bs-toggle="tooltip"]').tooltip();
+    });
+</script>

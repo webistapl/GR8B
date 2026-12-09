@@ -1,0 +1,319 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using Gr8B.Models;
+using Gr8B.ViewModels;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Gr8B.Mapping;
+using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
+
+namespace Gr8B.Controllers
+{
+    public class CustTablesController : Controller
+    {
+        private readonly AppDbContext _context;
+
+        private readonly IMapper _mapper;
+
+
+        public CustTablesController(AppDbContext context, IMapper mapper)
+        {
+            _context = context;
+            _mapper = mapper;
+        }
+
+        // GET: CustTables
+        public async Task<IActionResult> Index(string search)
+        {
+            var query = _context.CustTables
+                .Include(c => c.CustomerType)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query = query.Where(c => c.CustName.Contains(search));
+            }
+
+            var list = await query.ToListAsync();
+            return View(list);
+        }
+
+
+
+        // GET: CustTables/Details/5
+        [HttpGet]
+        public async Task<IActionResult> Details(long id)
+        {
+            var custTable = await _context.CustTables
+                .Include(c => c.CustomerType)
+                .Include(c => c.SalesOrders)
+                .Include(c => c.CrmContactPeople)
+                //.Include(c => c.SalesInteractions)
+                .FirstOrDefaultAsync(c => c.RecId == id);
+
+            if (custTable == null)
+            {
+                return NotFound();
+            }
+
+            var custTableVM = _mapper.Map<CustTableVM>(custTable);
+
+            return View(custTableVM);
+        }
+
+
+        // GET: CustTables/Create
+        public async Task<IActionResult> Create()
+        {
+            var countryTable = await _context.CountryTables.ToListAsync();
+            if (countryTable != null && countryTable.Any())
+            {
+                ViewBag.Countries = new MultiSelectList(countryTable, "RecId", "Name");
+            }
+            else
+            {
+                ViewBag.Countries = new MultiSelectList(new List<CountryTable>());
+            }
+
+            var typeTable = await _context.CustomerTypeTables.ToListAsync();
+            if (typeTable != null && typeTable.Any())
+            {
+                ViewBag.CustomerTypes = new MultiSelectList(typeTable, "RecId", "TypeName");
+            }
+            else
+            {
+                ViewBag.CustomerTypes = new MultiSelectList(new List<CustomerTypeTable>());
+            }
+
+
+            var model = new CustTableVM
+            {
+                CountryOptions = _context.CountryTables
+                    .OrderBy(c => c.CountryName)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.CountryName
+                    })
+                    .ToList(),
+                CustTypeOptions = _context.CustomerTypeTables
+                    .OrderBy(c => c.TypeCode)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.TypeName
+                    })
+                    .ToList()
+            };
+
+            model.Country = 1;
+            model.IsActive = true;
+            model.CustomerTypeId = 1;
+
+            return View(model);
+        }
+
+
+        // POST: CustTables/Create
+        // To protect from overposting attacks, enable the specific properties you want to bind to.
+        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CustTableVM custTableVM)
+        {
+            if (!ModelState.IsValid)
+            {
+                // Jeśli model nie jest poprawny, odśwież dropdowny
+                custTableVM.CountryOptions = _context.CountryTables
+                    .OrderBy(c => c.CountryName)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.CountryName
+                    })
+                    .ToList();
+
+                custTableVM.CustTypeOptions = _context.CustomerTypeTables
+                    .OrderBy(c => c.TypeCode)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.TypeName
+                    })
+                    .ToList();
+
+                return View(custTableVM);
+            }
+            CustTable custTable = new CustTable();
+
+            custTableVM.CustomerType = await _context.CustomerTypeTables.FirstOrDefaultAsync(c => c.RecId == custTableVM.CustomerTypeId);
+            // Mapowanie obiektu
+            try
+            {
+                custTable = _mapper.Map<CustTable>(custTableVM);
+            }
+            catch (AutoMapperMappingException ex)
+            {
+                Console.WriteLine($"Błąd mapowania: {ex.Message}");
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"Szczegóły: {ex.InnerException.Message}");
+                }
+                throw; // Możesz obsłużyć błąd lub ponownie go zgłosić
+            }
+
+            // Pobranie encji CustomerType
+
+
+            if (custTable.CustomerType == null)
+            {
+                ModelState.AddModelError("CustomerTypeId", "Nie znaleziono typu klienta.");
+                return View(custTableVM);
+            }
+
+            _context.Add(custTable);
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+
+
+        // GET: CustTables/Edit/5
+        [HttpGet]
+        public async Task<IActionResult> Edit(long id)
+        {
+            var custTable = await _context.CustTables.FindAsync(id);
+
+            if (custTable == null)
+            {
+                return NotFound();
+            }
+
+            var custTableVM = _mapper.Map<CustTableVM>(custTable);
+
+            // Załaduj listy wyboru dla dropdownów
+            custTableVM.CountryOptions = await _context.CountryTables
+                .OrderBy(c => c.CountryName)
+                .Select(c => new SelectListItem
+                {
+                    Value = c.RecId.ToString(),
+                    Text = c.CountryName
+                })
+                .ToListAsync();
+
+            custTableVM.CustTypeOptions = await _context.CustomerTypeTables
+                .OrderBy(c => c.TypeCode)
+                .Select(c => new SelectListItem
+                {
+                    Value = c.RecId.ToString(),
+                    Text = c.TypeName
+                })
+                .ToListAsync();
+
+            return View(custTableVM);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(long id, CustTableVM custTableVM)
+        {
+            if (id != custTableVM.RecId)
+            {
+                return BadRequest();
+            }
+
+            if (!ModelState.IsValid)
+            {
+                // Odśwież dropdowny, jeśli model ma błędy walidacji
+                custTableVM.CountryOptions = await _context.CountryTables
+                    .OrderBy(c => c.CountryName)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.CountryName
+                    })
+                    .ToListAsync();
+
+                custTableVM.CustTypeOptions = await _context.CustomerTypeTables
+                    .OrderBy(c => c.TypeCode)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.RecId.ToString(),
+                        Text = c.TypeName
+                    })
+                    .ToListAsync();
+
+                return View(custTableVM);
+            }
+
+            var custTable = _mapper.Map<CustTable>(custTableVM);
+            _context.Update(custTable);
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction(nameof(Index));
+        }
+
+
+        // GET: CustTables/Delete/5
+        public async Task<IActionResult> Delete(long? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var custTable = await _context.CustTables
+                .FirstOrDefaultAsync(m => m.RecId == id);
+            if (custTable == null)
+            {
+                return NotFound();
+            }
+
+            return View(custTable);
+        }
+
+        // POST: CustTables/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]       
+        public async Task<IActionResult> DeleteConfirmed(long id)
+        {
+            var custTable = await _context.CustTables
+                .Include(c => c.SalesOrders)
+                .Include(c => c.CrmContactPeople)
+                //.Include(c => c.SalesInteractions)
+                .FirstOrDefaultAsync(c => c.RecId == id);
+
+            if (custTable == null)
+            {
+                return NotFound();
+            }
+
+            // Sprawdzenie, czy istnieją powiązane rekordy
+            if (custTable.SalesOrders.Any() || custTable.CrmContactPeople.Any() /*|| custTable.SalesInteractions.Any()*/)
+            {
+                // Jeśli istnieją powiązane rekordy, oznacz `IsActive = false`
+                custTable.IsActive = false;
+                _context.Update(custTable);
+            }
+            else
+            {
+                // Jeśli brak powiązanych rekordów, usuń klienta
+                _context.CustTables.Remove(custTable);
+            }
+
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+
+        private bool CustTableExists(long id)
+        {
+            return false;// _context.CustTable.Any(e => e.RecId == id);
+        }
+    }
+}

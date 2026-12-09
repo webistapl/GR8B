@@ -1,0 +1,44 @@
+﻿@model Gr8B.ViewModels.CreateUserVM
+@{
+    ViewBag.Title = "Nowy użytkownik";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<h3>Nowy użytkownik</h3>
+
+<form asp-action="Create" method="post">
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" />
+        <span asp-validation-for="Email" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Password" class="form-label"></label>
+        <input asp-for="Password" class="form-control" type="password" />
+        <span asp-validation-for="Password" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="FirstName" class="form-label"></label>
+        <input asp-for="FirstName" class="form-control" />
+    </div>
+    <div class="mb-3">
+        <label asp-for="LastName" class="form-label"></label>
+        <input asp-for="LastName" class="form-control" />
+    </div>
+    <div class="mb-3">
+        <label>Role</label>
+        @foreach (var role in (List<string>)ViewBag.AllRoles)
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="selectedRoles" value="@role" />
+                <label class="form-check-label">@role</label>
+            </div>
+        }
+    </div>
+    <button type="submit" class="btn btn-primary">Utwórz</button>
+    <a asp-action="Index" class="btn btn-secondary">Anuluj</a>
+</form>
+
+@section Scripts {
+    @await Html.PartialAsync("_ValidationScriptsPartial")
+}
