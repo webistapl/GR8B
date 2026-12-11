@@ -1,0 +1,2700 @@
+{
+  "schemaVersion": 1,
+  "repository": "webistapl/GR8B",
+  "projectTitle": "Gr8B ERP — roadmap i realizacja",
+  "createdOn": "2026-12-12",
+  "approvedDecisions": "D01–D16",
+  "releases": [
+    {
+      "id": "R0",
+      "title": "R0 — Bezpieczny fundament i kontrakt Optimy"
+    },
+    {
+      "id": "R1",
+      "title": "R1 — CRM, oferta, zamówienie i projekt"
+    },
+    {
+      "id": "R2",
+      "title": "R2 — Realizacja i eksport do Optimy"
+    },
+    {
+      "id": "R3",
+      "title": "R3 — Zakupy, produkcja i praca"
+    },
+    {
+      "id": "R4",
+      "title": "R4 — Staging i produkcja OVH"
+    }
+  ],
+  "items": [
+    {
+      "id": "EP-01",
+      "type": "Epic",
+      "parent": null,
+      "title": "Fundament ERP: bezpieczeństwo, Code First i spółki",
+      "description": "Bezpieczny fundament nowej pustej bazy PostgreSQL, jednoznaczna tożsamość i izolacja danych wielu spółek.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "EP-02",
+      "type": "Epic",
+      "parent": null,
+      "title": "CRM i ofertowanie",
+      "description": "Od kartoteki klienta i szansy do wersjonowanej oferty oraz jednoznacznej konwersji do zamówienia.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "EP-03",
+      "type": "Epic",
+      "parent": null,
+      "title": "Zamówienia, projekty i realizacja częściowa",
+      "description": "Potwierdzenie zamówienia z projektem oraz kontrolowane dostawy i wykonanie usług.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "EP-04",
+      "type": "Epic",
+      "parent": null,
+      "title": "Dokumenty robocze i eksport do Comarch ERP Optima",
+      "description": "Rozliczenie tylko zaakceptowanych realizacji, kontrola alokacji, eksport i uzgodnienie wyniku bez KSeF.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "EP-05",
+      "type": "Epic",
+      "parent": null,
+      "title": "Realizacja projektu: zakupy, produkcja i praca",
+      "description": "Minimalne operacyjne dokumenty zakupów, produkcji i samodzielnych zleceń pracy z kartami wykonania.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "EP-06",
+      "type": "Epic",
+      "parent": null,
+      "title": "Środowiska, CI i wdrożenie OVH",
+      "description": "Powtarzalna praca Windows/macOS ARM64, kontrola PR oraz odtwarzalne wdrożenie Docker na OVH.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-01",
+      "type": "Feature",
+      "parent": "EP-01",
+      "title": "Bezpieczna tożsamość i uprawnienia",
+      "description": "Usunięcie luk administracji, domyślna autoryzacja, CSRF, prawdziwi autorzy i audyt.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-02",
+      "type": "Feature",
+      "parent": "EP-01",
+      "title": "Wspierana platforma i migracje PostgreSQL",
+      "description": "Aktualizacja platformy, własność Identity, model Code First i pełna inicjalizacja pustej bazy.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-03",
+      "type": "Feature",
+      "parent": "EP-01",
+      "title": "Izolacja spółek i numeracja",
+      "description": "Członkostwo, kontekst spółki, FK oraz bezpieczne sekwencje numerów.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-04",
+      "type": "Feature",
+      "parent": "EP-02",
+      "title": "Kartoteki CRM, szanse i aktywności",
+      "description": "Spółkowe dane partnerów, kontaktów, szans i aktywności bez obowiązku projektu.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-05",
+      "type": "Feature",
+      "parent": "EP-02",
+      "title": "Kalkulacja i wersje ofert",
+      "description": "Jedna kalkulacja serwerowa, utrwalone wersje i konwersja zaakceptowanej oferty.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-06",
+      "type": "Feature",
+      "parent": "EP-03",
+      "title": "Zamówienia i dzienniki potwierdzeń",
+      "description": "Zamówienia ręczne i z oferty, projekt od potwierdzenia, historia zmian warunków.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-07",
+      "type": "Feature",
+      "parent": "EP-03",
+      "title": "Karta projektu i dzienniki realizacji",
+      "description": "Wiele zamówień w projekcie klienta, częściowe wykonanie i kontrolowane odwrócenia.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-08",
+      "type": "Feature",
+      "parent": "EP-04",
+      "title": "Szkice i zatwierdzone propozycje rozliczenia",
+      "description": "Dokument z jednego zamówienia, snapshot oraz atomowe zajęcie wykonanych ilości.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-09",
+      "type": "Feature",
+      "parent": "EP-04",
+      "title": "Kontrakt, paczki i wyniki Optimy",
+      "description": "Weryfikacja rzeczywistego importu, niezmienne pliki, ponowienia i potwierdzanie wyników.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-10",
+      "type": "Feature",
+      "parent": "EP-05",
+      "title": "Zakupy projektu",
+      "description": "Zamówienia zakupu i częściowe odbiory bez księgowania zakupu.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-11",
+      "type": "Feature",
+      "parent": "EP-05",
+      "title": "Produkcja na zamówienie",
+      "description": "Proste operacje i komponenty, raport wykonania bez automatycznej dostawy klientowi.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-12",
+      "type": "Feature",
+      "parent": "EP-05",
+      "title": "Zlecenia pracy i karty wykonania",
+      "description": "Zadania samodzielne i produkcyjne, akceptacja faktycznie wykonanej pracy.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-13",
+      "type": "Feature",
+      "parent": "EP-06",
+      "title": "Środowisko przenośne i kontrola PR",
+      "description": "Jednoznaczne uruchomienie lokalne, testy i wymagane sprawdzenia dla Claude Code.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "FE-14",
+      "type": "Feature",
+      "parent": "EP-06",
+      "title": "Wdrożenie i odtwarzanie na OVH",
+      "description": "Kontrolowane migracje i wdrożenia, trwałe dane, monitorowanie oraz backup i restore.",
+      "priority": "P1",
+      "release": "Roadmap",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [],
+      "readiness": "Backlog"
+    },
+    {
+      "id": "US-001",
+      "type": "User Story",
+      "parent": "FE-01",
+      "title": "Zabezpiecz administrację i operacje MVC",
+      "description": "Jako administrator chcę, aby zarządzanie kontami i operacje biznesowe wymagały właściwych praw, a start aplikacji nie używał stałych poświadczeń.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Given anonimowy użytkownik, When wywołuje listę kont lub akcje Create/AssignRole/ResetPassword/DeleteUser, Then aplikacja wymaga logowania i nie zmienia danych.",
+        "Given zalogowany użytkownik bez prawa administracji, When zarządza kontami, Then otrzymuje odmowę; administrator może wykonać dozwoloną operację.",
+        "Given zapis z sesji cookie bez poprawnego tokenu CSRF, When wywołano chroniony POST, Then zapis zostaje odrzucony.",
+        "Given nowe uruchomienie, When nie skonfigurowano bezpiecznego bootstrapu, Then aplikacja nie tworzy administratora ze stałym hasłem."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "SEC-01",
+        "SEC-02",
+        "SEC-03",
+        "SEC-04",
+        "SEC-05",
+        "SEC-07"
+      ],
+      "exclusions": [
+        "Migracja schematu oraz publikacja produkcyjna."
+      ],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-001",
+      "type": "Task",
+      "parent": "US-001",
+      "title": "Wprowadź autoryzację, CSRF i kontrolowany bootstrap",
+      "description": "Zabezpiecz główny UserController oraz pozostałe niechronione operacje, ujednolić role i wyjątki publiczne; usuń stałe hasło z Program.cs. Nie zmieniaj istniejących haseł na używanej bazie.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-002",
+      "type": "Task",
+      "parent": "US-001",
+      "title": "Zweryfikuj macierz anonimowy/użytkownik/admin w izolowanym hoście",
+      "description": "Dodaj istotne testy HTTP dla faktycznych tras i bootstrapu z izolowanymi testowymi magazynami tożsamości; nie uruchamiaj inicjalizacji na bazie użytkownika.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [
+        "TSK-001"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-002",
+      "type": "User Story",
+      "parent": "FE-01",
+      "title": "Ustal autora operacji i wiarygodny audyt",
+      "description": "Jako właściciel procesu chcę widzieć prawdziwe konto i pracownika odpowiedzialnego za zmiany, również poza żądaniami HTTP.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given konto Identity o nienumerycznym id, When zapisuje dokument, Then audyt zapisuje właściwe konto bez parsowania id do RecId.",
+        "Given operacja wymagająca pracownika bez powiązania, When jest wykonywana, Then następuje czytelna odmowa, bez zastępczych 0/11/666.",
+        "Given edycja, When zapisano modyfikację, Then data i autor utworzenia pozostają bez zmian, a autor/czas modyfikacji są aktualne.",
+        "Given zadanie w tle, When wykonuje operację, Then ma jawny kontekst wykonawcy i spółki oraz zapis historii."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "MOD-01",
+        "MOD-02",
+        "FUN-11"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-003",
+      "type": "Task",
+      "parent": "US-002",
+      "title": "Rozdziel konto, pracownika i kontekst wykonawcy",
+      "description": "Opracuj wspólny kontrakt użytkownika i audytu, usuń zastępcze id w aktywnych ścieżkach; nie opieraj audytu wyłącznie na HttpContext.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Konto string i pracownik RecId są odrębne; wszystkie objęte operacje używają tego samego kontraktu."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-004",
+      "type": "Task",
+      "parent": "US-002",
+      "title": "Zabezpiecz historię utworzenia i zapisy audytu",
+      "description": "Napraw nadpisywanie CreatedDate projektu, literal autorstwa i zakres audytowania; sprawdź edycję i zadanie bez HTTP.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004",
+        "TSK-003"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy zachowania historii obejmują konto string, brak pracownika i wykonanie w tle."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-003",
+      "type": "User Story",
+      "parent": "FE-02",
+      "title": "Uruchom aplikację na uzgodnionym .NET LTS",
+      "description": "Jako programista chcę powtarzalnego builda na .NET 10 LTS i zgodnych zależnościach EF/Npgsql, bez starych EF6 i Identity 2.x.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Given czysty checkout i zadeklarowany SDK, When wykonano restore/build, Then build przechodzi i wersja SDK jest przypięta.",
+        "Given używane zależności, When wykonano aktualny audyt, Then usunięto stare EF6/Identity i rozstrzygnięto zgłoszone advisory AutoMapper.",
+        "Given pliki narzędzi, When odtworzono dotnet tools, Then wersje EF CLI odpowiadają przyjętej platformie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "OPS-01",
+        "OPS-07"
+      ],
+      "exclusions": [
+        "Automatyczna masowa aktualizacja wszystkich bibliotek UI."
+      ],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-005",
+      "type": "Task",
+      "parent": "US-003",
+      "title": "Przypnij SDK i ujednolić zależności platformy",
+      "description": "Dodaj global.json i aktualizuj csproj/narzędzia do zgodnej linii; usuń System.Data.Entity i nieużywane stare biblioteki tożsamości.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Restore i build działają bez zależności .NET Framework odziedziczonych po Identity 2.x."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-006",
+      "type": "Task",
+      "parent": "US-003",
+      "title": "Sprawdź regresje mapowań i audyt paczek",
+      "description": "Zweryfikuj rzeczywiste mapowania używane przez MVC oraz advisory; przy zmianie biblioteki mapującej opisz wpływ i licencję.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "TSK-005"
+      ],
+      "gates": [],
+      "acceptance": [
+        "W PR są wyniki świeżego audytu, builda i istotnych sprawdzeń mapowania."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-004",
+      "type": "User Story",
+      "parent": "FE-02",
+      "title": "Odtwórz pustą bazę PostgreSQL z Code First",
+      "description": "Jako operator chcę utworzyć kompletną nową bazę z kontrolowanych migracji, ze spójnym modelem dokumentów i jednoznaczną własnością Identity.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given pusta baza PostgreSQL, When zastosowano migracje, Then powstają wymagane tabele, FK, indeksy i kontrolowane dane słownikowe.",
+        "Given modele dwóch kontekstów, When sprawdzono skrypty, Then każda tabela ma jednego właściciela, a migracje nie usuwają tabel drugiego kontekstu.",
+        "Given nowy model, When porównano pojęcia, Then wskazano kanoniczne szanse, dokumenty robocze i numerację bez przenoszenia martwych duplikatów.",
+        "Given przechowywane daty i kwoty, When zapisano i odczytano próbki, Then UTC/date/decimal działają zgodnie z kontraktem PostgreSQL."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "MOD-03",
+        "MOD-04",
+        "MOD-05",
+        "MOD-06",
+        "MOD-07",
+        "MOD-08"
+      ],
+      "exclusions": [
+        "Transfer historycznych danych MSSQL, ETL i automatyczne zastosowanie na istniejącej bazie."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-007",
+      "type": "Task",
+      "parent": "US-004",
+      "title": "Zatwierdź ADR modelu i własności kontekstów",
+      "description": "Przygotuj mapę zachować/scalić/wycofać, uwzględnij D01–D16 i DataAreaId, konta globalne i spółkowe dane; zapisz ADR przed migracjami.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003"
+      ],
+      "gates": [],
+      "acceptance": [
+        "ADR i mapa tabel eliminują konflikt AppDbContext/AuthDbContext oraz duplikaty modeli."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-008",
+      "type": "Task",
+      "parent": "US-004",
+      "title": "Dodaj konfiguracje EF, nową historię migracji i próbę odtworzenia",
+      "description": "Użyj IEntityTypeConfiguration i Npgsql; przenieś defaults/sekwencje, usuń zależności SQL Server z aktywnego modelu; starych migracji nie uruchamiaj na nowej bazie.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003",
+        "TSK-007"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Migracje odtwarzają bazę PostgreSQL w kontenerze dwukrotnie w niezależnych instancjach; brak wymogu starego MSSQL."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-005",
+      "type": "User Story",
+      "parent": "FE-03",
+      "title": "Pracuj w spółce z kontrolą członkostwa",
+      "description": "Jako użytkownik chcę wybrać dozwoloną spółkę i mieć pewność, że listy, formularze i zadania zachowują właściwy kontekst.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given członkostwo tylko w A, When wskazano spółkę B lub jej RecId w żądaniu, Then operacja jest odrzucona.",
+        "Given otwarte karty A i B, When zapisano kartę A, Then dane nie zostają przypisane do B.",
+        "Given brak lub cofnięte członkostwo, When wykonano kolejną operację, Then nie ma domyślnej zastępczej spółki.",
+        "Given lookup/cache/eksport, When zmieniono spółkę, Then nie ujawniają danych poprzedniej spółki."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md#4-op-01--wybierz-aktywną-spółkę"
+      ],
+      "references": [
+        "DAT-06"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-009",
+      "type": "Task",
+      "parent": "US-005",
+      "title": "Dodaj spółki, członkostwo i formularz wyboru kontekstu",
+      "description": "Zaimplementuj widoczny kontekst, oddzielne prawa operacji w spółce i walidację po stronie serwera.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "OP-01 działa dla dwóch spółek oraz dwóch kart przeglądarki."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md#4-op-01--wybierz-aktywną-spółkę"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-010",
+      "type": "Task",
+      "parent": "US-005",
+      "title": "Przenieś kontekst do odczytów, cache i zadań",
+      "description": "Usuń globalne klucze cache danych spółkowych, dodaj jawny kontekst zadań i przetestuj cofnięcie dostępu.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-004",
+        "TSK-009"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy obejmują lookup, rozgrzany cache, brak członkostwa i brak kontekstu."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md#4-op-01--wybierz-aktywną-spółkę"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-006",
+      "type": "User Story",
+      "parent": "FE-03",
+      "title": "Egzekwuj integralność i współbieżność dokumentów spółki",
+      "description": "Jako właściciel danych chcę, aby baza blokowała obce powiązania i aby nowsza edycja nie była nadpisywana.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given dokument A, When ustawiono klienta/projekt/pozycję źródłową B, Then zapis odrzuca aplikacja oraz ograniczenia bazy.",
+        "Given dwie edycje tej samej wersji, When druga jest zapisywana po pierwszej, Then występuje kontrolowany konflikt.",
+        "Given wymagane relacje, When podano nieistniejący rekord, Then nie powstaje sierota ani zastępczy id=0.",
+        "Given katalogi danych startowych, When utworzono dwie spółki, Then test izolacji nie polega na różnych środowiskach/bazach."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "DAT-04",
+        "DAT-05",
+        "DAT-06"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-011",
+      "type": "Task",
+      "parent": "US-006",
+      "title": "Dodaj spółkowe klucze, FK i wersje dokumentów",
+      "description": "Wprowadź alternatywne klucze (DataAreaId,RecId), złożone FK i token współbieżności dla aktywnych dokumentów.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005"
+      ],
+      "gates": [],
+      "acceptance": [
+        "PostgreSQL odrzuca referencje między spółkami i obsługuje konflikt wersji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-012",
+      "type": "Task",
+      "parent": "US-006",
+      "title": "Zweryfikuj izolację na rzeczywistym PostgreSQL",
+      "description": "Dodaj testy zapisu obcych referencji oraz utraty aktualizacji, także dla pozycji i operacji administracyjnych.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005",
+        "TSK-011"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy używają tej samej bazy i dwóch spółek, bez polegania na EF InMemory."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-007",
+      "type": "User Story",
+      "parent": "FE-03",
+      "title": "Nadaj numery dokumentów osobno w każdej spółce",
+      "description": "Jako użytkownik chcę unikalny, trwały numer dokumentu także przy równoległych operacjach i ponowieniu żądania.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005",
+        "US-006"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given dwa równoległe żądania w A, When generują numery, Then nie uzyskują tego samego numeru dokumentu.",
+        "Given spółki A i B, When używają własnej sekwencji, Then konfiguracja i liczniki są oddzielne.",
+        "Given ponowienie tej samej operacji, When dokument już istnieje, Then zwracany jest ten sam wynik, bez duplikatu.",
+        "Given awaria lub reset roczny, When odtworzono operację, Then zachowano unikalność i nie użyto ponownie nadanego numeru."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-01",
+        "DAT-01",
+        "DAT-03"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-013",
+      "type": "Task",
+      "parent": "US-007",
+      "title": "Ujednolić kontrakt numeracji i konfigurację sekwencji",
+      "description": "Zastąp niezaimplementowane przeciążenie, określ okres/format/reset i unikalne ograniczenia; nie używaj stałej spółki ESL.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005",
+        "US-006"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Wszystkie aktywne dokumenty korzystają z jednego jawnego kontraktu spółkowego."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-014",
+      "type": "Task",
+      "parent": "US-007",
+      "title": "Sprawdź transakcje, retry i równoległe nadawanie numerów",
+      "description": "Zweryfikuj konflikty serializacji i zakres jednostki pracy, scenariusz resetu i ponowienie po utracie odpowiedzi.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "US-005",
+        "US-006",
+        "TSK-013"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy PostgreSQL wykazują brak kolizji; ewentualne luki numerów są jawnie dopuszczone."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-008",
+      "type": "User Story",
+      "parent": "FE-04",
+      "title": "Utrzymuj klientów, kontakty i kartoteki handlowe spółki",
+      "description": "Jako handlowiec chcę wybrać poprawnego klienta/potencjalnego klienta, kontakt i towar/usługę bez wpisywania technicznych identyfikatorów.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given klient i kontakty A, When wybierano kontakt, Then lista zawiera właściwą firmę, a podstawienie obcego kontaktu jest odrzucone.",
+        "Given kartoteka użyta w dokumentach, When jest wycofywana, Then historia pozostaje i nie wykonuje się niekontrolowanego usunięcia.",
+        "Given nowa spółka, When otwarto formularz, Then brak słownika daje czytelną informację, nie domyślne RecId=1.",
+        "Given produkty, When określono typ, Then towar/usługa jest odrębny od sposobu realizacji zakup/produkcja/praca."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "CRM-02",
+        "CRM-05",
+        "FUN-15"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-015",
+      "type": "Task",
+      "parent": "US-008",
+      "title": "Zbuduj spółkowe karty i lookupy klienta, kontaktu i produktu",
+      "description": "Zachowaj układ list/kart AX, stany aktywności i wykrywanie potencjalnych duplikatów; napraw obowiązkowe pola i dropdowny.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Użytkownik tworzy dane bez znajomości RecId i bez obcych referencji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-016",
+      "type": "Task",
+      "parent": "US-008",
+      "title": "Zabezpiecz wycofanie i prezentację danych źródłowych",
+      "description": "Dla kart użytych w dokumentach stosuj wycofanie; zweryfikuj snapshoty i nieaktywne dane w starych dokumentach.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007",
+        "TSK-015"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy pokrywają wybór kontaktu, brak słownika i wycofanie użytej kartoteki."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-009",
+      "type": "User Story",
+      "parent": "FE-04",
+      "title": "Prowadź szansę i aktywności do zamknięcia sprzedaży",
+      "description": "Jako handlowiec chcę prowadzić jedną kanoniczną szansę z etapami i aktywnościami, bez obowiązku zakładania projektu.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given otwarta szansa bez projektu, When zapisano etap i aktywność, Then historia, osoba odpowiedzialna i termin są zachowane.",
+        "Given przegrana/anulowanie, When zamykano szansę, Then wymagany jest powód i data.",
+        "Given wiele ofert szansy, When jedna jest utracona, Then pozostałe i sama szansa nie są automatycznie zamykane.",
+        "Given lista aktywności, When wybrano Moje/Zaległe/Szczegóły, Then działa filtrowanie i właściciel bez błędnych Include."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-12",
+        "MOD-06"
+      ],
+      "exclusions": [
+        "Synchronizacja e-mail/kalendarza i automatyczne kampanie; leady zależne od P09."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-017",
+      "type": "Task",
+      "parent": "US-009",
+      "title": "Zastąp równoległe modele szans jednym procesem",
+      "description": "Dodaj listę/kartę, etap oddzielny od wyniku, kwotę/walutę, klienta, kontakt i odpowiedzialnego.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Szansa bez projektu przechodzi poprawnie etapy i kontrolowane zamknięcie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-018",
+      "type": "Task",
+      "parent": "US-009",
+      "title": "Uzupełnij cykl aktywności oraz widoki CRM",
+      "description": "Powiąż aktywności z szansą i klientem, dodaj planowana/w toku/zakończona/anulowana i filtry; napraw obecne błędy odczytu.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "TSK-017"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy obejmują zamknięcie z powodem, kontakt obcej firmy i szczegóły aktywności."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-010",
+      "type": "User Story",
+      "parent": "FE-05",
+      "title": "Przygotuj i utrwal wersję oferty dla klienta",
+      "description": "Jako handlowiec chcę wydać niezmienną wersję oferty i zachować historię kolejnych propozycji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-009",
+        "US-011"
+      ],
+      "gates": [
+        "P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany."
+      ],
+      "acceptance": [
+        "Given nowa oferta bez numeru od użytkownika, When zapisano nagłówek, Then numer powstaje serwerowo, a walidacja nie żąda nawigacji EF.",
+        "Given dodanie pozycji do oferty o id innym niż 1, When zapisano towar/jednostkę, Then pozycja należy wyłącznie do właściwej oferty.",
+        "Given wydana wersja, When zmieniono kartotekę lub utworzono rewizję, Then poprzednia treść jest niezmienna.",
+        "Given dokument w stanie końcowym, When wywołano AJAX edycji, Then serwer odrzuca niedozwoloną zmianę."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-02",
+        "FUN-03",
+        "FUN-13",
+        "FUN-16",
+        "FUN-17"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-019",
+      "type": "Task",
+      "parent": "US-010",
+      "title": "Zbuduj poprawny nagłówek i pozycje oferty",
+      "description": "Użyj wejściowych VM/DTO, jawnych tras, właściwego QuotationId i ItemId/UnitId oraz jednej kalkulacji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-009",
+        "US-011"
+      ],
+      "gates": [
+        "P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany."
+      ],
+      "acceptance": [
+        "Pozycje zapisują się i odczytują po odświeżeniu; brak stałej oferty 1 i endpointów w klasie zagnieżdżonej."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-020",
+      "type": "Task",
+      "parent": "US-010",
+      "title": "Dodaj wydawanie wersji i dziennik oferty",
+      "description": "Utrwal treść i status wersji, ważność, odnotowanie przekazania oraz kontrolę ponownej edycji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-009",
+        "US-011",
+        "TSK-019"
+      ],
+      "gates": [
+        "P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany."
+      ],
+      "acceptance": [
+        "Scenariusz nowej wersji zachowuje poprzednią treść i blokuje zapis starej wersji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-011",
+      "type": "User Story",
+      "parent": "FE-05",
+      "title": "Licz kwoty wspólnie dla oferty, zamówienia i dokumentu roboczego",
+      "description": "Jako osoba rozliczająca chcę zgodnych kwot netto, rabatów i podatków także przy podziale na części.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-019"
+      ],
+      "gates": [
+        "P06: zatwierdzony profil walut/zaokrągleń."
+      ],
+      "acceptance": [
+        "Given 10×100 PLN, rabat 10%, VAT 23%, When obliczono dokument, Then netto=900, VAT=207, brutto=1107.",
+        "Given oba rabaty, When przeliczono pozycję, Then najpierw procent, następnie kwota całej pozycji; rabat nagłówka nie jest stosowany.",
+        "Given rozliczenie częściami, When ostatnia część zamyka ilość, Then rabaty i reszty zaokrągleń sumują się do uzgodnionej całości.",
+        "Given sumy podstawione w formularzu lub nieprawidłowy rabat, When zapisano, Then serwer oblicza poprawny wynik lub odrzuca dane."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-06"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-021",
+      "type": "Task",
+      "parent": "US-011",
+      "title": "Uzgodnij profil walut, podatków i zaokrągleń z przykładami",
+      "description": "Domknij P06 na podstawie wyniku próby Optimy; zapisz reguły kodów podatku, precyzji i podziału reszty.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-019"
+      ],
+      "gates": [
+        "P06: zatwierdzony profil walut/zaokrągleń."
+      ],
+      "acceptance": [
+        "Wersjonowany profil i zestaw przykładów mają potwierdzony wynik odbiorcy."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-022",
+      "type": "Task",
+      "parent": "US-011",
+      "title": "Zaimplementuj wspólną kalkulację i rozliczenia częściowe",
+      "description": "Użyj jednej logiki w serwisach, spójnych decimal i snapshotów; odróżnij walutę dokumentu od raportowej.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-019",
+        "TSK-021"
+      ],
+      "gates": [
+        "P06: zatwierdzony profil walut/zaokrągleń."
+      ],
+      "acceptance": [
+        "Testy liczbowe obejmują 4+6 szt., rabat kwotowy, kody podatku i przypadki zaokrągleń."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-012",
+      "type": "User Story",
+      "parent": "FE-05",
+      "title": "Utwórz jedno zamówienie z zaakceptowanej wersji oferty",
+      "description": "Jako handlowiec chcę przenieść ofertę do zamówienia z zachowaniem źródeł i bez duplikatu po ponowieniu.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-010",
+        "US-013"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given poprawna wydana wersja, When wykonano konwersję, Then powstaje jedno robocze zamówienie i źródła każdej pozycji.",
+        "Given ponowne kliknięcie/utrata odpowiedzi, When ponowiono konwersję tej samej wersji, Then otrzymano istniejący wynik.",
+        "Given inna rewizja już potwierdzonej oferty, When próbowano drugiej konwersji, Then nie można obejść reguły jednego zamówienia przez zmianę wersji.",
+        "Given oferta nieważna lub utracona, When wykonywana jest konwersja, Then wymagane jest dozwolone przywrócenie/nowa oferta zamiast ukrytej edycji historii."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "CRM-12",
+        "SAL-Q09"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-023",
+      "type": "Task",
+      "parent": "US-012",
+      "title": "Dodaj akcję konwersji i powiązania źródłowe",
+      "description": "Przenieś warunki i pozycje w atomowej operacji; obsłuż potencjalnego klienta wymagającego kwalifikacji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-010",
+        "US-013"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Zamówienie wskazuje konkretną wersję i pozycje źródłowe oferty."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-024",
+      "type": "Task",
+      "parent": "US-012",
+      "title": "Zabezpiecz jednokrotność konwersji i nawigację",
+      "description": "Dodaj trwały warunek jednej konwersji oferty, obsługę ponowienia i odnośniki obu kart.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-010",
+        "US-013",
+        "TSK-023"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Dwie równoległe próby tworzą jeden wynik; źródłowa oferta pozostaje niezmienna."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-013",
+      "type": "User Story",
+      "parent": "FE-06",
+      "title": "Potwierdź zamówienie z nowym lub istniejącym projektem",
+      "description": "Jako handlowiec chcę utworzyć zamówienie ręcznie i potwierdzić je z projektem tego samego klienta i spółki.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-011",
+        "US-015"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given robocze zamówienie bez projektu, When wybrano Nowy projekt i potwierdzono, Then atomowo powstaje projekt, jego powiązanie i dziennik potwierdzenia.",
+        "Given istniejący projekt tego samego klienta/spółki, When potwierdzono drugie zamówienie, Then dołącza do niego bez tworzenia nowego projektu.",
+        "Given projekt obcego klienta/spółki lub konflikt wersji, When potwierdzano, Then nie ma częściowego projektu ani potwierdzenia.",
+        "Given ponowienie tej samej operacji, When potwierdzenie już istnieje, Then zwracany jest poprzedni wynik."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-04",
+        "FUN-05",
+        "FUN-08",
+        "FUN-17"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-025",
+      "type": "Task",
+      "parent": "US-013",
+      "title": "Zbuduj poprawne zamówienie ręczne i formularz potwierdzenia",
+      "description": "Napraw nagłówek/pozycje i brakujące pola, zastąp demo-zapisy trwałymi operacjami, dodaj wybór/utworzenie projektu.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-011",
+        "US-015"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Zamówienie bez oferty jest dozwolone, ale potwierdzone nie może być bez projektu."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-026",
+      "type": "Task",
+      "parent": "US-013",
+      "title": "Zapisz atomowe potwierdzenie i jego dziennik",
+      "description": "Utrwal wersję, warunki i źródła; zastosuj idempotencję oraz poprawne redirecty.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-011",
+        "US-015",
+        "TSK-025"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Przechodzą OP02-A–E i przypadki dwóch zamówień w tym samym projekcie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-014",
+      "type": "User Story",
+      "parent": "FE-06",
+      "title": "Zmieniaj potwierdzone warunki z zachowaniem historii",
+      "description": "Jako kierownik sprzedaży chcę potwierdzić nową wersję zamówienia lub anulować niewykonaną resztę, bez usuwania historii realizacji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-013"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given zmiana potwierdzonych warunków, When zatwierdzono nową wersję, Then stare potwierdzenie pozostaje niezmienne.",
+        "Given zaakceptowane/rozliczone ilości, When zmniejszono ilość lub zmieniono klienta/projekt, Then niedozwolona zmiana jest odrzucona.",
+        "Given zamówiono 10 i wykonano 4, When anulowano 6 z powodem, Then brak otwartej realizacji, ale 4 nadal wymagają rozliczenia.",
+        "Given czynne zlecenia przypisane do reszty, When anulowano zakres, Then wymagane jest ich wyjaśnienie zamiast automatycznego anulowania dostawcy."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-07",
+        "FUN-09"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-027",
+      "type": "Task",
+      "parent": "US-014",
+      "title": "Dodaj wersjonowaną zmianę warunków i anulowanie reszty",
+      "description": "Zastąp edytowalne statusy akcjami, zachowaj dzienniki i powód, kontroluj istniejące wykonanie.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-013"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Brak swobodnego CRUD statusu i fizycznego usunięcia użytego zamówienia."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-028",
+      "type": "Task",
+      "parent": "US-014",
+      "title": "Sprawdź ograniczenia oraz agregację statusów",
+      "description": "Uwzględnij częściowe i anulowane ilości, odrębny stan potwierdzenia i wykonania.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-013",
+        "TSK-027"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy odrzucają zmianę poniżej wykonania; anulowana reszta nie jest prezentowana jako wykonanie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-015",
+      "type": "User Story",
+      "parent": "FE-07",
+      "title": "Prowadź projekt i jego dokumenty bez podwójnego liczenia",
+      "description": "Jako kierownik chcę kartę projektu klienta z wieloma zamówieniami i właściwymi dokumentami realizacji.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given projekt A/K, When dołączono dokument, Then ma tę samą spółkę i zgodnego klienta tam, gdzie jest wymagany.",
+        "Given karta projektu, When otwarto dokumenty, Then nawigacja pokazuje rzeczywiste źródła i stany bez fikcyjnych modułów.",
+        "Given oferta/zamówienie/rozliczenie, When liczono mierniki, Then są osobnymi miarami i nie sumują się jako trzy przychody.",
+        "Given otwarte realizacje lub nieznany wynik eksportu, When zamykano projekt, Then wymagane jest wyjaśnienie lub jawny uprawniony wyjątek."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-11",
+        "OPS-03"
+      ],
+      "exclusions": [
+        "Pełna księgowość projektu i finalny rachunek kosztów przed P08."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-029",
+      "type": "Task",
+      "parent": "US-015",
+      "title": "Zbuduj kartę projektu, fazy i odnośniki dokumentów",
+      "description": "Zachowaj układ AX z nagłówkiem, zakładkami, historią; projekt może być utworzony przez potwierdzenie zamówienia.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Dwa zamówienia klienta są widoczne na jednym projekcie wraz z poprawnymi odnośnikami."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-030",
+      "type": "Task",
+      "parent": "US-015",
+      "title": "Rozdziel mierniki i kontrolę zamknięcia projektu",
+      "description": "Zdefiniuj prognozę/kontrakt/wykonanie/rozliczenie/eksport; koszty nieudostępnione przed P08 pokazuj jawnie.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-002",
+        "US-006",
+        "US-007",
+        "TSK-029"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Raport nie miesza walut, nie sumuje etapów sprzedaży i nie nazywa szkicu przychodem księgowym."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-016",
+      "type": "User Story",
+      "parent": "FE-07",
+      "title": "Potwierdzaj i odwracaj częściowe dostawy oraz wykonanie usług",
+      "description": "Jako kierownik chcę dzienniki rzeczywistej realizacji, z których wynikają ilości uprawniające do rozliczenia.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given 10 zamówionych, When zaakceptowano 4, Then pozostaje 6 i dostępne do rozliczenia 4.",
+        "Given dwie równoległe dostawy przekraczające resztę, When zatwierdzano, Then nadrealizacja jest odrzucona atomowo.",
+        "Given odwrócenie błędnej realizacji, When część ilości jest już zajęta, Then można odwrócić tylko ilość niezajętą.",
+        "Given zakup lub produkcja zakończona, When brak potwierdzenia dostawy/wykonania klientowi, Then dostępne do rozliczenia pozostaje 0."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [
+        "Zaawansowany WMS, wycena zapasu i formalne zwroty handlowe."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-031",
+      "type": "Task",
+      "parent": "US-016",
+      "title": "Dodaj dzienniki dostaw i akceptacji usług",
+      "description": "Formularz pozycji pokazuje zamówione/wykonane/anulowane/pozostałe, tworzy źródła realizacji i aktualizuje agregaty.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "OP-03 działa dla towaru i usługi, z rzeczywistymi FK i bez ukrytego dokumentu faktury."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-032",
+      "type": "Task",
+      "parent": "US-016",
+      "title": "Dodaj odwrócenia i sprawdź równoległość ilości",
+      "description": "Nie edytuj utrwalonego dziennika; dodaj odwrócenie z powodem i walidacją zajętego zakresu.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-013",
+        "US-014",
+        "TSK-031"
+      ],
+      "gates": [],
+      "acceptance": [
+        "OP03-A–E i OP-05 działają na PostgreSQL bez przekroczenia zamówionej ilości."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-017",
+      "type": "User Story",
+      "parent": "FE-08",
+      "title": "Przygotuj dokument roboczy z wykonanych ilości jednego zamówienia",
+      "description": "Jako osoba rozliczająca chcę zebrać kilka dostaw jednego zamówienia w poprawny szkic dla księgowości.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-011",
+        "US-016"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given zaakceptowane dostawy jednego zamówienia, When wybrano ilości, Then szkic zachowuje źródło każdej alokacji.",
+        "Given próba połączenia różnych zamówień/projektów/klientów/walut, When zapisywano, Then operacja jest odrzucona.",
+        "Given utworzony szkic, When sprawdzano dostępność, Then szkic nie zajmuje jeszcze ilości.",
+        "Given różne warunki źródłowe, When liczono kwoty, Then użyto potwierdzonych danych i serwerowej kalkulacji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-06",
+        "FUN-10"
+      ],
+      "exclusions": [
+        "Dokumenty zbiorcze z wielu zamówień, zaliczki i rozliczenie przed wykonaniem."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-033",
+      "type": "Task",
+      "parent": "US-017",
+      "title": "Zbuduj kartę propozycji rozliczenia i wybór realizacji",
+      "description": "Użyj nazwy dokument roboczy, jednej waluty i zamówienia, poprawnych referencji do dzienników.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-011",
+        "US-016"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Kilka dostaw jednego zamówienia tworzy szkic; nie ma flagi sugerującej wystawioną fakturę."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-034",
+      "type": "Task",
+      "parent": "US-017",
+      "title": "Zweryfikuj źródła, ilości i podsumowania szkicu",
+      "description": "Sprawdź brak rezerwacji przed zatwierdzeniem, podmiany źródła i częściowe rabaty.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-011",
+        "US-016",
+        "TSK-033"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy obejmują dwa szkice na te same realizacje i odrzucenie mieszania zamówień."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-018",
+      "type": "User Story",
+      "parent": "FE-08",
+      "title": "Zatwierdź dokument i bezpiecznie zarządzaj jego zajętymi ilościami",
+      "description": "Jako uprawniona osoba chcę utrwalić treść i zająć ilości dokładnie raz, z kontrolowaną procedurą anulowania.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-017",
+        "US-019"
+      ],
+      "gates": [
+        "P07: określone wymagane dane i bezpieczna procedura wyniku importu."
+      ],
+      "acceptance": [
+        "Given dwa szkice na dostępne 4, When równolegle zatwierdzono oba po 4, Then tylko jeden zajmuje ilość.",
+        "Given ta sama osoba ma dwa prawa, When potwierdziła wykonanie i zatwierdza dokument, Then nie ma sztucznej blokady drugiej osoby.",
+        "Given zatwierdzony dokument, When zmieniono klienta/produkt, Then snapshot i sumy pozostają niezmienne.",
+        "Given plik mógł być przekazany lub import jest potwierdzony, When anulowano lokalnie, Then nie zwalnia się ilości bez procedury wyjaśnienia."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "FUN-09",
+        "DAT-02",
+        "SEC-06"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-035",
+      "type": "Task",
+      "parent": "US-018",
+      "title": "Zaimplementuj atomowe zatwierdzenie i snapshot",
+      "description": "Utrwal dane stron, ceny i podatki, uprawnienie, wersję, numer i alokacje w jednej operacji.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-017",
+        "US-019"
+      ],
+      "gates": [
+        "P07: określone wymagane dane i bezpieczna procedura wyniku importu."
+      ],
+      "acceptance": [
+        "OP07-A–E przechodzą; formularz nie może ustawić IsPosted/IsExported zamiast operacji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-036",
+      "type": "Task",
+      "parent": "US-018",
+      "title": "Dodaj anulowanie/zastąpienie zależne od przekazania",
+      "description": "Zachowaj historię i numer, unieważniaj nieudostępnione paczki spójnie, blokuj nieznany wynik importu.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-017",
+        "US-019",
+        "TSK-035"
+      ],
+      "gates": [
+        "P07: określone wymagane dane i bezpieczna procedura wyniku importu."
+      ],
+      "acceptance": [
+        "Macierz OP-10 zapobiega zwolnieniu i ponownemu rozliczeniu już przekazanych ilości."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-019",
+      "type": "User Story",
+      "parent": "FE-09",
+      "title": "Zweryfikuj kontrakt importu dokumentów roboczych do Optimy",
+      "description": "Jako właściciel integracji chcę dowodu rzeczywistego importu w Optimie przed utrwaleniem formatu i profilu kalkulacji.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Given używana wersja i moduły Optimy, When uzgodniono import z operatorem, Then zapisano format, miejsce, bufor/ostateczny dokument i odpowiedzialność numeracji.",
+        "Given uprawniona specyfikacja/próbki, When wykonano import w oddzielnej firmie testowej, Then porównano klienta, pozycje, rabaty, VAT i sumy.",
+        "Given ponowny import tego samego pliku i błąd mapowania, When wykonano próbę, Then opisano wykrywanie duplikatów i postępowanie.",
+        "Given brak dostępu lub dokumentacji, When zakończono rozpoznanie, Then zapisano konkretny brak i właściciela; story nie jest oznaczone Done bez wymaganego dowodu."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [
+        "Implementacja KSeF, bezpośredni zapis do bazy Optimy, deklaracja wsparcia niezweryfikowanych wersji."
+      ],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-037",
+      "type": "Task",
+      "parent": "US-019",
+      "title": "Zbierz wersję, moduły, specyfikację i zasady odbioru",
+      "description": "Ustal z właścicielem systemu wymagania P06/P07, źródło legalnej specyfikacji i sposób potwierdzania wyniku.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Powstaje wersjonowany kontrakt i jawna lista braków bez wymyślania własnego XML."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-038",
+      "type": "Task",
+      "parent": "US-019",
+      "title": "Wykonaj próbę importu i zapisz dowody oraz profile",
+      "description": "Na firmie testowej Optimy porównaj pozycje, kwoty, format, dwa podmioty i ponowienie; zatwierdź profile.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "TSK-037"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Próba importu ma wynik od operatora; blokady dostępu pozostają jawne, a test nie dotyka firmy produkcyjnej."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-020",
+      "type": "User Story",
+      "parent": "FE-09",
+      "title": "Generuj niezmienne paczki eksportu i bezpieczne ponowienia",
+      "description": "Jako operator chcę wyeksportować zatwierdzone dokumenty spółki w formacie potwierdzonym dla Optimy.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-018",
+        "US-019"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given dokumenty jednej spółki i profil, When wygenerowano paczkę, Then manifest i wersje są utrwalone przed pobraniem.",
+        "Given ponowne pobranie, When paczka istnieje, Then zwrócono tę samą treść i identyfikatory, bez nowego dokumentu.",
+        "Given rozpoczęte lub przerwane wydawanie pliku, When oceniono stan, Then nie przyjmuje się automatycznie braku przekazania.",
+        "Given błąd generowania lub inna spółka, When pobierano paczkę, Then nie jest wydany niepełny/obcy plik."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-039",
+      "type": "Task",
+      "parent": "US-020",
+      "title": "Zbuduj adapter profilu, paczki i manifest",
+      "description": "Oddziel kontrakt wewnętrzny od formatu XML, utrwal powiązania i sumy kontrolne; nie czytaj zmiennych danych zamiast snapshotu.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-018",
+        "US-019"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Paczka spełnia zweryfikowany kontrakt z US-019 i zachowuje stałą treść."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-040",
+      "type": "Task",
+      "parent": "US-020",
+      "title": "Zabezpiecz wydawanie plików i wznowienie",
+      "description": "Zapisz możliwe udostępnienie przed wydaniem pliku, kontroluj prawa spółki i unikaj wielu czynnych eksportów tego samego dokumentu.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-018",
+        "US-019",
+        "TSK-039"
+      ],
+      "gates": [],
+      "acceptance": [
+        "OP-08 obejmuje przerwanie, ponowienie, błąd generowania oraz odmowę obcego pobrania."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-021",
+      "type": "User Story",
+      "parent": "FE-09",
+      "title": "Uzgadniaj wynik importu osobno dla każdego dokumentu",
+      "description": "Jako operator chcę rozróżniać plik pobrany, dokument przyjęty, odrzucony i wynik nieznany, z referencją z Optimy.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-020"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given częściowy import paczki, When zapisano wynik, Then przyjęte i odrzucone dokumenty mają odrębne stany.",
+        "Given import do bufora, When potwierdzono odbiór, Then nie ustawia się informacji o wystawieniu/zaksięgowaniu faktury.",
+        "Given wynik nieznany, When ponowiono proces, Then zachowano tożsamość dokumentu i nie utworzono niezależnego rozliczenia.",
+        "Given ręczne potwierdzenie, When zapisano wynik, Then zachowano autora, dowód, czas i historię zmian."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-041",
+      "type": "Task",
+      "parent": "US-021",
+      "title": "Dodaj panel wyników i referencje zewnętrzne",
+      "description": "Zaimplementuj OP-09, ręczne audytowane potwierdzenie jako wariant MVP oraz listę wymagających wyjaśnienia.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-020"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Można potwierdzić konkretne dokumenty, nie przypisując automatycznie sukcesu całej paczce."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-042",
+      "type": "Task",
+      "parent": "US-021",
+      "title": "Zweryfikuj częściowy import i procedurę błędów",
+      "description": "Sprawdź dowody, odrzucenie, cofnięcie błędnego potwierdzenia i ochronę przed nową fakturą zastępczą bez uzgodnienia.",
+      "priority": "P1",
+      "release": "R2",
+      "dependsOn": [
+        "US-020",
+        "TSK-041"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Scenariusze AC13–15/17 oraz OP-10 mają kontrolowany wynik."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-022",
+      "type": "User Story",
+      "parent": "FE-10",
+      "title": "Twórz zamówienia zakupu projektu z jawnym zapotrzebowaniem",
+      "description": "Jako kupiec chcę kupić towary lub usługi do projektu i zachować pozycję źródłową oraz potwierdzone warunki.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given projekt i zapotrzebowanie, When utworzono zakup, Then nagłówek i pozycje mają jawne FK, jednostki i źródła.",
+        "Given inne spółki/projekty, When mieszano pozycje, Then zapis jest odrzucony.",
+        "Given potwierdzenie zakupu, When zmieniono później warunki, Then poprzedni dziennik pozostaje niezmienny.",
+        "Given zakres już zlecony, When ponownie zamawiano, Then system pokazuje istniejące przypisania i kontroluje nadmierne zlecenie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "DAT-05"
+      ],
+      "exclusions": [
+        "Zakupy zbiorcze wielu projektów, intercompany i księgowanie faktur zakupu."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-043",
+      "type": "Task",
+      "parent": "US-022",
+      "title": "Dodaj pozycje zakupowe i powiązania zapotrzebowania",
+      "description": "Zastąp ręczne techniczne pola relacjami i decimal, obsłuż jednego dostawcę i projekt dokumentu.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Zakup pokazuje źródło i właściwe ilości, bez martwych identyfikatorów."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-044",
+      "type": "Task",
+      "parent": "US-022",
+      "title": "Dodaj potwierdzenie i kontrolę zmian zakupu",
+      "description": "Zapisz dziennik warunków, wersję i anulowanie wyłącznie niewykonanej części.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014",
+        "TSK-043"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy obejmują obce relacje, ponowienie utworzenia i ochronę potwierdzonej historii."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-023",
+      "type": "User Story",
+      "parent": "FE-10",
+      "title": "Rejestruj częściowe przyjęcia zakupów bez podwójnego wykonania sprzedaży",
+      "description": "Jako operator chcę przyjmować część dostawy/usługi do projektu i znać otwartą resztę.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-022",
+        "US-016"
+      ],
+      "gates": [
+        "P08: uzgodniona wycena operacyjna przyjęć przed raportowaniem kosztów."
+      ],
+      "acceptance": [
+        "Given zakup 10, When przyjęto 4, Then pozostało 6, z dziennikiem odbioru.",
+        "Given przyjęcie do projektu, When sprawdzono sprzedaż, Then nie powstała automatyczna dostawa klientowi.",
+        "Given błąd przyjęcia lub nadprzyjęcie, When odwracano/ponawiano, Then historia i ilości pozostają spójne.",
+        "Given koszt operacyjny, When prezentowano go w projekcie, Then jest odróżniony od zobowiązania i kosztu księgowego."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-045",
+      "type": "Task",
+      "parent": "US-023",
+      "title": "Dodaj dziennik przyjęć i akceptacji usług zakupowych",
+      "description": "Zaimplementuj częściowe ilości, źródła i kontrolowane odwrócenia, bez przepisywania stanu sprzedaży.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-022",
+        "US-016"
+      ],
+      "gates": [
+        "P08: uzgodniona wycena operacyjna przyjęć przed raportowaniem kosztów."
+      ],
+      "acceptance": [
+        "Przyjęcie nie tworzy dokumentu rozliczeniowego klienta."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-046",
+      "type": "Task",
+      "parent": "US-023",
+      "title": "Uzgodnij i pokaż miary zakupów projektu",
+      "description": "Domknij część P08 dla zobowiązań/przyjęć i zasad wyceny operacyjnej; zweryfikuj bez podwójnego liczenia.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-022",
+        "US-016",
+        "TSK-045"
+      ],
+      "gates": [
+        "P08: uzgodniona wycena operacyjna przyjęć przed raportowaniem kosztów."
+      ],
+      "acceptance": [
+        "Projekt rozróżnia otwarty zakup, przyjęcie i rozliczenie; brak fałszywej marży."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-024",
+      "type": "User Story",
+      "parent": "FE-11",
+      "title": "Zaplanuj produkcję wyrobu w projekcie",
+      "description": "Jako planista chcę zlecenie produkcyjne z operacjami, komponentami i źródłem zapotrzebowania.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given wyrób i projekt, When utworzono zlecenie, Then ilość, jednostka, źródło sprzedaży i plan operacji mają jawne relacje.",
+        "Given prosta BOM/marszruta, When skopiowano ją do zlecenia, Then późniejsze zmiany wzorca nie zmieniają planu historycznego.",
+        "Given komponenty inne niż wyrób, When liczono zapotrzebowanie, Then stosowano ilości komponentów, nie limit 1:1 sprzedaży.",
+        "Given zlecenie niezwolnione lub obca spółka, When próbowano wykonania, Then operacja jest odrzucona."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [
+        "Pełne MRP, planowanie skończonych zdolności i księgowy WIP."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-047",
+      "type": "Task",
+      "parent": "US-024",
+      "title": "Dodaj nagłówek, plan operacji i komponenty",
+      "description": "Ujednolić ProdOrderId/RecId i FK, użyj snapshotu prostego planu i kontekstu projektu.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Zlecenie i pozycje mają spójne źródła i jednostki bez stringowych sierot."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-048",
+      "type": "Task",
+      "parent": "US-024",
+      "title": "Dodaj zwolnienie do produkcji i kontrolę przypisań",
+      "description": "Wprowadź jawne przejścia utworzone/zaplanowane/zwolnione i informację o już zleconych ilościach.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014",
+        "TSK-047"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Testy obejmują kopiowanie planu, niewłaściwą spółkę i niedozwolone raportowanie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-025",
+      "type": "User Story",
+      "parent": "FE-11",
+      "title": "Raportuj wykonanie produkcji i braki",
+      "description": "Jako kierownik produkcji chcę zatwierdzić ilości dobre i braki bez oznaczania ich jako dostarczonych klientowi.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-024",
+        "US-016"
+      ],
+      "gates": [
+        "P08: model kosztów przed udostępnieniem wyceny produkcji."
+      ],
+      "acceptance": [
+        "Given zakończono operację, When sprawdzono zlecenie, Then nie uznano automatycznie całego wyrobu za gotowy.",
+        "Given raport ilości dobrej i braków, When zatwierdzono, Then zachowano autora, datę i historię.",
+        "Given zakończona produkcja bez potwierdzenia dostawy, When tworzono dokument roboczy, Then brak uprawnionej ilości sprzedaży.",
+        "Given nadwyżka lub odwrócenie, When zmieniano wykonanie, Then wymagane jest uprawnienie i spójna historia."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-049",
+      "type": "Task",
+      "parent": "US-025",
+      "title": "Dodaj dzienniki wykonania operacji i zlecenia",
+      "description": "Raportuj wynik dobry/braki oraz kontrolowane zgłoszenie zakończenia i zamknięcie.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-024",
+        "US-016"
+      ],
+      "gates": [
+        "P08: model kosztów przed udostępnieniem wyceny produkcji."
+      ],
+      "acceptance": [
+        "Operacje i wynik wyrobu są osobnymi etapami bez automatycznej sprzedaży."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-050",
+      "type": "Task",
+      "parent": "US-025",
+      "title": "Sprawdź ilości, korekty operacyjne i koszty",
+      "description": "Uzgodnij P08 dla kosztu produkcji; blokuj fałszywe podwójne ujęcie komponentu i wyrobu w raporcie.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-024",
+        "US-016",
+        "TSK-049"
+      ],
+      "gates": [
+        "P08: model kosztów przed udostępnieniem wyceny produkcji."
+      ],
+      "acceptance": [
+        "Testy obejmują częściowe wykonanie, braki i brak dostawy; koszt nie jest deklarowany bez uzgodnionej metody."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-026",
+      "type": "User Story",
+      "parent": "FE-12",
+      "title": "Zlecaj samodzielną pracę lub zadanie do operacji produkcji",
+      "description": "Jako kierownik chcę osobne zlecenie pracy projektu z zakresem, terminem i odpowiedzialnym.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given projekt bez produkcji, When utworzono samodzielne zlecenie pracy, Then zadanie można zwolnić do wykonania.",
+        "Given źródło produkcyjne lub sprzedażowe, When powiązano zadanie, Then należą do właściwej spółki i projektu.",
+        "Given wstrzymanie/anulowanie, When próbowano nowego wykonania, Then obowiązują dozwolone stany i powód.",
+        "Given otwarte karty, When zamykano zadanie, Then nie są pomijane bez jawnego rozstrzygnięcia."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-051",
+      "type": "Task",
+      "parent": "US-026",
+      "title": "Dodaj odrębny model i kartę zlecenia pracy",
+      "description": "Nie utożsamiaj zlecenia z WorkCard; zapisz zakres, plan czasu, zespół i opcjonalne źródło.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Samodzielne zadanie jest możliwe bez sztucznego ProdOrder."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-052",
+      "type": "Task",
+      "parent": "US-026",
+      "title": "Dodaj zwolnienie, wstrzymanie i zamknięcie",
+      "description": "Egzekwuj przejścia i spójność projektu, przygotuj odczyt otwartych kart wykonania.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-013",
+        "US-014",
+        "TSK-051"
+      ],
+      "gates": [],
+      "acceptance": [
+        "OP-11 działa dla pracy samodzielnej i źródła produkcyjnego."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-027",
+      "type": "User Story",
+      "parent": "FE-12",
+      "title": "Przekazuj i akceptuj karty wykonania pracy",
+      "description": "Jako wykonawca chcę przekazać faktycznie wykonaną pracę, a jako kierownik zaakceptować ją lub odrzucić z powodem.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-026"
+      ],
+      "gates": [
+        "P08: minimalny sposób rejestracji czasu i ewentualna wycena."
+      ],
+      "acceptance": [
+        "Given dwie zaakceptowane karty 2h i 3h jednego zlecenia, When agregowano, Then wykonanie wynosi 5h liczone raz.",
+        "Given karta przekazana, When zwykły użytkownik edytuje, Then musi wrócić przez kontrolowaną ścieżkę.",
+        "Given odrzucenie lub poprawka zaakceptowanej karty, When zapisano, Then istnieje powód/historia, a oryginał nie znika.",
+        "Given karta usługi, When ją zaakceptowano, Then nie tworzy automatycznie wykonania sprzedaży ani dokumentu roboczego."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-053",
+      "type": "Task",
+      "parent": "US-027",
+      "title": "Dodaj kartę, przekazanie i akceptację wykonania",
+      "description": "Rozdziel wykonawcę i autora, przyjmuj jawny czas trwania oraz ilość i wynik; ustal minimalny tryb P08.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-026"
+      ],
+      "gates": [
+        "P08: minimalny sposób rejestracji czasu i ewentualna wycena."
+      ],
+      "acceptance": [
+        "Karta ma cykl robocza/przekazana/zaakceptowana/odrzucona i właściwe uprawnienia."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-054",
+      "type": "Task",
+      "parent": "US-027",
+      "title": "Dodaj odwrócenie i kontrolę agregacji",
+      "description": "Zachowaj historię korekty, nie licz pracy dwa razy w produkcji i projekcie; koszt dopiero po uzgodnieniu stawek.",
+      "priority": "P1",
+      "release": "R3",
+      "dependsOn": [
+        "US-026",
+        "TSK-053"
+      ],
+      "gates": [
+        "P08: minimalny sposób rejestracji czasu i ewentualna wycena."
+      ],
+      "acceptance": [
+        "OP11-A–E przechodzą bez podwójnych godzin i fałszywej sprzedaży."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-028",
+      "type": "User Story",
+      "parent": "FE-13",
+      "title": "Uruchamiaj środowisko Windows i macOS ARM64 według jednej instrukcji",
+      "description": "Jako programista chcę odtworzyć aplikację, PostgreSQL i dane dwóch spółek po sklonowaniu repozytorium.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given checkout i zadeklarowane narzędzia, When wykonano instrukcję, Then działają baza, migracje i dane startowe.",
+        "Given Windows oraz Apple Silicon, When dobierano obrazy, Then brak stałego wymuszenia niewłaściwej architektury i zależności LocalDB/IIS.",
+        "Given sekrety lokalne, When sprawdzono Git, Then nie ma poświadczeń ani danych produkcyjnych w śledzonych plikach.",
+        "Given reset bazy deweloperskiej, When operator go wybiera, Then zakres jest jawny i nie dotyka przypadkowego środowiska."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "OPS-07"
+      ],
+      "exclusions": [
+        "Publikacja na produkcji i kopiowanie katalogu danych PostgreSQL między systemami."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-055",
+      "type": "Task",
+      "parent": "US-028",
+      "title": "Dodaj Docker Compose PostgreSQL i przenośne uruchomienie",
+      "description": "Przygotuj przykładową konfigurację bez sekretów, dotnet CLI i dane startowe dwóch spółek.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Świeże środowisko odtwarza bazę bez MSSQL i konsoli Visual Studio."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-056",
+      "type": "Task",
+      "parent": "US-028",
+      "title": "Sprawdź architektury i przygotuj przekazanie na Maca",
+      "description": "Udokumentuj ARM64/AMD64, certyfikaty developerskie, sekrety i logiczny backup; wskaż co faktycznie przetestowano na każdym systemie.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-003",
+        "US-004",
+        "TSK-055"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Instrukcja nie deklaruje testu na Macu bez dowodu z Maca; Windows ma odtwarzalny wynik."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-029",
+      "type": "User Story",
+      "parent": "FE-13",
+      "title": "Wymagaj builda, testów i review przed scaleniem prac Claude Code",
+      "description": "Jako reviewer chcę PR powiązany ze story i dowodami kryteriów odbioru oraz automatyczne sprawdzenia na Linuxie.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-003",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Given PR, When wykonano CI, Then przechodzą build i wymagane testy na PostgreSQL oraz nie ujawniają sekretów.",
+        "Given zmiana schematu, When review ocenia PR, Then dostępne są migracja, skrypt i wynik odtworzenia.",
+        "Given implementacja story, When autor zgłasza odbiór, Then PR wskazuje zgłoszenie i dowody konkretnych kryteriów.",
+        "Given nieprzechodzący wymagany check, When próbowano merge zgodnie z regułami repozytorium, Then nie jest zwykłą ścieżką akceptacji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [
+        "OPS-02"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-057",
+      "type": "Task",
+      "parent": "US-029",
+      "title": "Dodaj pipeline Linux i sensowne testy integracyjne",
+      "description": "Uruchom ef migrations na izolowanym PostgreSQL, build i testy security/tenant/process; etapy rozszerzaj wraz z funkcjami.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-003",
+        "US-004"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Workflow jest powtarzalny i nie zależy od lokalnej bazy użytkownika."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-058",
+      "type": "Task",
+      "parent": "US-029",
+      "title": "Dodaj szablon PR i instrukcję pracy Claude Code",
+      "description": "Zdefiniuj mały PR, zakres story, walidację, code/peer review i brak samodzielnych decyzji księgowych; skonfiguruj wymagane checki po ich pierwszym poprawnym uruchomieniu.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-001",
+        "US-003",
+        "US-004",
+        "TSK-057"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Reviewer ma kompletny kontrakt odbioru, a wymagane checki odpowiadają rzeczywistym workflow."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-030",
+      "type": "User Story",
+      "parent": "FE-14",
+      "title": "Wdrażaj wersjonowaną aplikację Docker na OVH",
+      "description": "Jako operator chcę kontrolowanego wdrożenia z prywatną bazą i planem powrotu zgodnym z migracją danych.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-021",
+        "US-028",
+        "US-029"
+      ],
+      "gates": [
+        "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
+      ],
+      "acceptance": [
+        "Given przygotowany VPS i domena, When wdrożono, Then publiczny jest reverse proxy TLS, a PostgreSQL pozostaje w sieci prywatnej.",
+        "Given nowa wersja, When wykonywano migrację, Then uruchamia ją kontrolowany etap z właściwymi uprawnieniami, nie każda instancja aplikacji.",
+        "Given restart/aktualizacja, When odtworzono kontenery, Then dane bazy i klucze Data Protection pozostają trwałe.",
+        "Given błąd wdrożenia, When wykonywano powrót, Then plan uwzględnia zgodność schematu i nowe zapisy, nie tylko poprzedni obraz."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-059",
+      "type": "Task",
+      "parent": "US-030",
+      "title": "Przygotuj obrazy i konfigurację staging/OVH",
+      "description": "Dodaj wieloetapowy Dockerfile i Compose, przypięte obrazy, sekrety zewnętrzne, proxy, trwałe wolumeny i health checks.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-021",
+        "US-028",
+        "US-029"
+      ],
+      "gates": [
+        "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
+      ],
+      "acceptance": [
+        "Próba staging potwierdza TLS, prywatną bazę i trwałość po restarcie."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-060",
+      "type": "Task",
+      "parent": "US-030",
+      "title": "Dodaj kontrolowany pipeline wdrożeniowy i runbook",
+      "description": "Oddziel użytkownika migracji od aplikacji, zdefiniuj bramkę produkcyjną i scenariusz powrotu.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-021",
+        "US-028",
+        "US-029",
+        "TSK-059"
+      ],
+      "gates": [
+        "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
+      ],
+      "acceptance": [
+        "Dowód wdrożenia staging i przećwiczony plan powrotu; produkcja nie jest dorozumianym skutkiem merge."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-031",
+      "type": "User Story",
+      "parent": "FE-14",
+      "title": "Odtwarzaj bazę i obserwuj pracę ERP",
+      "description": "Jako operator chcę wykryć awarię oraz odtworzyć dane i pliki w uzgodnionym czasie.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-030"
+      ],
+      "gates": [
+        "Uzgodnione RPO/RTO i budżet retencji."
+      ],
+      "acceptance": [
+        "Given uzgodnione RPO/RTO, When skonfigurowano backup, Then kopia jest poza VPS i obejmuje wymagane dane/pliki.",
+        "Given nowa odizolowana instancja, When wykonano restore, Then można uruchomić aplikację i sprawdzić spójność dokumentów.",
+        "Given brak miejsca, błąd backupu lub niedostępność, When przekroczono warunek, Then powstaje sprawdzony alert.",
+        "Given logi, When analizowano błąd, Then jest korelacja operacji bez haseł i tokenów."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "references": [],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-061",
+      "type": "Task",
+      "parent": "US-031",
+      "title": "Uzgodnij RPO/RTO i wdroż backup poza VPS",
+      "description": "Dobierz harmonogram/WAL/retencję do celu, szyfrowanie i zakres obejmujący bazę oraz załączniki.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-030"
+      ],
+      "gates": [
+        "Uzgodnione RPO/RTO i budżet retencji."
+      ],
+      "acceptance": [
+        "Parametry i odpowiedzialny operator są zapisane; nie obiecuje się HA pojedynczego VPS."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-062",
+      "type": "Task",
+      "parent": "US-031",
+      "title": "Przećwicz restore i monitorowanie",
+      "description": "Odtwórz kopię na izolacji, sprawdź logowanie i próbkę procesu, skonfiguruj logi stdout, zdrowie/miejsce oraz alert backupu.",
+      "priority": "P1",
+      "release": "R4",
+      "dependsOn": [
+        "US-030",
+        "TSK-061"
+      ],
+      "gates": [
+        "Uzgodnione RPO/RTO i budżet retencji."
+      ],
+      "acceptance": [
+        "Istnieje datowany dowód restore oraz sprawdzenia alertów, zgodny z RPO/RTO."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    }
+  ]
+}
