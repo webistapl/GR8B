@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -18,9 +18,9 @@ public partial class InventTable
 
     public double? Weight { get; set; }
 
-    public double? PackQty { get; set; }
+    public decimal? PackQty { get; set; }
 
-    public double? PalletQty { get; set; }
+    public decimal? PalletQty { get; set; }
 
     public decimal? Price { get; set; }
 

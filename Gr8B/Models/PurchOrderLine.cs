@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -15,7 +15,7 @@ public partial class PurchOrderLine
 
     public int ItemId { get; set; }
 
-    public float? QtyOrdered { get; set; }
+    public decimal? QtyOrdered { get; set; }
 
     public DateTime? DeliveryDate { get; set; }
 
@@ -25,7 +25,7 @@ public partial class PurchOrderLine
 
     public long? Unit { get; set; }
 
-    public float? QtyRecieved { get; set; }
+    public decimal? QtyRecieved { get; set; }
 
     public int PurchOrderLineStatus { get; set; }
 
