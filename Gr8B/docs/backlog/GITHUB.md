@@ -1,5 +1,7 @@
 # Gr8B — indeks backlogu GitHub
 
+[Tablica Projects](https://github.com/users/webistapl/projects/1) · [Draft PR #114](https://github.com/webistapl/GR8B/pull/114).
+
 Opublikowano: 6 epików, 14 feature, 31 user stories, 62 taski. Pełny zakres i kryteria: [README.md](README.md). Stan pracy i dyskusja znajdują się w zgłoszeniach.
 
 [Wszystkie otwarte zgłoszenia](https://github.com/webistapl/GR8B/issues?q=is%3Aissue+is%3Aopen) · [Prace gotowe do rozpoczęcia](https://github.com/webistapl/GR8B/issues?q=is%3Aissue+is%3Aopen+label%3Areadiness%3Aready)

@@ -2,6 +2,8 @@
 
 Opublikowane zgłoszenia: [indeks GitHub](GITHUB.md). Pierwsza praca: [US-001](https://github.com/webistapl/GR8B/issues/21) i [TSK-001](https://github.com/webistapl/GR8B/issues/52).
 
+[GitHub Projects — Gr8B ERP](https://github.com/users/webistapl/projects/1) · [Draft PR dokumentacji i backlogu](https://github.com/webistapl/GR8B/pull/114). Projekt jest prywatny; wymaga logowania na konto z dostępem.
+
 Data: 12 grudnia 2026. Zakres zaakceptowany: D01–D16. Repozytorium: `webistapl/GR8B`.
 
 **6 epików, 14 feature, 31 user stories i 62 taski.** Trwały identyfikator łączy specyfikację ze zgłoszeniem GitHub. Źródło zakresu: [backlog.json](backlog.json). Rejestr wyniku publikacji: [github-sync.json](github-sync.json).

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Validate','Probe','Issues','Project','Verify','PullRequest')][string]$Mode = 'Validate',
+    [ValidateSet('Validate','Probe','Issues','Project','Views','Verify','PullRequest')][string]$Mode = 'Validate',
     [string]$DocumentationRef = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -248,6 +248,39 @@ if ($Mode -eq 'Project') {
     Write-Output ('PROJECT_URL ' + $project.url)
 }
 
+if ($Mode -eq 'Views') {
+    if (!$sync.project) { throw 'Create the Project before its views.' }
+    $viewSetup = Graph 'query($id:ID!){node(id:$id){... on ProjectV2{views(first:50){nodes{id name number layout filter}} fields(first:100){nodes{... on ProjectV2Field{id name} ... on ProjectV2SingleSelectField{id name}}}}}}' @{id=$sync.project.id}
+    $visibleFields = @{}
+    foreach ($field in $viewSetup.node.fields.nodes) { if ($field.name) { $visibleFields[$field.name] = $field.id } }
+    $orderedVisible = @()
+    foreach ($name in @('Title','Work type','Status','Priority','Release','Readiness','Assignees')) { if ($visibleFields.ContainsKey($name)) { $orderedVisible += $visibleFields[$name] } }
+    $viewSpecs = @(
+        @{name='01 Full backlog';layout='TABLE_LAYOUT';filter=''},
+        @{name='02 User stories';layout='TABLE_LAYOUT';filter='label:"type:story" is:open'},
+        @{name='03 Ready tasks';layout='TABLE_LAYOUT';filter='label:"type:task" readiness:Ready is:open'},
+        @{name='04 Delivery board';layout='BOARD_LAYOUT';filter='label:"type:story" is:open'},
+        @{name='05 R0 foundation';layout='TABLE_LAYOUT';filter='label:"release:r0" is:open'}
+    )
+    $savedViews = @()
+    foreach ($spec in $viewSpecs) {
+        $matching = @($viewSetup.node.views.nodes | Where-Object name -eq $spec.name)
+        if ($matching.Count -gt 1) { throw ('Duplicate project view: ' + $spec.name) }
+        if ($matching.Count) { $view = $matching[0] }
+        else {
+            $viewInput = @{projectId=$sync.project.id;name=$spec.name;layout=$spec.layout}
+            if ($spec.layout -eq 'TABLE_LAYOUT') { $viewInput.configuration = @{visibleFieldIds=$orderedVisible} }
+            $viewResult = Graph 'mutation($input:CreateProjectV2ViewInput!){createProjectV2View(input:$input){projectV2View{id name number layout filter}}}' @{input=$viewInput}
+            $view = $viewResult.createProjectV2View.projectV2View
+            $updatedView = Graph 'mutation($input:UpdateProjectV2ViewInput!){updateProjectV2View(input:$input){projectV2View{id name number layout filter}}}' @{input=@{viewId=$view.id;filter=$spec.filter}}
+            $view = $updatedView.updateProjectV2View.projectV2View
+        }
+        $savedViews += $view
+        Write-Output ('PROJECT_VIEW ' + $view.name)
+    }
+    $sync | Add-Member -NotePropertyName projectViews -NotePropertyValue $savedViews -Force
+    Save-Sync
+}
 if ($Mode -eq 'Verify') {
     $remoteItems = @(); $page = 1
     do {
@@ -288,9 +321,26 @@ if ($Mode -eq 'Verify') {
         $projectCheck = Graph 'query($id:ID!){node(id:$id){... on ProjectV2{id url public items{totalCount}}}}' @{id=$sync.project.id}
         if ($projectCheck.node.items.totalCount -ne $data.items.Count) { throw 'Project item count differs from backlog.' }
         if ($projectCheck.node.public) { throw 'Project visibility is not private.' }
+        $verifiedFields = 0; $cursor = $null
+        do {
+            $fieldCheck = Graph 'query($id:ID!,$cursor:String){node(id:$id){... on ProjectV2{items(first:100,after:$cursor){nodes{content{... on Issue{id}} fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}} pageInfo{hasNextPage endCursor}}}}}' @{id=$sync.project.id;cursor=$cursor}
+            foreach ($projectItem in $fieldCheck.node.items.nodes) {
+                $matchingItem = @($data.items | Where-Object { $sync.items.PSObject.Properties[$_.id].Value.nodeId -eq $projectItem.content.id })
+                if ($matchingItem.Count -ne 1) { throw 'Unexpected Project item.' }
+                $expectedFields = @{'Work type'=$matchingItem[0].type;'Priority'=$matchingItem[0].priority;'Release'=$matchingItem[0].release;'Readiness'=$matchingItem[0].readiness}
+                foreach ($name in $expectedFields.Keys) {
+                    $actualField = @($projectItem.fieldValues.nodes | Where-Object { $_.field.name -eq $name })
+                    if ($actualField.Count -ne 1 -or $actualField[0].name -ne $expectedFields[$name]) { throw ('Unexpected Project field: ' + $name) }
+                    $verifiedFields++
+                }
+            }
+            $cursor = $fieldCheck.node.items.pageInfo.endCursor
+        } while ($fieldCheck.node.items.pageInfo.hasNextPage)
         $sync | Add-Member -NotePropertyName verifiedProjectItems -NotePropertyValue $projectCheck.node.items.totalCount -Force
+        $sync | Add-Member -NotePropertyName verifiedProjectFields -NotePropertyValue $verifiedFields -Force
         Save-Sync
         Write-Output ('VERIFIED_PROJECT_ITEMS ' + $projectCheck.node.items.totalCount)
+        Write-Output ('VERIFIED_PROJECT_FIELDS ' + $verifiedFields)
     }
 }
 if ($Mode -eq 'PullRequest') {
@@ -313,6 +363,10 @@ if ($Mode -eq 'PullRequest') {
             ('Backlog: https://github.com/' + $data.repository + '/issues?q=is%3Aissue+is%3Aopen')
         )
         $pullRequest = Api 'POST' ('/repos/' + $data.repository + '/pulls') @{title='docs: define AX2012-style ERP processes and actionable backlog';head=$branchName;base=$repo.default_branch;draft=$true;body=($prLines -join "`n")}
+    }
+    if ($sync.project -and !([string]$pullRequest.body).Contains($sync.project.url)) {
+        $extra = @('', '', ('Project: ' + $sync.project.url), 'First implementation work: #21 / #52. These issues are not completed by this documentation PR.') -join "`n"
+        $pullRequest = Api 'PATCH' ('/repos/' + $data.repository + '/pulls/' + $pullRequest.number) @{body=($pullRequest.body + $extra)}
     }
     $sync | Add-Member -NotePropertyName pullRequest -NotePropertyValue ([pscustomobject]@{number=$pullRequest.number;url=$pullRequest.html_url;draft=$pullRequest.draft}) -Force
     Save-Sync
