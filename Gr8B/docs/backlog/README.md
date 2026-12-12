@@ -937,4 +937,3 @@ Skrypt [Sync-GitHubBacklog.ps1](Sync-GitHubBacklog.ps1) waliduje strukturę i pu
 Stan pracy i dyskusja po publikacji są prowadzone w GitHub. JSON jest wersjonowaną bazą zakresu, nie równoległą tablicą statusów. Zmiany zakresu należy uzgadniać i aktualizować w specyfikacjach oraz zgłoszeniach. Ponowienie publikatora nie resetuje stanu wykonania elementów obecnych w Projects.
 
 Projects: typ pracy, priorytet, wydanie i gotowość pozwalają filtrować backlog. Relacje sub-issues są właściwą hierarchią; etykieta jej nie zastępuje. Publikacja Issues i Projects mają odrębne wyniki/uprawnienia; rejestr publikacji pokazuje faktyczny rezultat.
-

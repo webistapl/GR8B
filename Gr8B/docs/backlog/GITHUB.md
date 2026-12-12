@@ -135,4 +135,3 @@ Pierwszy zakres: [US-001](https://github.com/webistapl/GR8B/issues/21) / [TSK-00
 | [US-030](https://github.com/webistapl/GR8B/issues/50) — Odbierz produkcyjne wdrożenie aplikacji Docker na OVH | R4 | [TSK-060](https://github.com/webistapl/GR8B/issues/111) |
 | [US-031](https://github.com/webistapl/GR8B/issues/51) — Odtwarzaj bazę i obserwuj pracę ERP | R4 | [TSK-061](https://github.com/webistapl/GR8B/issues/112), [TSK-062](https://github.com/webistapl/GR8B/issues/113) |
 | [US-034](https://github.com/webistapl/GR8B/issues/119) — Udostępnij wcześniejszy staging z danymi testowymi | R1 | [TSK-059](https://github.com/webistapl/GR8B/issues/110) |
-
