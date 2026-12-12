@@ -119,6 +119,44 @@ public class CompanyContextTests
         Assert.Equal(HttpStatusCode.BadRequest, (await PostProbeAsync(e, null)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("/probe/company?company=AAA", "/probe/company?company=BBB")]
+    [InlineData("/probe/company?COMPANY=aaa&company=AAA", "/probe/company?company=BBB")]
+    [InlineData("/probe/company?x=1&company=AAA&y=a%20b#top", "/probe/company?x=1&y=a%20b&company=BBB#top")]
+    [InlineData("/probe/company#frag", "/probe/company?company=BBB#frag")]
+    public async Task Selecting_a_company_replaces_every_previous_company_parameter_in_the_return_url(string returnUrl, string expected)
+    {
+        var e = await StartAsync(memberA: true, memberB: true);
+        using var _ = e.Factory;
+        var response = await e.Client.PostAsync("/Company/Select", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["company"] = "BBB", ["returnUrl"] = returnUrl, ["__RequestVerificationToken"] = e.Token
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.OriginalString;
+        Assert.Equal(expected, location);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(location, "company=", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+        // Przejście kończy się odczytem w wybranej spółce, bez 403 (pojedyncza, dozwolona spółka).
+        var read = await e.Client.GetAsync(location.Split('#')[0]);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal("read:BBB", await read.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Return_url_that_is_not_local_is_ignored_and_the_selected_company_is_still_applied()
+    {
+        var e = await StartAsync(memberA: true, memberB: true);
+        using var _ = e.Factory;
+        var response = await e.Client.PostAsync("/Company/Select", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["company"] = "BBB", ["returnUrl"] = "https://evil.example/?company=AAA", ["__RequestVerificationToken"] = e.Token
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = response.Headers.Location!.OriginalString;
+        Assert.StartsWith("/Company/Select?company=BBB", location);
+        Assert.DoesNotContain("evil.example", location);
+    }
     [Fact]
     public async Task Form_field_carries_the_company_in_which_the_form_was_opened()
     {
