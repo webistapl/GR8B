@@ -38,37 +38,22 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
+        var target = returnUrl != null && Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Content("~/");
+
+        // Jeden komunikat dla każdej nieudanej próby (zły login, hasło, brak potwierdzenia, blokada).
         var user = await _userManager.FindByNameAsync(model.Username);
-        if (user == null || !user.EmailConfirmed)
+        if (user != null && user.EmailConfirmed)
         {
-            ModelState.AddModelError(string.Empty, "Nieprawidłowy login lub hasło.");
-            return View(model);
+            var result = await _signInManager.PasswordSignInAsync(
+                user, model.Password, model.RememberMe, lockoutOnFailure: true);
+
+            if (result.Succeeded)
+                return LocalRedirect(target);
         }
 
-        if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)
-        {
-            ModelState.AddModelError(string.Empty, "Twoje konto jest zablokowane.");
-            return View(model);
-        }
-
-        var result = await _signInManager.PasswordSignInAsync(
-            user, model.Password, model.RememberMe, lockoutOnFailure: true);
-
-        if (result.Succeeded)
-            return LocalRedirect(returnUrl ?? Url.Content("~/"));
-
-        if (result.IsLockedOut)
-        {
-            ModelState.AddModelError(string.Empty, "Zbyt wiele nieudanych prób. Konto zablokowane.");
-        }
-        else
-        {
-            ModelState.AddModelError(string.Empty, "Nieprawidłowy login lub hasło.");
-        }
-
+        ModelState.AddModelError(string.Empty, "Nieprawidłowy login lub hasło.");
         return View(model);
     }
-
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()

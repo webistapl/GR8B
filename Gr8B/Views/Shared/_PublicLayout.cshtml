@@ -1,0 +1,25 @@
+@* Layout stron publicznych (logowanie, odmowa dostępu, błędy). Bez menu, liczników i odczytów z bazy. *@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(ViewBag.Title ?? "GR8B")</title>
+    <partial name="_CsrfToken" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/sb-admin-2.min.css" />
+    @RenderSection("Styles", required: false)
+</head>
+<body class="bg-light">
+    <div class="container-fluid">
+        @RenderBody()
+    </div>
+    <footer class="text-center small text-muted my-4">© @DateTime.Now.Year webista.pl</footer>
+    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
+    @RenderSection("Scripts", required: false)
+</body>
+</html>

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Gr8B.Models;
 using Gr8B.Services;
 using Gr8B.Engine;
@@ -10,10 +10,21 @@ using ISalesInvoiceService = Gr8B.Engine.ISalesInvoiceService;
 using Serilog;
 using Gr8B.Middleware;
 using Gr8B.Middleware.Gr8B.Middleware;
-using Gr8B.Models.Identity; // <-- to musi się zgadzać z Twoją nazwą namespace w Middleware
+using Gr8B.Models.Identity;
+using Gr8B.Security;
 
+// Komenda bootstrapu jest obsługiwana przed parserem konfiguracji i nie trafia do konfiguracji aplikacji.
+const string BootstrapCommand = "--bootstrap-admin";
+var bootstrapRequested = args.Contains(BootstrapCommand, StringComparer.OrdinalIgnoreCase);
+var effectiveArgs = args.Where(a => !string.Equals(a, BootstrapCommand, StringComparison.OrdinalIgnoreCase)).ToArray();
 
-var builder = WebApplication.CreateBuilder(args);
+if (bootstrapRequested && effectiveArgs.Any(a => a.Contains("AdminPassword", StringComparison.OrdinalIgnoreCase)))
+{
+    Console.Error.WriteLine("Hasło administratora nie może być przekazane jako argument. Użyj konfiguracji spoza repozytorium (np. zmienna środowiskowa Bootstrap__AdminPassword lub user-secrets).");
+    return 2;
+}
+
+var builder = WebApplication.CreateBuilder(effectiveArgs);
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -24,11 +35,17 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
 });
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie();
-
-builder.Services.AddControllersWithViews();
+// Globalna ochrona CSRF dla niebezpiecznych metod HTTP; token przesyłany w formularzu lub nagłówku.
+builder.Services.AddAntiforgery(options => options.HeaderName = "RequestVerificationToken");
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+});
 builder.Services.AddRazorPages();
+builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
+builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("Bootstrap"));
+builder.Services.AddScoped<AdminAccessGuard>();
+builder.Services.AddScoped<AdminBootstrapper>();
 builder.Services.AddScoped<IMenuService, MenuService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
 builder.Services.AddScoped<NumberSequenceService>();
@@ -42,7 +59,6 @@ builder.Host.UseSerilog((ctx, lc) =>
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUserContextService, UserContextService>();
-builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IDropdownProvider, DropdownProvider>();
 builder.Services.AddMemoryCache();
 
@@ -62,6 +78,15 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
 builder.Services.AddAutoMapper(typeof(MappingProfile));
 
 var app = builder.Build();
+
+if (bootstrapRequested)
+{
+    // Jednorazowa komenda: nie uruchamia serwera HTTP; błąd daje niezerowy kod zakończenia.
+    using var scope = app.Services.CreateScope();
+    var result = await scope.ServiceProvider.GetRequiredService<AdminBootstrapper>().RunAsync();
+    (result.ExitCode == 0 ? Console.Out : Console.Error).WriteLine(result.Message);
+    return result.ExitCode;
+}
 
 // === Middleware pipeline ===
 if (!app.Environment.IsDevelopment())
@@ -101,60 +126,9 @@ app.UseEndpoints(endpoints =>
         pattern: "{controller=Home}/{action=Index}/{id?}");
 });
 
-// Inicjalizacja ról i admina
-using (var scope = app.Services.CreateScope())
-{
-    var services = scope.ServiceProvider;
-
-    try
-    {
-        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-        var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
-
-        // Role do utworzenia
-        string[] roles = new[] { "Admin", "Sprzedaż", "Zakupy", "Magazyn" };
-        foreach (var role in roles)
-        {
-            if (!await roleManager.RoleExistsAsync(role))
-            {
-                await roleManager.CreateAsync(new IdentityRole(role));
-            }
-        }
-
-        // Utworzenie admina (jeśli nie istnieje)
-        string adminEmail = "admin@gr8b.pl";
-        string adminUserName = "admin";
-        string adminPassword = "Gr8b!2025";
-
-        var adminUser = await userManager.FindByNameAsync(adminUserName);
-        if (adminUser == null)
-        {
-            var newAdmin = new ApplicationUser
-            {
-                UserName = adminUserName,
-                Email = adminEmail,
-                EmailConfirmed = true
-            };
-
-            var result = await userManager.CreateAsync(newAdmin, adminPassword);
-            if (result.Succeeded)
-            {
-                await userManager.AddToRoleAsync(newAdmin, "Admin");
-            }
-            else
-            {
-                Console.WriteLine("❌ Błąd tworzenia admina:");
-                foreach (var error in result.Errors)
-                {
-                    Console.WriteLine($"- {error.Description}");
-                }
-            }
-        }
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"❌ Błąd inicjalizacji ról i użytkownika: {ex.Message}");
-    }
-}
-
+// Normalny start nie tworzy ról ani kont. Pierwszego administratora tworzy wyłącznie `--bootstrap-admin`.
 app.Run();
+return 0;
+
+// Wymagane przez WebApplicationFactory w testach integracyjnych.
+public partial class Program { }

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Gr8B.Controllers
 {
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = Gr8B.Security.AuthorizationPolicies.UserAdministration)]
     [Route("Admin/Roles")]
     public class RolesController : Controller
     {

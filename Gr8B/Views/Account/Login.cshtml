@@ -2,7 +2,7 @@
 
 @{
     ViewBag.Title = "Logowanie";
-    Layout = "~/Views/Shared/_Layout.cshtml";
+    Layout = "~/Views/Shared/_PublicLayout.cshtml";
 }
 
 <div class="container mt-5" style="max-width: 420px;">
@@ -22,7 +22,7 @@
 
                 <div class="form-group">
                     <label asp-for="Password"></label>
-                    <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                    <input asp-for="Password" type="password" class="form-control" autocomplete="current-password" />
                     <span asp-validation-for="Password" class="text-danger" />
                 </div>
 
