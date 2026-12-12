@@ -71,7 +71,7 @@ public class PostgreSqlMigrationTests
         Assert.Equal(employee.HireDate, stored.HireDate);
         Assert.Equal(utc, stored.CreatedDate);
         Assert.Equal(DateTimeKind.Utc, stored.CreatedDate.Kind);
-        Assert.Equal("Schema Probe", stored.FullName);
+        Assert.Equal("Probe, Schema", stored.FullName);
         Assert.Equal(17.25m, (await app.TaxGroups.SingleAsync()).TaxRate);
         // A real FK must reject a missing parent; successful SQL generation alone cannot prove this.
         app.Employees.Add(new Employee { EmployeeCode = "INVALID-FK", FirstName = "Schema", LastName = "Probe",
