@@ -1,0 +1,5 @@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@* Token CSRF dla żądań AJAX (ten sam origin). Skrypt csrf.js dopisuje nagłówek do jQuery, axios, DataTables i fetch. *@
+<meta name="csrf-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+<meta name="csrf-header" content="RequestVerificationToken" />
+<script src="~/js/csrf.js"></script>

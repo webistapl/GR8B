@@ -1,4 +1,4 @@
-using System.Data.Entity;
+ï»¿using System.Data.Entity;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
@@ -33,7 +33,7 @@ namespace Gr8B.Controllers
         {
             try
             {
-                // Najpierw wykonaj asynchronicznie g³ówne zapytanie do bazy
+                // Najpierw wykonaj asynchronicznie gï¿½ï¿½wne zapytanie do bazy
                 var queryResult = await _context.SalesOrders
                     .Where(i => i.CreatedDate.HasValue)
                     .GroupBy(i => i.CreatedDate.Value.Month)
@@ -42,9 +42,9 @@ namespace Gr8B.Controllers
                         Month = g.Key,
                         Total = g.Sum(i => i.TotalAmount ?? 0)
                     })
-                    .ToListAsync(); // Materializacja wyników z bazy
+                    .ToListAsync(); // Materializacja wynikï¿½w z bazy
 
-                // Teraz przetwórz wyniki po stronie aplikacji
+                // Teraz przetwï¿½rz wyniki po stronie aplikacji
                 var result = queryResult
                     .Select(x => new ChartPointDto
                     {
@@ -58,8 +58,8 @@ namespace Gr8B.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "B³¹d podczas pobierania danych o zarobkach");
-                return StatusCode(500, "Wyst¹pi³ b³¹d podczas przetwarzania danych");
+                _logger.LogError(ex, "Bï¿½ï¿½d podczas pobierania danych o zarobkach");
+                return StatusCode(500, "Wystï¿½piï¿½ bï¿½ï¿½d podczas przetwarzania danych");
             }
         }
         */
@@ -110,8 +110,8 @@ namespace Gr8B.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "B³¹d podczas ³adowania menu");
-                ViewBag.Menu = new List<MenuItem>(); // Zwróæ pust¹ listê w przypadku b³êdu
+                _logger.LogError(ex, "Bï¿½ï¿½d podczas ï¿½adowania menu");
+                ViewBag.Menu = new List<MenuItem>(); // Zwrï¿½ï¿½ pustï¿½ listï¿½ w przypadku bï¿½ï¿½du
                 return View();
             }
         }
@@ -122,6 +122,7 @@ namespace Gr8B.Controllers
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         public IActionResult Error()
         {
             return View(new ErrorViewModel

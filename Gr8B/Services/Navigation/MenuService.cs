@@ -34,7 +34,7 @@ namespace Gr8B.Services
         {
             try
             {
-                var privilegedRoles = new[] { "Admin", "SuperAdmin" };
+                var privilegedRoles = new[] { "Admin" };
                 bool isPrivileged = userRoles.Any(r => privilegedRoles.Contains(r, StringComparer.OrdinalIgnoreCase));
 
                 

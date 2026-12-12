@@ -1,42 +1,31 @@
-﻿using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
-using System.Threading.Tasks;
-using System.Linq;
+﻿using System.Security.Claims;
 using Gr8B.Models.Identity;
-using Microsoft.AspNet.Identity;
+using Gr8B.Security;
 using Gr8B.ViewModels;
-using System.Data;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Gr8B.Controllers
 {
+    [Authorize(Policy = AuthorizationPolicies.UserAdministration)]
     public class UserController : Controller
     {
-        private readonly Microsoft.AspNetCore.Identity.RoleManager<IdentityRole> _roleManager;
-        private readonly Microsoft.AspNetCore.Identity.UserManager<ApplicationUser> _userManager;
-        private readonly SignInManager<ApplicationUser> _signInManager;
+        private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly AdminAccessGuard _adminGuard;
+        private readonly ILogger<UserController> _logger;
 
-        private readonly ILogger<UsersController> _logger;
-        /*
-        public UsersController(
-            UserManager<IdentityUser> userManager,
+        public UserController(
+            UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager,
-            ILogger<UsersController> logger)
+            AdminAccessGuard adminGuard,
+            ILogger<UserController> logger)
         {
             _userManager = userManager;
             _roleManager = roleManager;
+            _adminGuard = adminGuard;
             _logger = logger;
-        }
-        */
-        public UserController(Microsoft.AspNetCore.Identity.UserManager<ApplicationUser> userManager,
-                      Microsoft.AspNetCore.Identity.RoleManager<IdentityRole> roleManager,
-                      SignInManager<ApplicationUser> signInManager,
-                       ILogger<UsersController> logger)
-        {
-            _userManager = userManager;
-            _roleManager = roleManager;
-            _signInManager = signInManager;
         }
 
         public async Task<IActionResult> Index()
@@ -66,12 +55,20 @@ namespace Gr8B.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create(CreateUserVM model, string[] selectedRoles)
+        public async Task<IActionResult> Create(CreateUserVM model, string[]? selectedRoles)
         {
+            selectedRoles ??= Array.Empty<string>();
+
             if (!ModelState.IsValid)
             {
                 ViewBag.AllRoles = _roleManager.Roles.Select(r => r.Name).ToList();
                 return View(model);
+            }
+
+            foreach (var role in selectedRoles)
+            {
+                if (!await _roleManager.RoleExistsAsync(role))
+                    ModelState.AddModelError("", $"Rola {role} nie istnieje.");
             }
 
             var user = new ApplicationUser
@@ -83,119 +80,79 @@ namespace Gr8B.Controllers
                 EmailConfirmed = true
             };
 
-            var result = await _userManager.CreateAsync(user, model.Password);
-            if (result.Succeeded)
+            if (ModelState.IsValid)
             {
-                await _userManager.AddToRolesAsync(user, selectedRoles);
-                TempData["Success"] = $"Użytkownik {user.Email} został utworzony.";
-                return RedirectToAction(nameof(Index));
-            }
+                var result = await _userManager.CreateAsync(user, model.Password);
+                if (result.Succeeded)
+                {
+                    var rolesResult = await _userManager.AddToRolesAsync(user, selectedRoles);
+                    if (rolesResult.Succeeded)
+                    {
+                        TempData["Success"] = $"Użytkownik {user.Email} został utworzony.";
+                        return RedirectToAction(nameof(Index));
+                    }
 
-            foreach (var error in result.Errors)
-                ModelState.AddModelError("", error.Description);
+                    // Konto bez przypisanych ról nie zostaje: wycofaj utworzenie.
+                    await _userManager.DeleteAsync(user);
+                    foreach (var error in rolesResult.Errors)
+                        ModelState.AddModelError("", error.Description);
+                }
+                else
+                {
+                    foreach (var error in result.Errors)
+                        ModelState.AddModelError("", error.Description);
+                }
+            }
 
             ViewBag.AllRoles = _roleManager.Roles.Select(r => r.Name).ToList();
             return View(model);
         }
 
-
+        /// <summary>Dodaje rolę (idempotentnie), nie usuwając pozostałych ról użytkownika.</summary>
         [HttpPost]
         public async Task<IActionResult> AssignRole(string userId, string role)
         {
-            try
+            if (string.IsNullOrWhiteSpace(userId))
+                return BadRequest("User ID cannot be empty");
+            if (string.IsNullOrWhiteSpace(role))
+                return BadRequest("Role cannot be empty");
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user == null)
+                return NotFound($"User with ID {userId} not found");
+
+            if (!await _roleManager.RoleExistsAsync(role))
+                return NotFound($"Role {role} does not exist");
+
+            if (!await _userManager.IsInRoleAsync(user, role))
             {
-                // Validate input parameters
-                if (string.IsNullOrWhiteSpace(userId))
-                {
-                    return BadRequest("User ID cannot be empty");
-                }
-
-                if (string.IsNullOrWhiteSpace(role))
-                {
-                    return BadRequest("Role cannot be empty");
-                }
-
-                // Find user
-                var user = await _userManager.FindByIdAsync(userId);
-                if (user == null)
-                {
-                    return NotFound($"User with ID {userId} not found");
-                }
-
-                // Check if role exists
-                var roleExists = await _roleManager.RoleExistsAsync(role);
-                if (!roleExists)
-                {
-                    return NotFound($"Role {role} does not exist");
-                }
-
-                // Get current roles and remove them
-                var currentRoles = await _userManager.GetRolesAsync(user);
-                if (currentRoles.Any())
-                {
-                    var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
-                    if (!removeResult.Succeeded)
-                    {
-                        return StatusCode(StatusCodes.Status500InternalServerError,
-                            $"Failed to remove existing roles: {string.Join(", ", removeResult.Errors.Select(e => e.Description))}");
-                    }
-                }
-
-                // Add new role
                 var addResult = await _userManager.AddToRoleAsync(user, role);
                 if (!addResult.Succeeded)
                 {
+                    _logger.LogError("Nie udało się nadać roli {Role} użytkownikowi {UserId}: {Errors}",
+                        role, userId, string.Join(", ", addResult.Errors.Select(e => e.Code)));
                     return StatusCode(StatusCodes.Status500InternalServerError,
                         $"Failed to add role: {string.Join(", ", addResult.Errors.Select(e => e.Description))}");
                 }
+            }
 
-                return RedirectToAction(nameof(Index));
-            }
-            catch (Exception ex)
-            {
-                // Log the exception (you should have a logger injected)
-                // _logger.LogError(ex, "Error assigning role {Role} to user {UserId}", role, userId);
-                return StatusCode(StatusCodes.Status500InternalServerError, "An unexpected error occurred while assigning the role");
-            }
+            return RedirectToAction(nameof(Index));
         }
 
         [HttpPost]
         public async Task<IActionResult> DeleteUser(string userId)
         {
-            var user = await _userManager.FindByIdAsync(userId);
-            if (user == null) return NotFound();
-
-            await _userManager.DeleteAsync(user);
-            return RedirectToAction(nameof(Index));
+            var result = await _adminGuard.DeleteUserAsync(userId, CurrentUserId());
+            return ToActionResult(result);
         }
-
-
-        public IActionResult ChangePassword()
-        {
-            return View();
-        }
-       
 
         [HttpPost]
         public async Task<IActionResult> ToggleLockout(string userId)
         {
-            var user = await _userManager.FindByIdAsync(userId);
-            if (user == null) return NotFound();
-
-            if (user.LockoutEnd != null && user.LockoutEnd > DateTime.UtcNow)
-            {
-                // Odblokuj
-                user.LockoutEnd = null;
-            }
-            else
-            {
-                // Zablokuj na 100 lat
-                user.LockoutEnd = DateTime.UtcNow.AddYears(100);
-            }
-
-            await _userManager.UpdateAsync(user);
-            return RedirectToAction(nameof(Index));
+            var result = await _adminGuard.ToggleLockoutAsync(userId, CurrentUserId());
+            return ToActionResult(result);
         }
+
         [HttpPost]
         public async Task<IActionResult> ResetPassword(string userId, string newPassword)
         {
@@ -205,10 +162,9 @@ namespace Gr8B.Controllers
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var result = await _userManager.ResetPasswordAsync(user, token, newPassword);
 
-            if (result.Succeeded)
-                return RedirectToAction(nameof(Index));
+            if (!result.Succeeded)
+                TempData["ResetError"] = string.Join(", ", result.Errors.Select(e => e.Description));
 
-            TempData["ResetError"] = string.Join(", ", result.Errors.Select(e => e.Description));
             return RedirectToAction(nameof(Index));
         }
 
@@ -217,6 +173,9 @@ namespace Gr8B.Controllers
         {
             if (!ModelState.IsValid)
                 return BadRequest("Nieprawidłowe dane");
+
+            if (!await _roleManager.RoleExistsAsync(model.Role))
+                return BadRequest("Wybrana rola nie istnieje");
 
             var user = new ApplicationUser
             {
@@ -230,78 +189,35 @@ namespace Gr8B.Controllers
             if (!result.Succeeded)
                 return BadRequest(result.Errors.First().Description);
 
-            await _userManager.AddToRoleAsync(user, model.Role);
+            var roleResult = await _userManager.AddToRoleAsync(user, model.Role);
+            if (!roleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                return BadRequest(roleResult.Errors.First().Description);
+            }
+
             return Ok();
         }
 
-        [Authorize(Roles = "Administrator")]
-        [Route("Admin/Users")]
-        public class UsersController : Controller
+        private string? CurrentUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        private IActionResult ToActionResult(AdminOperationResult result)
         {
-            private readonly Microsoft.AspNetCore.Identity.UserManager<IdentityUser> _userManager;
-            private readonly Microsoft.AspNetCore.Identity.RoleManager<IdentityRole> _roleManager;
-            private readonly ILogger<UsersController> _logger;
-
-
-            [HttpGet("ManageRoles/{userId}")]
-            public async Task<IActionResult> ManageRoles(string userId)
+            switch (result.Status)
             {
-                var user = await _userManager.FindByIdAsync(userId);
-                if (user == null)
-                {
+                case AdminOperationStatus.Succeeded:
+                    return RedirectToAction(nameof(Index));
+                case AdminOperationStatus.NotFound:
                     return NotFound();
-                }
-
-                var roles = await _roleManager.Roles.ToListAsync();
-                var userRoles = await _userManager.GetRolesAsync(user);
-
-                var model = new ManageRolesViewModel
-                {
-                    UserId = user.Id,
-                    UserName = user.UserName,
-                    Roles = roles.Select(role => new RoleSelectionViewModel
-                    {
-                        RoleId = role.Id,
-                        RoleName = role.Name,
-                        IsSelected = userRoles.Contains(role.Name)
-                    }).ToList()
-                };
-
-                return View(model);
-            }
-
-            [HttpPost("ManageRoles/{userId}")]
-            [ValidateAntiForgeryToken]
-            public async Task<IActionResult> ManageRoles(string userId, ManageRolesViewModel model)
-            {
-                var user = await _userManager.FindByIdAsync(userId);
-                if (user == null)
-                {
-                    return NotFound();
-                }
-
-                var userRoles = await _userManager.GetRolesAsync(user);
-                var result = await _userManager.RemoveFromRolesAsync(user, userRoles);
-
-                if (!result.Succeeded)
-                {
-                    ModelState.AddModelError("", "Failed to remove existing roles");
-                    return View(model);
-                }
-
-                var selectedRoles = model.Roles.Where(r => r.IsSelected).Select(r => r.RoleName);
-                result = await _userManager.AddToRolesAsync(user, selectedRoles);
-
-                if (!result.Succeeded)
-                {
-                    ModelState.AddModelError("", "Failed to add selected roles");
-                    return View(model);
-                }
-
-                _logger.LogInformation("Roles for user {UserName} updated successfully", user.UserName);
-                return RedirectToAction("Index", "Users");
+                case AdminOperationStatus.SelfProtected:
+                case AdminOperationStatus.LastAdminProtected:
+                    TempData["ResetError"] = result.Error;
+                    return RedirectToAction(nameof(Index));
+                default:
+                    _logger.LogError("Operacja administracyjna nie powiodła się: {Error}", result.Error);
+                    TempData["ResetError"] = result.Error;
+                    return RedirectToAction(nameof(Index));
             }
         }
-
     }
 }

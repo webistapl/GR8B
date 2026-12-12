@@ -9,6 +9,7 @@ using Gr8B.Models;
 
 namespace Gr8B.Controllers
 {
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = Gr8B.Security.AuthorizationPolicies.SystemAdministration)]
     public class LogsController : Controller
     {
         private readonly AppDbContext _context;
