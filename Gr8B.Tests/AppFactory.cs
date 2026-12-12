@@ -22,10 +22,12 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     public CountingMenuService Menu { get; } = new();
 
     private readonly bool _withProbe;
+    private readonly Action<IServiceCollection>? _configure;
 
-    public AppFactory(bool withProbe = false)
+    public AppFactory(bool withProbe = false, Action<IServiceCollection>? configure = null)
     {
         _withProbe = withProbe;
+        _configure = configure;
         _authConnection.Open();
         _appConnection.Open();
     }
@@ -56,6 +58,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IMenuService>();
             services.AddSingleton<IMenuService>(Menu);
+            _configure?.Invoke(services);
         });
     }
 

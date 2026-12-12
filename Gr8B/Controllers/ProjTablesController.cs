@@ -242,14 +242,14 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            //var userEmail = User.Identity?.Name;
-            //var employee = await _context.Employees.FirstOrDefaultAsync(e => e.Email == userEmail);
-            //var userId = employee?.RecId ?? 0;
+            // Konto (tekst) i pracownik (RecId) są odrębne; brak powiązania = odmowa 403, bez wartości zastępczych.
+            var actor = _userContextService.RequireActor();
+            var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
 
             
 
             // 🔢 Wygenerowanie ProjId
-            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", "ESL", 666);
+            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", "ESL", employeeRecId);
 
             // ✅ Sprawdzenie unikalności wygenerowanego numeru (na wypadek kolizji)
             bool idExists = await _context.ProjTables
@@ -266,7 +266,7 @@ namespace Gr8B.Controllers
             var entity = _mapper.Map<ProjTable>(model);
             entity.ProjId = projId;
 
-            entity.CreatedBy = "666";// await _userContextService.GetEmployeeRecIdAsync();
+            entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
             entity.ModifiedBy = entity.CreatedBy;
             entity.CreatedDate = DateTime.UtcNow;
             entity.ModifiedDate = DateTime.UtcNow;
@@ -368,7 +368,7 @@ namespace Gr8B.Controllers
             entity.ModifiedDate = DateTime.UtcNow;
             if(entity.CreatedDate < entity.ModifiedDate)
                 entity.CreatedDate = (DateTime)entity.ModifiedDate; // Upewnij się, że CreatedDate nie jest późniejsza niż ModifiedDate
-            entity.ModifiedBy = "User.Identity?.Name";
+            entity.ModifiedBy = _userContextService.RequireActor().AccountId;
 
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Index));

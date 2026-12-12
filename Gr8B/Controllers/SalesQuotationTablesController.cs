@@ -156,11 +156,12 @@ namespace Gr8B.Controllers
                 return View(salesQuotationTable);
             }
 
-            salesQuotationTable.CreatedBy = await _userContextService.GetEmployeeRecIdAsync();
-            salesQuotationTable.ModifiedBy = salesQuotationTable.CreatedBy;
+            var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+            salesQuotationTable.CreatedBy = employeeRecId;
+            salesQuotationTable.ModifiedBy = employeeRecId;
 
             // 🔢 Wygenerowanie numeru QuotationId
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", (long)salesQuotationTable.CreatedBy);
+            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", employeeRecId);
 
             bool alreadyExists = await _context.SalesQuotationTables
                 .AnyAsync(sq => sq.QuotationId == quotationId);

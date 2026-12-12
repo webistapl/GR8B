@@ -20,11 +20,13 @@ namespace Gr8B.Controllers
         private readonly AppDbContext _context;
         private readonly NumberSequenceService _numberSequenceService;
         private readonly IMapper _mapper;
+        private readonly IUserContextService _userContext;
 
 
 
-        public InventTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper)
+        public InventTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContext)
         {
+            _userContext = userContext;
             _context = context;
             _numberSequenceService = numberSequenceService;
             _mapper = mapper;
@@ -157,7 +159,7 @@ namespace Gr8B.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Create(InventCreateVM model)
+        public async Task<IActionResult> Create(InventCreateVM model)
         {
             // Ponowne załadowanie list, gdy model jest nieprawidłowy
             model.VendorList = _context.VendTables
@@ -186,6 +188,9 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
+            // Autor to pracownik powiązany z kontem; bez powiązania zapis jest odrzucany (403), bez wartości zastępczej.
+            var employeeRecId = await _userContext.RequireEmployeeRecIdAsync();
+
             // Mapowanie z VM do modelu domenowego
             var entity = new InventTable
             {
@@ -205,7 +210,7 @@ namespace Gr8B.Controllers
                 InventTypeId = model.Invent.InventTypeId,
                 UnitId = model.Invent.UnitId,
                 IsActive = model.Invent.IsActive,
-                CreatedBy = GetCurrentUserId(), // <- metoda do pobrania aktualnego usera
+                CreatedBy = employeeRecId,
                 CreatedDateTime = DateTime.UtcNow
             };
 
@@ -213,11 +218,6 @@ namespace Gr8B.Controllers
             _context.SaveChanges();
 
             return RedirectToAction(nameof(Index));
-        }
-
-        private long GetCurrentUserId()
-        {
-            return 666;// long.Parse(User.FindFirst("UserId")?.Value ?? "0");
         }
 
         // GET: InventTables/Edit/5
@@ -378,16 +378,17 @@ namespace Gr8B.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult ToggleStatus(long id)
+        public async Task<IActionResult> ToggleStatus(long id)
         {
             var product = _context.InventTables.Find(id);
             if (product == null)
-            {
-               // return HttpNotFound();
-            }
+                return NotFound();
+
+            var actor = _userContext.RequireActor();
+            var employeeRecId = await _userContext.RequireEmployeeRecIdAsync();
 
             product.IsActive = !product.IsActive;
-            product.ModifiedBy = 666;// User.Identity.GetUserId();
+            product.ModifiedBy = employeeRecId;
             product.ModifiedDateTime = DateTime.UtcNow;
 
             // Zapisanie historii zmian
@@ -397,7 +398,9 @@ namespace Gr8B.Controllers
                 EntityType = "InventTable",
                 ChangeType = product.IsActive ? "Activate" : "Deactivate",
                 ChangeDate = DateTime.UtcNow,
-                ChangedBy = 555,//User.Identity.Name,
+                ChangedBy = employeeRecId,
+                ChangedByAccountId = actor.AccountId,
+                ChangedByName = actor.AccountName?.Length > 100 ? actor.AccountName[..100] : actor.AccountName,
                 ChangeDescription = $"Produkt {(product.IsActive ? "aktywowany" : "dezaktywowany")}"
             };
 

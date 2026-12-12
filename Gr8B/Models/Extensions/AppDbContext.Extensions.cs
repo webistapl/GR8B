@@ -1,6 +1,6 @@
 ﻿using Gr8B.Infrastructure.Attributes;
 using Gr8B.Infrastructure.Extensions;
-using Gr8B.Middleware.Gr8B.Middleware;
+using Gr8B.Engine;
 using Gr8B.Models.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -12,7 +12,7 @@ public partial class AppDbContext
     [EntityAppField]
     public string? AppNote { get; set; }
 
-    private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly IUserContextService? _userContext;
 
 
     public class CrmActivityTableMapping : IEntityTypeConfiguration<CrmActivityTable>
@@ -46,47 +46,55 @@ public partial class AppDbContext
             .HasConstraintName("FK_SalesQuotation_ModifiedBy");
     }
 
-    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor httpContextAccessor)
+    public AppDbContext(DbContextOptions<AppDbContext> options, IUserContextService userContext)
     : base(options)
     {
-        _httpContextAccessor = httpContextAccessor;
+        _userContext = userContext;
     }
 
 
-    public override int SaveChanges()
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        ApplyAuditInfo();
-        return base.SaveChanges();
+        StampAuditInfoAsync(default).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        ApplyAuditInfo();
-        return base.SaveChangesAsync(cancellationToken);
+        await StampAuditInfoAsync(cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private void ApplyAuditInfo()
+    /// <summary>
+    /// Autor to pracownik (RecId) powiązany z kontem wykonawcy z IUserContextService, także poza żądaniem HTTP
+    /// (jawny zakres zadania). Zapis audytowany bez wykonawcy lub bez powiązania z pracownikiem jest odrzucany;
+    /// nie ma wartości zastępczych. Edycja nie zmienia daty ani autora utworzenia, nawet gdy przyszły z formularza.
+    /// </summary>
+    private async Task StampAuditInfoAsync(CancellationToken ct)
     {
-        var httpContext = _httpContextAccessor?.HttpContext;
-        if (httpContext?.Items["AuditContext"] is not AuditContext audit)
+        var entries = ChangeTracker.Entries<IAuditableEntity>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified).ToList();
+        if (entries.Count == 0)
             return;
+        if (_userContext == null)
+            throw new ActorRequirementException("Zapis audytowany wymaga kontekstu wykonawcy.");
 
-        foreach (var entry in ChangeTracker.Entries<IAuditableEntity>())
+        var employee = await _userContext.RequireEmployeeRecIdAsync(ct);
+        var now = DateTime.UtcNow;
+        foreach (var entry in entries)
         {
             if (entry.State == EntityState.Added)
             {
-                entry.Entity.CreatedDateTime = audit.Now;
-                entry.Entity.CreatedBy = audit.CurrentUserId;
+                entry.Entity.CreatedDateTime = now;
+                entry.Entity.CreatedBy = employee;
             }
-
-            if (entry.State == EntityState.Modified)
+            else
             {
-                entry.Entity.ModifiedDateTime = audit.Now;
-                entry.Entity.ModifiedBy = audit.CurrentUserId;
+                entry.Property(e => e.CreatedDateTime).IsModified = false;
+                entry.Property(e => e.CreatedBy).IsModified = false;
+                entry.Entity.ModifiedDateTime = now;
+                entry.Entity.ModifiedBy = employee;
             }
         }
     }
-
-
-
 }

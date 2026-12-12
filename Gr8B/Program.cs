@@ -40,6 +40,7 @@ builder.Services.AddAntiforgery(options => options.HeaderName = "RequestVerifica
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+options.Filters.Add<Gr8B.Infrastructure.ActorRequirementExceptionFilter>();
 });
 builder.Services.AddRazorPages();
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
@@ -58,6 +59,7 @@ builder.Host.UseSerilog((ctx, lc) =>
 });
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IEmployeeLinkStore, EmployeeLinkStore>();
 builder.Services.AddScoped<IUserContextService, UserContextService>();
 builder.Services.AddScoped<IDropdownProvider, DropdownProvider>();
 builder.Services.AddMemoryCache();
@@ -116,7 +118,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseAjaxRequestMarker();
-app.UseMiddleware<AuditMiddleware>();
 
 app.MapControllerRoute(
     name: "default",
