@@ -33,3 +33,8 @@ AutoMapper od wersji 16 jest produktem z licencją komercyjną/społecznościow�
 ## Baza ostrzeżeń builda
 
 Komenda: `dotnet build Gr8B.sln --no-incremental` (SDK 10.0.405, pełny build, nie przyrostowy). Wynik: 0 błędów, **98 unikalnych ostrzeżeń** — głównie CS8618 (38), CS8602 (32), CS8629 (7), CS8601 (4). SHA bazy pomiaru jest w opisie PR. Testy: `dotnet test Gr8B.Tests` 92/92 na net10.0 (SQLite in-memory).
+## Regresje mapowań AutoMapper (TSK-006)
+
+`Gr8B.Tests/MappingTests.cs` (bez bazy i sieci) sprawdza wszystkie 10 map z `MappingProfile` na AutoMapper 17: rejestrację map, przenoszenie właściwości skalarnych o tej samej nazwie i typie w obu kierunkach, reguły szczegółowe (`CustTable.CustomerType` null → pusty obiekt, nazwy `ProjTable` z identyfikatorów lub null, pola ignorowane), mapowanie w miejscu (`ProjTablesController.Edit`) oraz `ProjectTo` na `IQueryable`. `AssertConfigurationIsValid` zgłasza niezmapowane właściwości — wyłącznie kolekcje nawigacyjne encji i listy opcji (dropdowny) wypełniane w kontrolerach; stan zastany, nie regresja.
+
+Znana niezgodność typów (poza zakresem): `ProjTableVM.CurrencyCode` jest `string?`, a `ProjTable.CurrencyCode` jest `long?`; wartość nienumeryczna (np. „PLN”) powoduje `AutoMapperMappingException`. Test utrwala to zachowanie; rozstrzygnięcie należy do modelu walutowego.
