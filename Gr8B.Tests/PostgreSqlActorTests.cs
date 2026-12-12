@@ -43,6 +43,8 @@ public class PostgreSqlActorTests
             Assert.Equal(employee, stored.CreatedBy);
             Assert.NotNull(stored.CreatedDateTime);
             Assert.Null(stored.ModifiedBy);
+            Assert.Equal(AccountId, stored.CreatedByAccountId);
+            Assert.Null(stored.ModifiedByAccountId);
         }
         ctx.ChangeTracker.Clear();
         DateTime createdAt;
@@ -69,6 +71,30 @@ public class PostgreSqlActorTests
             Assert.Equal(createdAt, stored.CreatedDateTime!.Value);
             Assert.Equal(otherEmployee, stored.ModifiedBy);
             Assert.True(stored.ModifiedDateTime!.Value >= createdAt);
+            Assert.Equal(AccountId, stored.CreatedByAccountId);
+            Assert.Equal("another-account-id", stored.ModifiedByAccountId);
+        }
+
+        // Dwa rozne konta powiazane z tym samym pracownikiem: pracownik ten sam, konta rozroznione w audycie.
+        ctx.ChangeTracker.Clear();
+        using (userContext.BeginScope(new Actor("third-account-id", "third"), employee))
+        {
+            var again = new CrmActivityTable
+            {
+                RecId = activity.RecId, CustId = custId, ActivityTypeId = activityTypeId, Subject = "edited again",
+                ActivityDate = DateTime.UtcNow, CreatedByAccountId = "forged", CreatedBy = 999_999
+            };
+            ctx.Update(again);
+            await ctx.SaveChangesAsync();
+        }
+        await using (var read = db.NewApp())
+        {
+            var stored = await read.CrmActivityTables.SingleAsync(a => a.RecId == activity.RecId);
+            Assert.Equal(employee, stored.CreatedBy);
+            Assert.Equal(employee, stored.ModifiedBy);
+            Assert.Equal(AccountId, stored.CreatedByAccountId);
+            Assert.Equal("third-account-id", stored.ModifiedByAccountId);
+            Assert.Equal(createdAt, stored.CreatedDateTime!.Value);
         }
 
         // Konto bez powiązania z pracownikiem: czytelna odmowa, nic nie zostaje zapisane.
@@ -84,6 +110,48 @@ public class PostgreSqlActorTests
         await Assert.ThrowsAsync<ActorRequirementException>(() => ctx.SaveChangesAsync());
         await using var verify = db.NewApp();
         Assert.Equal(1, await verify.CrmActivityTables.CountAsync());
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task ProjTables_edit_ignores_forged_creation_fields_and_stamps_the_account(string variable)
+    {
+        await using var db = await TemporaryDatabase.CreateAsync(variable);
+        var mapper = new AutoMapper.MapperConfiguration(
+            cfg => cfg.AddProfile<Gr8B.Mapping.MappingProfile>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        var createdAt = new DateTime(2024, 3, 1, 8, 0, 0, DateTimeKind.Utc);
+        long recId;
+        await using (var seed = db.NewApp())
+        {
+            var project = new ProjTable { ProjId = "ED-1", ProjName = "Original", CreatedDate = createdAt, CreatedBy = AccountId };
+            seed.ProjTables.Add(project);
+            await seed.SaveChangesAsync();
+            recId = project.RecId;
+        }
+
+        await using (var app = db.NewApp(userContext))
+        {
+            using var scope = userContext.BeginScope(new Actor("editor-account-id", "editor"), null);
+            var controller = new Gr8B.Controllers.ProjTablesController(app, null!, mapper, userContext);
+            var result = await controller.Edit(recId, new Gr8B.ViewModels.ProjTableVM
+            {
+                RecId = recId, ProjId = "ED-1", ProjName = "Renamed",
+                CreatedBy = "forged-author", CreatedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                ModifiedBy = "forged-editor", ModifiedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            });
+            Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(result);
+        }
+
+        await using var read = db.NewApp();
+        var stored = await read.ProjTables.SingleAsync(p => p.RecId == recId);
+        Assert.Equal("Renamed", stored.ProjName);
+        Assert.Equal(AccountId, stored.CreatedBy);
+        Assert.Equal(createdAt, stored.CreatedDate);
+        Assert.Equal("editor-account-id", stored.ModifiedBy);
+        Assert.InRange(stored.ModifiedDate!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
     }
 
     [PostgreSqlTheory]

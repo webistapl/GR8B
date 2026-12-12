@@ -364,11 +364,11 @@ namespace Gr8B.Controllers
                 return NotFound();
 
             // 🔁 Mapuj tylko edytowalne pola
+            // Autor i data utworzenia zostają z załadowanej encji (mapowanie ich nie dotyka).
+            var modifiedBy = _userContextService.RequireActor().AccountId;
             _mapper.Map(model, entity);
             entity.ModifiedDate = DateTime.UtcNow;
-            if(entity.CreatedDate < entity.ModifiedDate)
-                entity.CreatedDate = (DateTime)entity.ModifiedDate; // Upewnij się, że CreatedDate nie jest późniejsza niż ModifiedDate
-            entity.ModifiedBy = _userContextService.RequireActor().AccountId;
+            entity.ModifiedBy = modifiedBy;
 
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Index));

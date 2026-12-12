@@ -12,6 +12,8 @@ public partial class CrmActivityTable : IAuditableEntity
     public long? CreatedBy { get; set; }
     public DateTime? ModifiedDateTime { get; set; }
     public long? ModifiedBy { get; set; }
+    public string? CreatedByAccountId { get; set; }
+    public string? ModifiedByAccountId { get; set; }
 
     [ForeignKey("OwnerId")]
     public virtual Employee? Owner { get; set; }

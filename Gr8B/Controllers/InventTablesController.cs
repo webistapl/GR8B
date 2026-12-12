@@ -279,7 +279,7 @@ namespace Gr8B.Controllers
         // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Edit(InventCreateVM model)
+        public async Task<IActionResult> Edit(InventCreateVM model)
         {
             if (!ModelState.IsValid)
             {
@@ -330,6 +330,8 @@ namespace Gr8B.Controllers
             entity.InventTypeId = model.Invent.InventTypeId;
             entity.UnitId = model.Invent.UnitId;
             entity.IsActive = model.Invent.IsActive;
+            entity.ModifiedBy = await _userContext.RequireEmployeeRecIdAsync();
+            entity.ModifiedDateTime = DateTime.UtcNow;
 
             _context.SaveChanges();
 

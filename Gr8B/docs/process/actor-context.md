@@ -35,3 +35,9 @@ Automatyczny audyt pól tworzenia/modyfikacji obejmuje encje `IAuditableEntity` 
 ## Dowody
 
 Testy: `ActorContextTests` (konto jako tekst, brak konta, brak/niejednoznaczne powiązanie, jawny zakres bez HTTP, odmowa 403 i sukces przez HTTP) oraz `PostgreSqlActorTests` na jednorazowej bazie PostgreSQL (audyt dla konta o GUID, ochrona pól utworzenia, odmowa dla konta bez pracownika i bez wykonawcy, magazyn powiązań: aktywny/nieaktywny/duplikat/wielkość liter) i rozszerzony test migracji (`InventTables` zapisuje pracownika i konto w `AuditLog`).
+
+## Ścieżki edycji i konto wykonawcy
+
+- Edycje (ProjTables, SalesQuotationTables, InventTables) ładują encję i kopiują tylko edytowalne pola; autor i data utworzenia nigdy nie pochodzą z formularza, a ModifiedBy/ModifiedDate ustawia serwer.
+- CrmActivityTable zapisuje obok pracownika (CreatedBy/ModifiedBy) także konto Identity (CreatedByAccountId/ModifiedByAccountId), więc dwa konta powiązane z tym samym pracownikiem są rozróżnialne (migracja AuditAccountSnapshot).
+- Poza zakresem (SEC-06): kontrolery CrmContactPersons, SalesInvoiceTables i CrmActivityTables nadal przyjmują CreatedBy w Bind.

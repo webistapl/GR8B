@@ -188,6 +188,8 @@ internal sealed class CrmActivityTableConfiguration : IEntityTypeConfiguration<C
         entity.ToTable("CrmActivityTable");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        entity.Property(e => e.CreatedByAccountId).HasMaxLength(450);
+        entity.Property(e => e.ModifiedByAccountId).HasMaxLength(450);
         entity.Property(e => e.Subject).HasMaxLength(200);
 
         entity.HasOne(d => d.ActivityType).WithMany(p => p.CrmActivityTables)

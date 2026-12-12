@@ -79,6 +79,7 @@ public partial class AppDbContext
         if (_userContext == null)
             throw new ActorRequirementException("Zapis audytowany wymaga kontekstu wykonawcy.");
 
+        var accountId = _userContext.RequireActor().AccountId;
         var employee = await _userContext.RequireEmployeeRecIdAsync(ct);
         var now = DateTime.UtcNow;
         foreach (var entry in entries)
@@ -87,13 +88,16 @@ public partial class AppDbContext
             {
                 entry.Entity.CreatedDateTime = now;
                 entry.Entity.CreatedBy = employee;
+                entry.Entity.CreatedByAccountId = accountId;
             }
             else
             {
                 entry.Property(e => e.CreatedDateTime).IsModified = false;
                 entry.Property(e => e.CreatedBy).IsModified = false;
+                entry.Property(e => e.CreatedByAccountId).IsModified = false;
                 entry.Entity.ModifiedDateTime = now;
                 entry.Entity.ModifiedBy = employee;
+                entry.Entity.ModifiedByAccountId = accountId;
             }
         }
     }
