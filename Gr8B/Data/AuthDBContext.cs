@@ -16,6 +16,11 @@ namespace Gr8B.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.HasDefaultSchema("auth");
+            builder.Entity<ApplicationUser>().Ignore(u => u.Employee);
+            builder.Entity<ApplicationUser>().Ignore(u => u.EmployeeId);
+            foreach (var entity in builder.Model.GetEntityTypes().Where(e => e.ClrType.Namespace == "Gr8B.Models").ToList())
+                builder.Ignore(entity.ClrType);
 
             // Przykładowa konfiguracja – opcjonalna:
             builder.Entity<ApplicationUser>(entity =>

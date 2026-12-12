@@ -1,4 +1,4 @@
-﻿using Gr8B.Models;
+using Gr8B.Models;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Gr8B.ViewModels
@@ -11,8 +11,8 @@ namespace Gr8B.ViewModels
         public double? Width { get; set; }
         public double? Height { get; set; }
         public double? Weight { get; set; }
-        public double? PackQty { get; set; }
-        public double? PalletQty { get; set; }
+        public decimal? PackQty { get; set; }
+        public decimal? PalletQty { get; set; }
         public decimal? Price { get; set; }
         public long UnitId { get; set; }
         public string? Ean { get; set; }
