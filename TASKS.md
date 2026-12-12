@@ -2,6 +2,8 @@
 
 Ten plik określa sposób pracy. Nie utrzymujemy tutaj ręcznych statusów, listy aktywnych zadań ani kopii komentarzy z GitHub.
 
+Zasady gałęzi, ochrony master, squash merge i osobnych katalogów pracy: [polityka Git](Gr8B/docs/process/branch-policy.md). Używaj szablonu PR z .github/pull_request_template.md.
+
 ## Gdzie sprawdzać stan
 
 - [Projects](https://github.com/users/webistapl/projects/1): typ pracy, priorytet, wydanie, gotowość i stan realizacji.
@@ -33,6 +35,7 @@ Claude Code przygotowuje implementację i PR z dowodami. Nie rozszerza samodziel
 ## Code review i peer review przez Codex
 
 1. Przeczytaj zgłoszenie, specyfikację, cały diff i dowody walidacji; sprawdź aktualną bazę PR.
+   W czystym worktree review sprawdź konkretny head SHA PR i zapisz go przy wyniku. Nie przeglądaj niezacommitowanej pracy autora jako rzekomej treści PR.
 2. Oceń funkcjonalność: przepływ dokumentu, konwencję AX, stany, źródła, ilości, kalkulację i skutki dla projektu.
 3. Oceń rozwiązanie techniczne: uprawnienia, spółki, integralność, transakcje, współbieżność, ponowienia, migracje i utrzymanie.
 4. Każda istotna uwaga zawiera priorytet, miejsce w kodzie, skutek i oczekiwany sposób sprawdzenia poprawki. Oddziel usterkę od sugestii.

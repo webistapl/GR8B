@@ -51,6 +51,8 @@ Jeżeli bieżące zlecenie użytkownika nie ma zgłoszenia, pracuj w jego jawnym
 
 - Przed edycją sprawdź gałąź, stan drzewa i różnice. Zachowaj zastane zmiany użytkownika; nie dołączaj ich do własnego commita.
 - Używaj małych, tematycznych PR powiązanych z US/TSK. Nie wykonuj force push, destrukcyjnego resetu ani czyszczenia danych jako rutynowej części zadania.
+- Stosuj [politykę gałęzi i worktrees](Gr8B/docs/process/branch-policy.md): chroniony master, krótkie gałęzie task/story/fix/docs, squash merge i osobne katalogi implementacji oraz review. Nową pracę opieraj na aktualnym origin/master po scaleniu potrzebnej dokumentacji.
+- Review wykonuj na konkretnym SHA w czystym worktree; kolejne commity wymagają oceny wpływu. Udokumentowane review na tym samym koncie nie jest formalnym approval drugiej osoby. Decyzję o merge podejmuje właściciel repozytorium.
 - Przed migracją, bootstrapem, testem i uruchomieniem sprawdź docelową bazę. Weryfikuj na izolowanym środowisku; start obecnej aplikacji może inicjalizować konta i role.
 - Z katalogu głównego: `dotnet restore Gr8B.sln`, następnie `dotnet build Gr8B/Gr8B.csproj --no-restore`. Jeżeli działająca aplikacja blokuje DLL, użyj odrębnego katalogu wyjścia i opisz sposób sprawdzenia.
 - Uruchamiaj adekwatne istniejące testy. Istotne testy integralności, migracji i współbieżności wykonuj na rzeczywistym PostgreSQL, nie wyłącznie EF InMemory. Nie deklaruj testu na Macu lub w Optimie bez rzeczywistego wykonania.
