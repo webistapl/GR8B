@@ -51,7 +51,7 @@ public class PostgreSqlMigrationTests
         Assert.True(await Count("SELECT count(*) FROM pg_indexes WHERE schemaname='erp'") > 0);
         Assert.Equal(0, await Count("SELECT count(*) FROM information_schema.tables WHERE table_schema='erp' AND table_name IN ('AspNetUsers','NumberSequnces','SalesOpportunities','CustInvoiceTable_DEL')"));
 
-        Assert.Equal(4, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND column_name IN ('QtyOrdered','QtyRecieved','PackQty','PalletQty') AND data_type='numeric' AND numeric_precision=18 AND numeric_scale=4"));
+        Assert.Equal(4, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND (table_name, column_name) IN (('PurchOrderLine','QtyOrdered'),('PurchOrderLine','QtyRecieved'),('InventTable','PackQty'),('InventTable','PalletQty')) AND data_type='numeric' AND numeric_precision=18 AND numeric_scale=4"));
 
         auth.Roles.Add(new IdentityRole("MigrationRoundTrip"));
         await auth.SaveChangesAsync();
