@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Gr8B.Models;
@@ -75,7 +75,12 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<AuthDbContext>()
     .AddDefaultTokenProviders();
 //.AddDefaultUI();
-builder.Services.AddAutoMapper(typeof(MappingProfile));
+// AutoMapper 16+ wymaga klucza licencyjnego (AutoMapper:LicenseKey, konfiguracja spoza Git); bez klucza działa z ostrzeżeniem w logu.
+builder.Services.AddAutoMapper(cfg =>
+{
+    cfg.LicenseKey = builder.Configuration["AutoMapper:LicenseKey"];
+    cfg.AddMaps(typeof(MappingProfile));
+});
 
 var app = builder.Build();
 
