@@ -32,4 +32,4 @@ AutoMapper od wersji 16 jest produktem z licencją komercyjną/społecznościow�
 
 ## Baza ostrzeżeń builda
 
-Komenda: `dotnet build Gr8B.sln --no-incremental` (SDK 10.0.405, pełny build, nie przyrostowy). Wynik: 0 błędów, **98 unikalnych ostrzeżeń** — głównie CS8618 (38), CS8602 (32), CS8629 (7), CS8601 (4). SHA bazy pomiaru jest w opisie PR. Testy: `dotnet test Gr8B.Tests` 35/35 na net10.0 (SQLite in-memory).
+Komenda: `dotnet build Gr8B.sln --no-incremental` (SDK 10.0.405, pełny build, nie przyrostowy). Wynik: 0 błędów, **98 unikalnych ostrzeżeń** — głównie CS8618 (38), CS8602 (32), CS8629 (7), CS8601 (4). SHA bazy pomiaru jest w opisie PR. Testy: `dotnet test Gr8B.Tests` 92/92 na net10.0 (SQLite in-memory).
