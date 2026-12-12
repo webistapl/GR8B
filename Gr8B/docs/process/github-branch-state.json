@@ -1,0 +1,66 @@
+{
+    "repository":  "webistapl/GR8B",
+    "status":  "AppliedAndVerified",
+    "verifiedAtUtc":  "2026-12-12T09:26:18.5126864Z",
+    "defaultBranch":  "master",
+    "settings":  {
+                     "allow_squash_merge":  true,
+                     "allow_merge_commit":  false,
+                     "allow_rebase_merge":  false,
+                     "delete_branch_on_merge":  true
+                 },
+    "ruleset":  {
+                    "id":  29356706,
+                    "name":  "Gr8B master - PR and squash",
+                    "enforcement":  "active",
+                    "url":  "https://github.com/webistapl/GR8B/rules/29356706",
+                    "conditions":  {
+                                       "ref_name":  {
+                                                        "exclude":  [
+
+                                                                    ],
+                                                        "include":  [
+                                                                        "refs/heads/master"
+                                                                    ]
+                                                    }
+                                   },
+                    "bypassActors":  [
+
+                                     ],
+                    "rules":  [
+                                  {
+                                      "type":  "deletion"
+                                  },
+                                  {
+                                      "type":  "non_fast_forward"
+                                  },
+                                  {
+                                      "type":  "pull_request",
+                                      "parameters":  {
+                                                         "required_approving_review_count":  0,
+                                                         "dismiss_stale_reviews_on_push":  true,
+                                                         "required_reviewers":  [
+
+                                                                                ],
+                                                         "require_code_owner_review":  false,
+                                                         "require_last_push_approval":  false,
+                                                         "required_review_thread_resolution":  true,
+                                                         "require_extra_approval_for_unattributed_changes":  true,
+                                                         "allowed_merge_methods":  [
+                                                                                       "merge",
+                                                                                       "squash",
+                                                                                       "rebase"
+                                                                                   ]
+                                                     }
+                                  }
+                              ]
+                },
+    "effectiveRuleTypes":  [
+                               "deletion",
+                               "non_fast_forward",
+                               "pull_request"
+                           ],
+    "requiredChecksDeferredUntil":  "US-029",
+    "formalApprovalCount":  0,
+    "reason":  "Both agents use the repository owner account; owner decides merge after recorded review."
+}
