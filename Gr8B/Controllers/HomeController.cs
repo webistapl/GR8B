@@ -1,5 +1,4 @@
-﻿using System.Data.Entity;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
 using Gr8B.DTO;
