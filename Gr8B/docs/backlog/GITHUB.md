@@ -2,7 +2,7 @@
 
 [Tablica Projects](https://github.com/users/webistapl/projects/1) · [Draft PR #114](https://github.com/webistapl/GR8B/pull/114).
 
-Opublikowano: 6 epików, 14 feature, 31 user stories, 62 taski. Pełny zakres i kryteria: [README.md](README.md). Stan pracy i dyskusja znajdują się w zgłoszeniach.
+Opublikowano: 6 epików, 14 feature, 31 user stories, 63 taski. Pełny zakres i kryteria: [README.md](README.md). Stan pracy i dyskusja znajdują się w zgłoszeniach.
 
 [Wszystkie otwarte zgłoszenia](https://github.com/webistapl/GR8B/issues?q=is%3Aissue+is%3Aopen) · [Prace gotowe do rozpoczęcia](https://github.com/webistapl/GR8B/issues?q=is%3Aissue+is%3Aopen+label%3Areadiness%3Aready)
 
@@ -22,7 +22,7 @@ Opublikowano: 6 epików, 14 feature, 31 user stories, 62 taski. Pełny zakres i 
 
 | Story | Wydanie | Taski |
 |---|---|---|
-| [US-001 — Zabezpiecz administrację i operacje MVC](https://github.com/webistapl/GR8B/issues/21) | R0 | [TSK-001](https://github.com/webistapl/GR8B/issues/52), [TSK-002](https://github.com/webistapl/GR8B/issues/53) |
+| [US-001 — Zabezpiecz administrację i operacje MVC](https://github.com/webistapl/GR8B/issues/21) | R0 | [TSK-001](https://github.com/webistapl/GR8B/issues/52), [TSK-002](https://github.com/webistapl/GR8B/issues/53), [TSK-063](https://github.com/webistapl/GR8B/issues/115) |
 | [US-002 — Ustal autora operacji i wiarygodny audyt](https://github.com/webistapl/GR8B/issues/22) | R0 | [TSK-003](https://github.com/webistapl/GR8B/issues/54), [TSK-004](https://github.com/webistapl/GR8B/issues/55) |
 
 ### [FE-02 — Wspierana platforma i migracje PostgreSQL](https://github.com/webistapl/GR8B/issues/8)

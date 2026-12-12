@@ -301,7 +301,8 @@
         "Given anonimowy użytkownik, When wywołuje listę kont lub akcje Create/AssignRole/ResetPassword/DeleteUser, Then aplikacja wymaga logowania i nie zmienia danych.",
         "Given zalogowany użytkownik bez prawa administracji, When zarządza kontami, Then otrzymuje odmowę; administrator może wykonać dozwoloną operację.",
         "Given zapis z sesji cookie bez poprawnego tokenu CSRF, When wywołano chroniony POST, Then zapis zostaje odrzucony.",
-        "Given nowe uruchomienie, When nie skonfigurowano bezpiecznego bootstrapu, Then aplikacja nie tworzy administratora ze stałym hasłem."
+        "Given nowe uruchomienie, When nie skonfigurowano bezpiecznego bootstrapu, Then aplikacja nie tworzy administratora ze stałym hasłem.",
+        "Ochrona własnego konta i ostatniego aktywnego administratora działa na serwerze; współbieżność jest zweryfikowana w TSK-063 po US-004. US-001 pozostaje otwarta do odbioru tego kryterium."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
@@ -2695,6 +2696,36 @@
       ],
       "exclusions": [],
       "readiness": "Planned"
+    },
+    {
+        "id":  "TSK-063",
+        "type":  "Task",
+        "parent":  "US-001",
+        "title":  "Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL",
+        "description":  "Po US-004 dodaj testy równoczesnych operacji odbierających dostęp administracyjny na izolowanym PostgreSQL; uzupełnij TSK-002 bez budowania tymczasowego SQL Server.",
+        "priority":  "P0",
+        "release":  "R0",
+        "dependsOn":  [
+                          "US-004",
+                          "TSK-002"
+                      ],
+        "gates":  [
+                      "Dostępna izolowana baza PostgreSQL i odebrane zależności; brak dostępu do bazy użytkownika lub VPS."
+                  ],
+        "acceptance":  [
+                           "Osobne sesje i transakcje, zsynchronizowane operacje usunięcia/blokady/odebrania roli (także wariant mieszany) nie odbierają dostępu wszystkim aktywnym administratorom.",
+                           "Odrzucona operacja nie zostawia częściowych zmian; ponowienia ponownie sprawdzają warunki i mają ograniczony zakres.",
+                           "PR zawiera SHA, komendę, wersję PostgreSQL i wynik; SQLite/EF InMemory nie zastępuje testu. US-001 pozostaje otwarta do odbioru tego taska."
+                       ],
+        "source":  [
+                       "Gr8B/docs/analiza/03-audyt-kodu.md",
+                       "Gr8B/docs/backlog/CLAUDE-FIRST-TASK.md"
+                   ],
+        "exclusions":  [
+                           "Uruchamianie testów na bazie użytkownika lub VPS.",
+                           "Przygotowanie tymczasowego SQL Server/LocalDB wyłącznie do tego testu."
+                       ],
+        "readiness":  "Planned"
     }
   ]
 }

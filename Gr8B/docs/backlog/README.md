@@ -6,7 +6,7 @@ Opublikowane zgłoszenia: [indeks GitHub](GITHUB.md). Pierwsza praca: [US-001](h
 
 Data: 12 grudnia 2026. Zakres zaakceptowany: D01–D16. Repozytorium: `webistapl/GR8B`.
 
-**6 epików, 14 feature, 31 user stories i 62 taski.** Trwały identyfikator łączy specyfikację ze zgłoszeniem GitHub. Źródło zakresu: [backlog.json](backlog.json). Rejestr wyniku publikacji: [github-sync.json](github-sync.json).
+**6 epików, 14 feature, 31 user stories i 63 taski.** Trwały identyfikator łączy specyfikację ze zgłoszeniem GitHub. Źródło zakresu: [backlog.json](backlog.json). Rejestr wyniku publikacji: [github-sync.json](github-sync.json).
 
 ## Zasady pracy
 
@@ -118,11 +118,16 @@ Jako administrator chcę, aby zarządzanie kontami i operacje biznesowe wymagał
 2. Given zalogowany użytkownik bez prawa administracji, When zarządza kontami, Then otrzymuje odmowę; administrator może wykonać dozwoloną operację.
 3. Given zapis z sesji cookie bez poprawnego tokenu CSRF, When wywołano chroniony POST, Then zapis zostaje odrzucony.
 4. Given nowe uruchomienie, When nie skonfigurowano bezpiecznego bootstrapu, Then aplikacja nie tworzy administratora ze stałym hasłem.
+5. Ochrona własnego konta i ostatniego aktywnego administratora działa na serwerze; współbieżność jest zweryfikowana w TSK-063 po US-004. US-001 pozostaje otwarta do odbioru tego kryterium.
 
 **Taski:**
 
 - **TSK-001 — Wprowadź autoryzację, CSRF i kontrolowany bootstrap.** Zabezpiecz główny UserController oraz pozostałe niechronione operacje, ujednolić role i wyjątki publiczne; usuń stałe hasło z Program.cs. Nie zmieniaj istniejących haseł na używanej bazie. Odbiór: Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF. Zależności: brak.
 - **TSK-002 — Zweryfikuj macierz anonimowy/użytkownik/admin w izolowanym hoście.** Dodaj istotne testy HTTP dla faktycznych tras i bootstrapu z izolowanymi testowymi magazynami tożsamości; nie uruchamiaj inicjalizacji na bazie użytkownika. Odbiór: Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne. Zależności: TSK-001.
+
+- **TSK-063 — Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL.** [Zadanie #115](https://github.com/webistapl/GR8B/issues/115). Zależności: US-004, TSK-002. Testy osobnych sesji i transakcji obejmują równoczesne usuwanie/blokowanie/odebranie roli i przypadek mieszany; co najmniej jeden aktywny administrator pozostaje. PR zawiera dowody na rzeczywistym PostgreSQL. TSK-001/TSK-002 można odebrać wcześniej w swoim zakresie; story pozostaje otwarta.
+
+Aktualizacja specyfikacji i backlogu należy do Codexa, implementacja i dowody do Claude Code. Rozstrzygnięcia techniczne: [instrukcja](CLAUDE-FIRST-TASK.md).
 
 **Poza zakresem:**
 
