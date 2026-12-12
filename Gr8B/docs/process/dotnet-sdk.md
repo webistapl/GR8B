@@ -1,30 +1,35 @@
 # Gr8B — SDK .NET i zależności platformy
 
-Status: TSK-005 (US-003). Platforma w repozytorium: **net9.0**; docelowa linia .NET 10 LTS wymaga SDK 10 i jest osobnym krokiem US-003 (patrz „Ograniczenia”).
+Status: TSK-005 (US-003), wykonane z decyzją właściciela z 12 grudnia 2026: **przejście na .NET 10 LTS** oraz usunięcie podatności AutoMapper. Platforma: **net10.0**, SDK **10.0.405**.
 
 ## Przypięty SDK
 
-`global.json` w katalogu głównym: SDK `9.0.203`, `rollForward: latestFeature` (dopuszcza nowsze pasma funkcji 9.0.x, np. na CI). Narzędzia lokalne (`Gr8B/.config/dotnet-tools.json`): `dotnet-ef 9.0.6`, zgodnie z pakietami EF Core 9.0.6.
+`global.json` w katalogu głównym: SDK `10.0.405`, `rollForward: latestFeature` (dopuszcza nowsze pasma funkcji 10.0.x, np. na CI). Narzędzia lokalne (`Gr8B/.config/dotnet-tools.json`): `dotnet-ef 10.0.16`, zgodnie z pakietami EF Core 10.0.16.
 
 Odtworzenie narzędzi: w katalogu `Gr8B/` wykonaj `dotnet tool restore`, następnie `dotnet ef --version`.
 
-## Instalacja SDK (instrukcja; wynik dla platformy deklaruje się dopiero po rzeczywistym wykonaniu)
+## Instalacja SDK (wynik dla platformy deklaruje się dopiero po rzeczywistym wykonaniu)
 
-- **Windows:** `winget install Microsoft.DotNet.SDK.9` (albo instalator z dotnet.microsoft.com). Sprawdź: `dotnet --list-sdks`.
-- **macOS ARM64:** instalator „.NET SDK Arm64” z dotnet.microsoft.com lub `brew install --cask dotnet-sdk`. Nie weryfikowano w tym repozytorium.
-- **Linux:** pakiety dystrybucji lub `dotnet-install.sh --channel 9.0`. Build Linux jest weryfikowany przez CI (workflow `CI`, `ubuntu-latest`).
-- **.NET 10 LTS (docelowo):** po zainstalowaniu SDK 10 zmień `TargetFramework` projektów, wersję w `global.json`, pakiety `Microsoft.*` do linii 10.x i `dotnet-ef`. Pakiet `Npgsql.EntityFrameworkCore.PostgreSQL` dochodzi w US-004.
+- **Windows (wykonane i zweryfikowane na maszynie programisty):** `winget install --id Microsoft.DotNet.SDK.10 --source winget`; sprawdź `dotnet --list-sdks`. Po instalacji może być wymagane ponowne uruchomienie sesji/komputera.
+- **macOS ARM64:** instalator „.NET SDK Arm64” (dotnet.microsoft.com) lub `brew install --cask dotnet-sdk`. **Nie weryfikowano** w tym repozytorium.
+- **Linux:** pakiety dystrybucji lub `dotnet-install.sh --channel 10.0`. Build Linux weryfikuje CI (workflow `CI`, `ubuntu-latest`).
 
 ## Zmiany zależności (TSK-005)
 
-- Usunięto `Microsoft.AspNet.Identity.EntityFramework 2.2.4` (ciągnął EF6, `System.Data.Entity` i Identity 2.x dla .NET Framework). Usunięto `using System.Data.Entity` (HomeController) i `using Microsoft.AspNet.Identity` (InventTablesController, UserController). Restore nie zgłasza już ostrzeżeń NU1701.
-- Usunięto `Microsoft.VisualStudio.Web.CodeGeneration.Design` (narzędzie scaffoldingu, nie używane w runtime); zniknęły przezeń zgłoszone podatności `Microsoft.Build` i `NuGet.*`.
-- Dodano jawne `System.Security.Cryptography.Pkcs 9.0.23` (poprawka podatności pakietu przechodniego 9.0.4).
+- Platforma: `net9.0` → `net10.0` (aplikacja i `Gr8B.Tests`). Pakiety `Microsoft.*` (EF Core, Identity EF, Proxies, InMemory, SqlServer, Design, Tools, Diagnostics.EntityFrameworkCore, Mvc.Testing, Sqlite) → **10.0.16**. Usunięto jawne `Microsoft.Extensions.Caching.Memory` i `Microsoft.Extensions.Configuration` (należą do platformy, ostrzeżenie NU1510). `Microsoft.Data.SqlClient` 6.1.8 i `Newtonsoft.Json` 13.0.4 (wymuszone przez EF Core 10).
+- Usunięto `Microsoft.AspNet.Identity.EntityFramework 2.2.4` (EF6, `System.Data.Entity`, Identity 2.x dla .NET Framework) oraz powiązane `using`. Restore nie zgłasza ostrzeżeń NU1701.
+- Usunięto `Microsoft.VisualStudio.Web.CodeGeneration.Design` (scaffolding, nie używany w runtime; źródło podatności `Microsoft.Build`, `NuGet.*`).
+- **AutoMapper 14.0.0 → 17.0.0** (poprawia GHSA-rvv3-g6hj-g44x, GHSA-gpwp-5797-mjff, GHSA-6vhm-j9h7-f9gh). Rejestracja w `Program.cs` zmieniona na `AddAutoMapper(cfg => ...)` (stary przeciążony wariant z `Type` nie istnieje).
+- Serilog 9.x, X.PagedList, NLog i pakiety UI bez zmian (poza zakresem; masowa aktualizacja bibliotek UI jest wykluczona).
 
-## Audyt podatności (`dotnet list Gr8B/Gr8B.csproj package --vulnerable --include-transitive`)
+## Licencja AutoMapper — wymaga decyzji właściciela
 
-Pozostaje **AutoMapper 14.0.0** (GHSA-rvv3-g6hj-g44x, GHSA-gpwp-5797-mjff, GHSA-6vhm-j9h7-f9gh; High). Poprawione wersje (16.x/17.x) wymagają zmiany głównej wersji i licencji komercyjnej/klucza licencyjnego, a mapowania są używane w 8 kontrolerach. **Wymaga decyzji właściciela** (zakup/klucz licencji, zamiana na inną bibliotekę lub ręczne mapowanie); TSK-006 weryfikuje regresje mapowań.
+AutoMapper od wersji 16 jest produktem z licencją komercyjną/społecznościową i oczekuje klucza licencyjnego. Aplikacja czyta go z konfiguracji `AutoMapper:LicenseKey` (poza Git: user-secrets lub zmienna `AutoMapper__LicenseKey`). Bez klucza biblioteka ostrzega w logu przy starcie. Do ustalenia: czy właściciel spełnia warunki licencji społecznościowej/uzyskał klucz, czy zastępujemy bibliotekę (np. ręczne mapowania). Weryfikacja zachowania mapowań: TSK-006. Testy HTTP w CI nie ćwiczą mapowań kontrolerów biznesowych.
+
+## Audyt podatności
+
+`dotnet list Gr8B/Gr8B.csproj package --vulnerable --include-transitive`: **brak podatnych pakietów** (stan z 12 grudnia 2026, źródła nuget.org).
 
 ## Baza ostrzeżeń builda
 
-Komenda: `dotnet build Gr8B.sln --no-incremental` (SDK 9.0.203, pełny build, nie przyrostowy). Wynik: 0 błędów, **107 unikalnych ostrzeżeń** — głównie CS8618 (38), CS8602 (32), NU1903 (6; AutoMapper), CS8629 (6), CS1998 (4), CS8601 (4). SHA bazy pomiaru jest w opisie PR. Testy: `dotnet test Gr8B.Tests` 35/35.
+Komenda: `dotnet build Gr8B.sln --no-incremental` (SDK 10.0.405, pełny build, nie przyrostowy). Wynik: 0 błędów, **98 unikalnych ostrzeżeń** — głównie CS8618 (38), CS8602 (32), CS8629 (7), CS8601 (4). SHA bazy pomiaru jest w opisie PR. Testy: `dotnet test Gr8B.Tests` 35/35 na net10.0 (SQLite in-memory).
