@@ -1,0 +1,62 @@
+# US-033 / TSK-064: minimalne CI. Bez sekretów i bez biznesowej bazy użytkownika.
+# Wymagany status w ruleset master ustawia się dopiero po rzeczywistym sukcesie tego workflow.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-test:
+    name: restore, build, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Wersja SDK odpowiada TargetFramework projektów (net9.0); podniesienie do LTS w US-003.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore
+        run: dotnet restore Gr8B.sln
+
+      - name: Build
+        run: dotnet build Gr8B.sln --no-restore -c Release
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t projects < <(find . -name '*Tests.csproj' -not -path './Eslabon/*' | sort)
+          if [ "${#projects[@]}" -eq 0 ]; then
+            echo "::warning title=Brak testów::Repozytorium nie zawiera projektów testowych; testy NIE zostały wykonane."
+            {
+              echo "### Testy: NIE WYKONANO"
+              echo "Brak projektów testowych (*Tests.csproj). Build zakończył się sukcesem, ale to nie jest wynik testów."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Testy"
+            echo "Zakres: testy HTTP/jednostkowe na izolowanych magazynach (SQLite in-memory); bez bazy biznesowej i bez sekretów."
+          } >> "$GITHUB_STEP_SUMMARY"
+          for p in "${projects[@]}"; do
+            echo "::group::dotnet test $p"
+            dotnet test "$p" --no-build -c Release --logger "trx;LogFileName=results.trx" --logger "console;verbosity=minimal" | tee test-output.txt
+            echo "::endgroup::"
+            echo "- \`$p\`: $(grep -E 'Passed!|Failed!|Powodzenie!|Niepowodzenie!' test-output.txt | tail -n1)" >> "$GITHUB_STEP_SUMMARY"
+          done
