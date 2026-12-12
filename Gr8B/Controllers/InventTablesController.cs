@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -206,7 +206,7 @@ namespace Gr8B.Controllers
                 UnitId = model.Invent.UnitId,
                 IsActive = model.Invent.IsActive,
                 CreatedBy = GetCurrentUserId(), // <- metoda do pobrania aktualnego usera
-                CreatedDateTime = DateTime.Now
+                CreatedDateTime = DateTime.UtcNow
             };
 
             _context.InventTables.Add(entity);
@@ -388,7 +388,7 @@ namespace Gr8B.Controllers
 
             product.IsActive = !product.IsActive;
             product.ModifiedBy = 666;// User.Identity.GetUserId();
-            product.ModifiedDateTime = DateTime.Now;
+            product.ModifiedDateTime = DateTime.UtcNow;
 
             // Zapisanie historii zmian
             var auditLog = new AuditLog
@@ -396,7 +396,7 @@ namespace Gr8B.Controllers
                 EntityId = product.RecId,
                 EntityType = "InventTable",
                 ChangeType = product.IsActive ? "Activate" : "Deactivate",
-                ChangeDate = DateTime.Now,
+                ChangeDate = DateTime.UtcNow,
                 ChangedBy = 555,//User.Identity.Name,
                 ChangeDescription = $"Produkt {(product.IsActive ? "aktywowany" : "dezaktywowany")}"
             };

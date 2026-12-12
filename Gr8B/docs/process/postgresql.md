@@ -1,4 +1,4 @@
-﻿# PostgreSQL — pusta baza i jawne migracje
+# PostgreSQL — pusta baza i jawne migracje
 
 Zakres: TSK-008 / US-004. Decyzje: [ADR-001](../architecture/ADR-001-postgresql-ownership.md). Ten proces tworzy nową bazę; nie konwertuje używanej bazy MSSQL i nie przenosi historycznych danych.
 
@@ -50,3 +50,9 @@ Lokalne testy SQLite nie zastępują dowodu kontenerowego. Nie deklarujemy wykon
 Domyślny Serilog pisze na konsolę zamiast MSSQL. Konfiguracja zewnętrzna nie może nadal wskazywać usuniętego sinka MSSqlServer. Historyczna tabela `erp.Logs` pozostaje własnością AppDbContext dla zgodności kontrolera; nowy runtime nie zapisuje do niej automatycznie logów konsoli.
 
 Precyzje numeric są kontraktem przechowywania, nie rozstrzygnięciem P06. Ilości zakupowe QtyOrdered/QtyRecieved oraz PackQty/PalletQty przechodzą z float/double na decimal(18,4), także w ViewModel; przybliżone wymiary fizyczne i procent postępu pozostają typami zastanymi. Zmiana providera nie naprawia zastanych workflow, pól autorstwa, reguł biznesowych i wszystkich dawnych typów ilości; kolejne story muszą egzekwować wymagania D01–D16. Nie należy traktować tego PR jako gotowego wydania produkcyjnego.
+
+## Daty biznesowe i chwile zdarzeń
+
+`PostgreSqlModelPolicy` nie zgaduje typu czasu z nazwy pola poza konwencją pól technicznych (`Created*`, `Modified*`, `Logged*`, `*DateTime`, `LastReset`, `StartTime`/`EndTime`, `ClockIn`/`ClockOut`, `DateTimeOffset`). Każde inne pole `DateTime` musi być jawnie wpisane do `BusinessDates` (data kalendarzowa → `date`) albo `UtcEventInstants` (chwila zdarzenia → `timestamp with time zone`, UTC). Nowe, niesklasyfikowane pole przerywa budowę modelu. Chwile zdarzeń spoza konwencji: `AuditLog.ChangeDate`, `WorkCardStatusHistory.ChangeDate`, `InvoiceAttachment.UploadedOn`, `ProjectAttachment.UploadedDate`, `WorkCard.LastUpdated`. Zastane pola `WorkCard.Planned*/Actual*`, `WorkCardOperation.CompletionDate`, `WorkCardQualityCheck.CheckDate`, `SalesOrderLine.*Date` i `ProdIssue.IssueDate` zachowują typ `date` do czasu decyzji procesowej (nie ma dla nich kodu zapisującego); zmiana typu wymaga nowej migracji.
+
+Kod zapisujący znaczniki techniczne używa `DateTime.UtcNow` (Npgsql odrzuca `DateTime` w `Local` i `Unspecified` dla `timestamp with time zone`); dotyczy `InventTablesController` (`CreatedDateTime`, `ModifiedDateTime`, wpis `AuditLog`). Nie używamy `EnableLegacyTimestampBehavior` ani `SpecifyKind` dla wartości wprowadzonych przez użytkownika.

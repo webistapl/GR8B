@@ -72,6 +72,33 @@ public class PostgreSqlModelTests
     }
 
     [Fact]
+    public void Event_instants_are_utc_timestamps_and_business_dates_stay_dates()
+    {
+        using var db = App();
+        string Column(Type type, string name) => db.Model.FindEntityType(type)!.FindProperty(name)!.GetColumnType();
+        foreach (var (type, name) in new[] {
+            (typeof(AuditLog), "ChangeDate"), (typeof(InvoiceAttachment), "UploadedOn"),
+            (typeof(ProjectAttachment), "UploadedDate"), (typeof(WorkCard), "LastUpdated"),
+            (typeof(WorkCardStatusHistory), "ChangeDate") })
+            Assert.Equal("timestamp with time zone", Column(type, name));
+        Assert.Equal("CURRENT_TIMESTAMP", db.Model.FindEntityType(typeof(AuditLog))!.FindProperty("ChangeDate")!.GetDefaultValueSql());
+        foreach (var (type, name) in new[] {
+            (typeof(SalesQuotationTable), "QuotationDate"), (typeof(ProjTable), "StartDate"), (typeof(PurchOrder), "DeliveryDate") })
+            Assert.Equal("date", Column(type, name));
+    }
+
+    [Fact]
+    public void Every_datetime_property_maps_to_exactly_date_or_utc_timestamp()
+    {
+        using var db = App();
+        foreach (var entity in db.Model.GetEntityTypes())
+        foreach (var property in entity.GetProperties().Where(p => (Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType) == typeof(DateTime)))
+        {
+            var column = property.GetColumnType();
+            Assert.True(column is "date" or "timestamp with time zone", $"{entity.ClrType.Name}.{property.Name}: {column}");
+        }
+    }
+    [Fact]
     public void Dates_and_utc_timestamps_have_distinct_storage_contracts()
     {
         using var db = App();

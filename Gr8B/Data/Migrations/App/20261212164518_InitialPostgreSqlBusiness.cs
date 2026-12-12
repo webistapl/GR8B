@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -78,7 +78,7 @@ namespace Gr8B.Data.Migrations.App
                     EntityId = table.Column<long>(type: "bigint", nullable: false),
                     EntityType = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
                     ChangeType = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    ChangeDate = table.Column<DateTime>(type: "date", nullable: false, defaultValueSql: "CURRENT_DATE"),
+                    ChangeDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     ChangedBy = table.Column<long>(type: "bigint", nullable: false),
                     ChangedByName = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     ChangeDescription = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
@@ -2147,7 +2147,7 @@ namespace Gr8B.Data.Migrations.App
                     FileName = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
                     FilePath = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
                     UploadedBy = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
-                    UploadedDate = table.Column<DateTime>(type: "date", nullable: false, defaultValueSql: "CURRENT_DATE"),
+                    UploadedDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true)
                 },
                 constraints: table =>
@@ -2317,7 +2317,7 @@ namespace Gr8B.Data.Migrations.App
                     QtyCompleted = table.Column<decimal>(type: "numeric(18,3)", nullable: true, defaultValue: 0m),
                     CreatedDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     CreatedBy = table.Column<long>(type: "bigint", nullable: true),
-                    LastUpdated = table.Column<DateTime>(type: "date", nullable: true)
+                    LastUpdated = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -2635,7 +2635,7 @@ namespace Gr8B.Data.Migrations.App
                     WorkCardId = table.Column<long>(type: "bigint", nullable: false),
                     OldStatus = table.Column<int>(type: "integer", nullable: true),
                     NewStatus = table.Column<int>(type: "integer", nullable: false),
-                    ChangeDate = table.Column<DateTime>(type: "date", nullable: false, defaultValueSql: "CURRENT_DATE"),
+                    ChangeDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     ChangedBy = table.Column<long>(type: "bigint", nullable: false),
                     Comments = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
                 },
@@ -2672,7 +2672,7 @@ namespace Gr8B.Data.Migrations.App
                     Version = table.Column<int>(type: "integer", nullable: true, defaultValue: 1),
                     IsCurrentVersion = table.Column<bool>(type: "boolean", nullable: true, defaultValue: true),
                     UploadedBy = table.Column<long>(type: "bigint", nullable: false),
-                    UploadedOn = table.Column<DateTime>(type: "date", nullable: false, defaultValueSql: "CURRENT_DATE"),
+                    UploadedOn = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     ModifiedBy = table.Column<long>(type: "bigint", nullable: true),
                     ModifiedOn = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     Checksum = table.Column<string>(type: "character varying(64)", unicode: false, maxLength: 64, nullable: true),

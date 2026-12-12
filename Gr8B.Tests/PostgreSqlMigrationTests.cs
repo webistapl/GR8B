@@ -1,4 +1,7 @@
-﻿using Gr8B.Models;
+using Gr8B.Controllers;
+using Gr8B.Models;
+using Gr8B.ViewModels;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -83,6 +86,46 @@ public class PostgreSqlMigrationTests
         app.ChangeTracker.Clear();
         _ = await app.SalesOrders.Include(x => x.Cust).Include(x => x.Proj).ToListAsync();
         _ = await app.SalesQuotationTables.Include(x => x.CreatedByNavigation).ToListAsync();
+        // Event instants keep the time of day and Kind=Utc; two events on the same day must stay ordered.
+        var first = new DateTime(2026, 3, 4, 8, 15, 0, DateTimeKind.Utc);
+        var second = first.AddHours(9);
+        app.AuditLogs.AddRange(
+            new AuditLog { EntityId = 1, EntityType = "TimestampProbe", ChangeType = "A", ChangeDate = first, ChangedBy = 1 },
+            new AuditLog { EntityId = 1, EntityType = "TimestampProbe", ChangeType = "B", ChangeDate = second, ChangedBy = 1 });
+        await app.SaveChangesAsync();
+        app.ChangeTracker.Clear();
+        var events = await app.AuditLogs.Where(a => a.EntityType == "TimestampProbe").OrderBy(a => a.ChangeDate)
+            .Select(a => a.ChangeDate).ToListAsync();
+        Assert.Equal(new[] { first, second }, events);
+        Assert.All(events, d => Assert.Equal(DateTimeKind.Utc, d.Kind));
+        Assert.Equal(5, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND data_type='timestamp with time zone' AND (table_name, column_name) IN (('AuditLogs','ChangeDate'),('InvoiceAttachment','UploadedOn'),('ProjectAttachment','UploadedDate'),('WorkCard','LastUpdated'),('WorkCardStatusHistory','ChangeDate'))"));
+        Assert.Equal(1, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND data_type='date' AND table_name='SalesQuotationTable' AND column_name='QuotationDate'"));
+
+        // Existing product create/toggle paths write technical timestamps; Npgsql rejects Local DateTime.
+        var currency = new CurrencyTable { CurrencyCode = "TST", CurrencyName = "Test", IsActive = true };
+        var unit = new UnitTable { UnitId = "TST", UnitName = "Test", IsActive = true };
+        var vendor = new VendTable { VendAlias = "TST", VendName = "Test vendor" };
+        var group = new InventGroupTable { InventGroupAlias = "TST", InventGroupName = "Test group", IsActive = true };
+        var type = new InventTypeTable { TypeCode = "TST", TypeName = "Test type", IsActive = true };
+        app.AddRange(currency, unit, vendor, group, type);
+        await app.SaveChangesAsync();
+        var controller = new InventTablesController(app, null!, null!);
+        var created = controller.Create(new InventCreateVM { Invent = new InventTableVM {
+            ItemId = "TSK8-ITEM", ItemName = "Probe", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
+            VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1.2345m } });
+        Assert.IsType<RedirectToActionResult>(created);
+        app.ChangeTracker.Clear();
+        var item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
+        Assert.Equal(DateTimeKind.Utc, item.CreatedDateTime!.Value.Kind);
+        Assert.InRange(item.CreatedDateTime!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+        Assert.IsType<RedirectToActionResult>(controller.ToggleStatus(item.RecId));
+        app.ChangeTracker.Clear();
+        item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
+        Assert.False(item.IsActive);
+        Assert.Equal(DateTimeKind.Utc, item.ModifiedDateTime!.Value.Kind);
+        var audit = await app.AuditLogs.SingleAsync(a => a.EntityType == "InventTable" && a.EntityId == item.RecId);
+        Assert.Equal(DateTimeKind.Utc, audit.ChangeDate.Kind);
+        Assert.InRange(audit.ChangeDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
         // Rolling back auth must not remove or alter the business row.
         await auth.GetService<IMigrator>().MigrateAsync("0");
         Assert.Equal(1, await app.Employees.CountAsync());
