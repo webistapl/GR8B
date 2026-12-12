@@ -20,6 +20,9 @@ namespace Gr8B.Controllers
             _logger = logger;
         }
 
+        private static bool IsAdminRole(IdentityRole role)
+            => string.Equals(role.Name, Gr8B.Security.AuthorizationPolicies.AdminRole, StringComparison.OrdinalIgnoreCase);
+
         [HttpGet]
         public IActionResult Index()
         {
@@ -102,6 +105,13 @@ namespace Gr8B.Controllers
                 return NotFound();
             }
 
+            if (IsAdminRole(role) && !string.Equals(role.Name, model.Name, StringComparison.Ordinal))
+            {
+                // Zmiana nazwy odcięłaby wszystkie konta od polityk administracji.
+                ModelState.AddModelError(string.Empty, "Nie można zmienić nazwy roli Admin.");
+                return View(model);
+            }
+
             role.Name = model.Name;
             var result = await _roleManager.UpdateAsync(role);
 
@@ -127,6 +137,13 @@ namespace Gr8B.Controllers
             if (role == null)
             {
                 return NotFound();
+            }
+
+            if (IsAdminRole(role))
+            {
+                _logger.LogWarning("Odrzucono usunięcie roli {RoleName}", role.Name);
+                TempData["Error"] = "Nie można usunąć roli Admin.";
+                return RedirectToAction(nameof(Index));
             }
 
             var result = await _roleManager.DeleteAsync(role);
