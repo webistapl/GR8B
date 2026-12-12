@@ -1,134 +1,134 @@
-# Mapa modeli przed migracj? PostgreSQL
+# Mapa modeli przed migracją PostgreSQL
 
-Baza inwentaryzacji: `d368c69` (master po #128/#129). Lista obejmuje wszystkie 116 jawnych DbSet AppDbContext, dodatkowe duplikaty oraz Identity. Decyzje: [ADR-001](ADR-001-postgresql-ownership.md). Nie jest to dow?d istnienia tabel na PostgreSQL ani aktualny status taska.
+Baza inwentaryzacji: `d368c69` (master po #128/#129). Lista obejmuje wszystkie 116 jawnych DbSet AppDbContext, dodatkowe duplikaty oraz Identity. Decyzje: [ADR-001](ADR-001-postgresql-ownership.md). Nie jest to dowód istnienia tabel na PostgreSQL ani aktualny status taska.
 
-| Model obecny | Decyzja | W?a?ciciel docelowy | Uzasadnienie / zakres |
+| Model obecny | Decyzja | Właściciel docelowy | Uzasadnienie / zakres |
 |---|---|---|---|
-| AspNetRole | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AspNetRoleClaim | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AspNetUser | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AspNetUserClaim | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AspNetUserLogin | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AspNetUserToken | Scali? / wycofa? star? encj? | AuthDbContext / auth | Wy??cznie ASP.NET Core Identity; bez drugiego magazynu kont |
-| AttachmentCategory | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| AttachmentFileType | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| AuditLog | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| BillOfMaterial | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Bomline | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CompanyConfiguration | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CompanyInfo | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ContractTypeDictionary | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CountryTable | Zachowa? | AppDbContext / erp | Kody s?ownikowe; wsp?lny zakres ma by? jawny w US-005 |
-| CrmActivityTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmActivityTypeTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmContactPerson | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmDepartmentTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmLeadStatusTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmLeadTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmOpportunityStageTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmOpportunityStatusTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CrmOpportunityTable | Zachowa? | AppDbContext / erp | Model kanoniczny dla poj?cia; bez kopiowania duplikatu |
-| CrmPositionTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CurrencyTable | Zachowa? | AppDbContext / erp | Kody s?ownikowe; wsp?lny zakres ma by? jawny w US-005 |
-| CustTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CustomerTypeTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| DeliveryTerm | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| DocumentType | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Employee | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| EmployeeContract | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| EmployeeSkill | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventBatchTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventDimTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventGroupTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventLocationTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventPalletTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventSerialTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventSiteTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InventTypeTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoiceAttachment | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoiceLineStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoiceLineType | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoicePaymentSchedule | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoiceStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| InvoiceType | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Location | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Log | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| MenuItem | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| NumberSequence | Zachowa? | AppDbContext / erp | Model kanoniczny dla poj?cia; bez kopiowania duplikatu |
-| NumberSequnce | Wycofa? z aktywnego modelu | Brak | Duplikat albo nieu?ywana projekcja; patrz ADR |
-| OrderTypeTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PaymentMethod | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PaymentScheduleStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PaymentStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PaymentTermsTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PriorityLevel | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdIssue | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdIssueLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdOrder | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdOrderComponent | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdOrderLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProdOrderView | Wycofa? z aktywnego modelu | Brak | Duplikat albo nieu?ywana projekcja; patrz ADR |
-| ProjActivity | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjGroup | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjType | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectAttachment | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectDocumentRelation | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectPhase | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectPrioryty | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectTag | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ProjectTagLink | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PurchOrder | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| PurchOrderLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| RiskLevel | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Route | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| RouteOperation | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesAgreementLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesAgreementStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesAgreementTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesCategory | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesGroup | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesInvoiceLine | Zachowa? | AppDbContext / erp | Baza dokumentu roboczego do US-017/018, nie zaksi?gowana faktura |
-| SalesInvoiceTable | Zachowa? | AppDbContext / erp | Baza dokumentu roboczego do US-017/018, nie zaksi?gowana faktura |
-| SalesOpportunity | Wycofa? z aktywnego modelu | Brak | Duplikat albo nieu?ywana projekcja; patrz ADR |
-| SalesOrder | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesOrderLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesOrderLineStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesOrderStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesQuotationLine | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesQuotationStatus | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| SalesQuotationTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| ShippingMethodTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| Skill | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| TaxCompliance | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| TaxGroup | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| TaxGroupDetail | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| UnitTable | Zachowa? | AppDbContext / erp | Kody s?ownikowe; wsp?lny zakres ma by? jawny w US-005 |
-| VActiveTaxGroup | Wycofa? z aktywnego modelu | Brak | Duplikat albo nieu?ywana projekcja; patrz ADR |
-| VendTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WmsInventLocationTable | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCard | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCardDowntime | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCardMaterialUsage | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCardOperation | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCardQualityCheck | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCardStatusHistory | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCenter | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCenterCalendar | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCenterCapability | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCenterGroup | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| WorkCenterResource | Zachowa? | AppDbContext / erp | Zachowa? struktur?; regu?y procesu realizuj? w?a?ciwe story |
-| CustInvoiceTable | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| CustInvoiceLine | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| CustInvoiceTableDel | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| CustInvoiceLineDel | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| NumberSequnces | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| SalesOpportunities | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| Gr8B.Extensions.SalesOrder | Wycofa? / nie odkrywa? konwencj? | Brak | Nie tworzy? dodatkowych tabel dla martwego duplikatu |
-| ApplicationUser + IdentityRole + claims/logins/tokens/UserRoles | Zachowa? | AuthDbContext / auth | Siedem tabel, globalne konta; bez Employee i domeny |
-| ApplicationUser.Employee / EmployeeId | Wy??czy? z mapowania Identity | Powi?zanie w US-005/035 | Pracownik nale?y do sp??ki, konto jest globalne |
-| Eslabon/* | Pozostawi? poza migracj? | Poza Gr8B.sln | Bez usuwania, migracji i inicjalizacji sp??ki ESL |
+| AspNetRole | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AspNetRoleClaim | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AspNetUser | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AspNetUserClaim | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AspNetUserLogin | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AspNetUserToken | Scalić / wycofać starą encję | AuthDbContext / auth | Wyłącznie ASP.NET Core Identity; bez drugiego magazynu kont |
+| AttachmentCategory | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| AttachmentFileType | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| AuditLog | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| BillOfMaterial | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Bomline | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CompanyConfiguration | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CompanyInfo | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ContractTypeDictionary | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CountryTable | Zachować | AppDbContext / erp | Kody słownikowe; wspólny zakres ma być jawny w US-005 |
+| CrmActivityTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmActivityTypeTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmContactPerson | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmDepartmentTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmLeadStatusTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmLeadTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmOpportunityStageTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmOpportunityStatusTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CrmOpportunityTable | Zachować | AppDbContext / erp | Model kanoniczny dla pojęcia; bez kopiowania duplikatu |
+| CrmPositionTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CurrencyTable | Zachować | AppDbContext / erp | Kody słownikowe; wspólny zakres ma być jawny w US-005 |
+| CustTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CustomerTypeTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| DeliveryTerm | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| DocumentType | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Employee | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| EmployeeContract | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| EmployeeSkill | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventBatchTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventDimTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventGroupTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventLocationTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventPalletTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventSerialTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventSiteTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InventTypeTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoiceAttachment | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoiceLineStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoiceLineType | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoicePaymentSchedule | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoiceStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| InvoiceType | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Location | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Log | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| MenuItem | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| NumberSequence | Zachować | AppDbContext / erp | Model kanoniczny dla pojęcia; bez kopiowania duplikatu |
+| NumberSequnce | Wycofać z aktywnego modelu | Brak | Duplikat albo nieużywana projekcja; patrz ADR |
+| OrderTypeTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PaymentMethod | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PaymentScheduleStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PaymentStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PaymentTermsTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PriorityLevel | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdIssue | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdIssueLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdOrder | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdOrderComponent | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdOrderLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProdOrderView | Wycofać z aktywnego modelu | Brak | Duplikat albo nieużywana projekcja; patrz ADR |
+| ProjActivity | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjGroup | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjType | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectAttachment | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectDocumentRelation | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectPhase | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectPrioryty | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectTag | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ProjectTagLink | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PurchOrder | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| PurchOrderLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| RiskLevel | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Route | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| RouteOperation | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesAgreementLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesAgreementStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesAgreementTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesCategory | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesGroup | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesInvoiceLine | Zachować | AppDbContext / erp | Baza dokumentu roboczego do US-017/018, nie zaksięgowana faktura |
+| SalesInvoiceTable | Zachować | AppDbContext / erp | Baza dokumentu roboczego do US-017/018, nie zaksięgowana faktura |
+| SalesOpportunity | Wycofać z aktywnego modelu | Brak | Duplikat albo nieużywana projekcja; patrz ADR |
+| SalesOrder | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesOrderLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesOrderLineStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesOrderStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesQuotationLine | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesQuotationStatus | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| SalesQuotationTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| ShippingMethodTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Skill | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| TaxCompliance | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| TaxGroup | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| TaxGroupDetail | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| UnitTable | Zachować | AppDbContext / erp | Kody słownikowe; wspólny zakres ma być jawny w US-005 |
+| VActiveTaxGroup | Wycofać z aktywnego modelu | Brak | Duplikat albo nieużywana projekcja; patrz ADR |
+| VendTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WmsInventLocationTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCard | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCardDowntime | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCardMaterialUsage | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCardOperation | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCardQualityCheck | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCardStatusHistory | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCenter | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCenterCalendar | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCenterCapability | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCenterGroup | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| WorkCenterResource | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| CustInvoiceTable | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| CustInvoiceLine | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| CustInvoiceTableDel | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| CustInvoiceLineDel | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| NumberSequnces | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| SalesOpportunities | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| Gr8B.Extensions.SalesOrder | Wycofać / nie odkrywać konwencją | Brak | Nie tworzyć dodatkowych tabel dla martwego duplikatu |
+| ApplicationUser + IdentityRole + claims/logins/tokens/UserRoles | Zachować | AuthDbContext / auth | Siedem tabel, globalne konta; bez Employee i domeny |
+| ApplicationUser.Employee / EmployeeId | Wyłączyć z mapowania Identity | Powiązanie w US-005/035 | Pracownik należy do spółki, konto jest globalne |
+| Eslabon/* | Pozostawić poza migracją | Poza Gr8B.sln | Bez usuwania, migracji i inicjalizacji spółki ESL |
 
-Dane biznesowe z tej mapy wymagaj? sp??kowego DataAreaId i w?a?ciwych FK w US-005. Dokumentacyjny ADR nie stanowi uko?czenia izolacji sp??ek.
+Dane biznesowe z tej mapy wymagają spółkowego DataAreaId i właściwych FK w US-005. Dokumentacyjny ADR nie stanowi ukończenia izolacji spółek.
