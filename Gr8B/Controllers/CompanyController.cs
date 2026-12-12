@@ -38,7 +38,30 @@ public class CompanyController : Controller
 
         _company.Remember(chosen.DataAreaId);
         var target = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action("Select", "Company")!;
-        return Redirect(QueryHelpers.AddQueryString(target, CompanyContextNames.Query, chosen.DataAreaId));
+        return Redirect(WithCompany(target, chosen.DataAreaId));
+    }
+
+    /// <summary>
+    /// Ustawia dokładnie jedną spółkę w lokalnym URL: usuwa każdy wcześniejszy parametr company (bez względu na wielkość
+    /// liter), zachowuje pozostałe parametry, ich kolejność i fragment, i dopisuje wybraną spółkę.
+    /// </summary>
+    internal static string WithCompany(string localUrl, string dataAreaId)
+    {
+        var hash = localUrl.IndexOf('#');
+        var fragment = hash >= 0 ? localUrl[hash..] : string.Empty;
+        var withoutFragment = hash >= 0 ? localUrl[..hash] : localUrl;
+        var q = withoutFragment.IndexOf('?');
+        var path = q >= 0 ? withoutFragment[..q] : withoutFragment;
+        var query = q >= 0 ? withoutFragment[(q + 1)..] : string.Empty;
+
+        var kept = query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Where(pair =>
+            {
+                var name = pair.Split('=', 2)[0];
+                return !string.Equals(Uri.UnescapeDataString(name.Replace('+', ' ')), CompanyContextNames.Query, StringComparison.OrdinalIgnoreCase);
+            })
+            .Append($"{CompanyContextNames.Query}={Uri.EscapeDataString(dataAreaId)}");
+        return path + "?" + string.Join("&", kept) + fragment;
     }
 
     private async Task<CompanySelectVM> BuildAsync(string? returnUrl, string? error)
