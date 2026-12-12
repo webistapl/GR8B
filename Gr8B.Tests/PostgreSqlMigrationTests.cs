@@ -98,7 +98,7 @@ public class PostgreSqlMigrationTests
             .Select(a => a.ChangeDate).ToListAsync();
         Assert.Equal(new[] { first, second }, events);
         Assert.All(events, d => Assert.Equal(DateTimeKind.Utc, d.Kind));
-        Assert.Equal(5, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND data_type='timestamp with time zone' AND (table_name, column_name) IN (('AuditLogs','ChangeDate'),('InvoiceAttachment','UploadedOn'),('ProjectAttachment','UploadedDate'),('WorkCard','LastUpdated'),('WorkCardStatusHistory','ChangeDate'))"));
+        Assert.Equal(5, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND data_type='timestamp with time zone' AND (table_name, column_name) IN (('AuditLogs','ChangeDate'),('InvoiceAttachments','UploadedOn'),('ProjectAttachments','UploadedDate'),('WorkCard','LastUpdated'),('WorkCardStatusHistory','ChangeDate'))"));
         Assert.Equal(1, await Count("SELECT count(*) FROM information_schema.columns WHERE table_schema='erp' AND data_type='date' AND table_name='SalesQuotationTable' AND column_name='QuotationDate'"));
 
         // Existing product create/toggle paths write technical timestamps; Npgsql rejects Local DateTime.
