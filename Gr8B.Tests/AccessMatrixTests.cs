@@ -61,12 +61,26 @@ public class AccessMatrixTests
     public async Task No_action_opts_out_of_antiforgery()
     {
         using var f = await NewFactoryAsync();
-        var optedOut = Actions(f)
-            .Where(d => d.EndpointMetadata.OfType<IAntiforgeryMetadata>().Any(m => !m.RequiresValidation))
-            .Select(Name).ToArray();
-        Assert.Empty(optedOut);
+        Assert.Empty(AntiforgeryAudit.OptOuts(AntiforgeryAudit.Actions(f.Services)));
     }
 
+    [Fact]
+    public async Task Antiforgery_audit_detects_mvc_ignore_antiforgery_on_action_and_controller()
+    {
+        // Kontrolowana próba regresji: host z kontrolerami próbnymi mającymi [IgnoreAntiforgeryToken].
+        using var f = new AppFactory(withProbe: true);
+        await f.InitializeAuthAsync();
+
+        Assert.Equal(new[] { "ProbeAction.Post", "ProbeControllerLevel.Post" },
+            AntiforgeryAudit.OptOuts(AntiforgeryAudit.Actions(f.Services)));
+
+        // Obejście jest realne: POST bez tokenu przechodzi, więc audyt chroni przed rzeczywistym ryzykiem.
+        var c = NewClient(f);
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync("/probe/action", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync("/probe/controller", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
+        // Akcje aplikacji w tym hoście nadal są chronione.
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
+    }
     [Fact]
     public async Task Account_and_role_administration_actions_require_administration_policies()
     {

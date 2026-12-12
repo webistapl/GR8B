@@ -21,8 +21,11 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
     public CountingMenuService Menu { get; } = new();
 
-    public AppFactory()
+    private readonly bool _withProbe;
+
+    public AppFactory(bool withProbe = false)
     {
+        _withProbe = withProbe;
         _authConnection.Open();
         _appConnection.Open();
     }
@@ -47,6 +50,9 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         {
             ReplaceWithSqlite<AuthDbContext>(services, _authConnection);
             ReplaceWithSqlite<AppDbContext>(services, _appConnection);
+
+            if (_withProbe)
+                services.AddControllersWithViews().AddApplicationPart(typeof(AppFactory).Assembly);
 
             services.RemoveAll<IMenuService>();
             services.AddSingleton<IMenuService>(Menu);
