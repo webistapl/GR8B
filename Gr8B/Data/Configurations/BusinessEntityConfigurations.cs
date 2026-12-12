@@ -1340,7 +1340,7 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("ProjTable", tb => tb.HasComment("Tabela gĹ‚Ăłwna projektĂłw - zawiera wszystkie podstawowe informacje o projektach"));
+        entity.ToTable("ProjTable", tb => tb.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach"));
 
         entity.HasIndex(e => e.CustId, "IX_ProjTable_CustId");
 
@@ -1358,19 +1358,19 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         entity.Property(e => e.CreatedDate)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
-        entity.Property(e => e.CustId).HasComment("Identyfikator klienta - powiÄ…zany z tabelÄ… CustTable");
+        entity.Property(e => e.CustId).HasComment("Identyfikator klienta - powiązany z tabelą CustTable");
         entity.Property(e => e.Description).HasMaxLength(255);
         entity.Property(e => e.EndDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.IsActive).HasDefaultValue(true);
-        entity.Property(e => e.ManagerId).HasComment("Identyfikator menedĹĽera projektu - powiÄ…zany z tabelÄ… Employees");
+        entity.Property(e => e.ManagerId).HasComment("Identyfikator menedżera projektu - powiązany z tabelą Employees");
         entity.Property(e => e.ModifiedBy).HasMaxLength(50);
         entity.Property(e => e.ModifiedDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.ProjId).HasMaxLength(50);
         entity.Property(e => e.ProjName).HasMaxLength(100);
         entity.Property(e => e.ProjPriority).HasDefaultValue(0L);
-        entity.Property(e => e.RiskLevelId).HasComment("Identyfikator poziomu ryzyka projektu - powiÄ…zany z tabelÄ… RiskLevel");
+        entity.Property(e => e.RiskLevelId).HasComment("Identyfikator poziomu ryzyka projektu - powiązany z tabelą RiskLevel");
         entity.Property(e => e.StartDate).HasColumnType("timestamp with time zone");
-        entity.Property(e => e.VendId).HasComment("Identyfikator dostawcy/wykonawcy - powiÄ…zany z tabelÄ… VendTable");
+        entity.Property(e => e.VendId).HasComment("Identyfikator dostawcy/wykonawcy - powiązany z tabelą VendTable");
 
         entity.HasOne(d => d.CurrencyCodeNavigation).WithMany(p => p.ProjTables)
         .HasForeignKey(d => d.CurrencyCode)
@@ -2008,7 +2008,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("SalesOrder", tb => tb.HasComment("ZamĂłwienia produktĂłw"));
+        entity.ToTable("SalesOrder", tb => tb.HasComment("Zamówienia produktów"));
 
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
 
@@ -2020,7 +2020,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         entity.Property(e => e.CustId).HasComment("Id odbiorcy z optimy");
         entity.Property(e => e.Description)
         .HasMaxLength(50)
-        .HasComment("Opis do zamĂłwienia");
+        .HasComment("Opis do zamówienia");
         entity.Property(e => e.ExpectedShipDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.ExtSalesOrderId).HasMaxLength(50);
         entity.Property(e => e.ModifiedDateTime).HasColumnType("timestamp with time zone");
@@ -2673,7 +2673,7 @@ internal sealed class WorkCenterConfiguration : IEntityTypeConfiguration<WorkCen
     {
         entity.HasKey(e => e.RecId).HasName("PK__WorkCent__360414DF560D5F76");
 
-        entity.ToTable("WorkCenter", tb => tb.HasComment("GĹ‚Ăłwne centra robocze"));
+        entity.ToTable("WorkCenter", tb => tb.HasComment("Główne centra robocze"));
 
         entity.HasIndex(e => e.Code, "UQ__WorkCent__A25C5AA76DBBABF4").IsUnique();
 

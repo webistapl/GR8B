@@ -75,7 +75,7 @@ public class PostgreSqlMigrationTests
         Assert.Equal(17.25m, (await app.TaxGroups.SingleAsync()).TaxRate);
         // A real FK must reject a missing parent; successful SQL generation alone cannot prove this.
         app.Employees.Add(new Employee { EmployeeCode = "INVALID-FK", FirstName = "Schema", LastName = "Probe",
-            HireDate = employee.HireDate, CreatedDate = utc, ManagerId = long.MaxValue });
+            HireDate = employee.HireDate, CreatedDate = utc, LocationId = long.MaxValue });
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
         app.ChangeTracker.Clear();

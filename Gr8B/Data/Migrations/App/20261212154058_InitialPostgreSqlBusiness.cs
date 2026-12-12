@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -1345,7 +1345,7 @@ namespace Gr8B.Data.Migrations.App
                 {
                     table.PrimaryKey("PK__WorkCent__360414DF560D5F76", x => x.RecId);
                 },
-                comment: "GĹ‚Ăłwne centra robocze");
+                comment: "Główne centra robocze");
 
             migrationBuilder.CreateTable(
                 name: "WorkCenterGroup",
@@ -1757,7 +1757,7 @@ namespace Gr8B.Data.Migrations.App
                     ProjGroupId = table.Column<long>(type: "bigint", nullable: true),
                     StartDate = table.Column<DateTime>(type: "date", nullable: true),
                     EndDate = table.Column<DateTime>(type: "date", nullable: true),
-                    ManagerId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator menedĹĽera projektu - powiÄ…zany z tabelÄ… Employees"),
+                    ManagerId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator menedżera projektu - powiązany z tabelą Employees"),
                     CreatedDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
                     ModifiedDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     CreatedBy = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
@@ -1767,10 +1767,10 @@ namespace Gr8B.Data.Migrations.App
                     BudgetAmount = table.Column<decimal>(type: "numeric(19,4)", nullable: true),
                     ActualAmount = table.Column<decimal>(type: "numeric(19,4)", nullable: true),
                     Notes = table.Column<string>(type: "text", nullable: true),
-                    CustId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator klienta - powiÄ…zany z tabelÄ… CustTable"),
-                    VendId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator dostawcy/wykonawcy - powiÄ…zany z tabelÄ… VendTable"),
+                    CustId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator klienta - powiązany z tabelą CustTable"),
+                    VendId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator dostawcy/wykonawcy - powiązany z tabelą VendTable"),
                     PhaseId = table.Column<long>(type: "bigint", nullable: true),
-                    RiskLevelId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator poziomu ryzyka projektu - powiÄ…zany z tabelÄ… RiskLevel"),
+                    RiskLevelId = table.Column<long>(type: "bigint", nullable: true, comment: "Identyfikator poziomu ryzyka projektu - powiązany z tabelą RiskLevel"),
                     ProgressPercent = table.Column<int>(type: "integer", nullable: true),
                     ParentProjId = table.Column<long>(type: "bigint", nullable: true),
                     CurrencyCode = table.Column<long>(type: "bigint", nullable: true)
@@ -1845,7 +1845,7 @@ namespace Gr8B.Data.Migrations.App
                         principalTable: "VendTable",
                         principalColumn: "RecId");
                 },
-                comment: "Tabela gĹ‚Ăłwna projektĂłw - zawiera wszystkie podstawowe informacje o projektach");
+                comment: "Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach");
 
             migrationBuilder.CreateTable(
                 name: "SalesAgreementStatus",
@@ -2235,7 +2235,7 @@ namespace Gr8B.Data.Migrations.App
                     RecId = table.Column<long>(type: "bigint", nullable: false, comment: "Autonumer")
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     SalesOrderId = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false, comment: "Identyfikator"),
-                    Description = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true, comment: "Opis do zamĂłwienia"),
+                    Description = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true, comment: "Opis do zamówienia"),
                     CustId = table.Column<long>(type: "bigint", nullable: true, comment: "Id odbiorcy z optimy"),
                     CreatedDate = table.Column<DateTime>(type: "timestamp with time zone", nullable: true, defaultValueSql: "CURRENT_TIMESTAMP", comment: "Data utworzenia"),
                     CreatedUser = table.Column<long>(type: "bigint", nullable: true),
@@ -2292,7 +2292,7 @@ namespace Gr8B.Data.Migrations.App
                         principalTable: "SalesOrderStatus",
                         principalColumn: "RecId");
                 },
-                comment: "ZamĂłwienia produktĂłw");
+                comment: "Zamówienia produktów");
 
             migrationBuilder.CreateTable(
                 name: "WorkCard",
