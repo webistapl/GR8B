@@ -6,7 +6,7 @@
     "documentationPrMerged":  false,
     "paths":  [
                   {
-                      "path":  "C:\\Users\\micha\\Source\\Repos\\Gr8B-worktrees\\claude",
+                      "path":  "../Gr8B-worktrees/claude",
                       "role":  "Implementation",
                       "mode":  "detached",
                       "base":  "origin/master",
@@ -14,11 +14,12 @@
                       "nextStep":  "After documentation PR merge: fetch and create task branch from updated origin/master."
                   },
                   {
-                      "path":  "C:\\Users\\micha\\Source\\Repos\\Gr8B-worktrees\\codex",
+                      "path":  "../Gr8B-worktrees/codex",
                       "role":  "Review",
                       "mode":  "detached",
                       "base":  "documentation PR head",
                       "nextStep":  "Fetch and verify the exact PR head SHA before each review."
                   }
-              ]
+              ],
+    "pathBase":  "Git repository root"
 }

@@ -2,11 +2,11 @@
 
 Opublikowane zgłoszenia: [indeks GitHub](GITHUB.md). Pierwsza praca: [US-001](https://github.com/webistapl/GR8B/issues/21) i [TSK-001](https://github.com/webistapl/GR8B/issues/52).
 
-[GitHub Projects — Gr8B ERP](https://github.com/users/webistapl/projects/1) · [Draft PR dokumentacji i backlogu](https://github.com/webistapl/GR8B/pull/114). Projekt jest prywatny; wymaga logowania na konto z dostępem.
+[GitHub Projects — Gr8B ERP](https://github.com/users/webistapl/projects/1) · [PR dokumentacji i backlogu](https://github.com/webistapl/GR8B/pull/114). Projekt jest prywatny; wymaga logowania na konto z dostępem.
 
 Data: 12 grudnia 2026. Zakres zaakceptowany: D01–D16. Repozytorium: `webistapl/GR8B`.
 
-**6 epików, 14 feature, 31 user stories i 63 taski.** Trwały identyfikator łączy specyfikację ze zgłoszeniem GitHub. Źródło zakresu: [backlog.json](backlog.json). Rejestr wyniku publikacji: [github-sync.json](github-sync.json).
+**6 epików, 14 feature, 36 user stories i 67 tasków.** Trwały identyfikator łączy specyfikację ze zgłoszeniem GitHub. Źródło zakresu: [backlog.json](backlog.json). Rejestr wyniku publikacji: [github-sync.json](github-sync.json).
 
 ## Zasady pracy
 
@@ -42,50 +42,42 @@ Wydania wyrażają kolejność dostarczania funkcji, nie daty ani estymaty. Pró
 
 Pierwsza praca ma osobną [instrukcję dla Claude Code](CLAUDE-FIRST-TASK.md). TSK-038 (próba importu) nie jest ukończony bez dostępu do testowej firmy Optimy i dowodu wyniku.
 
+Rozstrzygnięcia B/Q/U i granice pierwszego zadania: [rejestr przeglądu](../analiza/06-rozstrzygniecia-przegladu-Claude.md). Wczesne CI: US-033; staging: US-034; zatwierdzenie profilu: US-032; prawa operacji: US-035; zasoby UI: US-036.
+
 ## Epiki i feature
 
 ### EP-01 — Fundament ERP: bezpieczeństwo, Code First i spółki
 
-Bezpieczny fundament nowej pustej bazy PostgreSQL, jednoznaczna tożsamość i izolacja danych wielu spółek.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
 | FE-01 — Bezpieczna tożsamość i uprawnienia | Usunięcie luk administracji, domyślna autoryzacja, CSRF, prawdziwi autorzy i audyt. | US-001, US-002 |
 | FE-02 — Wspierana platforma i migracje PostgreSQL | Aktualizacja platformy, własność Identity, model Code First i pełna inicjalizacja pustej bazy. | US-003, US-004 |
-| FE-03 — Izolacja spółek i numeracja | Członkostwo, kontekst spółki, FK oraz bezpieczne sekwencje numerów. | US-005, US-006, US-007 |
+| FE-03 — Izolacja spółek i numeracja | Członkostwo, kontekst spółki, FK oraz bezpieczne sekwencje numerów. | US-005, US-006, US-007, US-035 |
 
 ### EP-02 — CRM i ofertowanie
 
-Od kartoteki klienta i szansy do wersjonowanej oferty oraz jednoznacznej konwersji do zamówienia.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
 | FE-04 — Kartoteki CRM, szanse i aktywności | Spółkowe dane partnerów, kontaktów, szans i aktywności bez obowiązku projektu. | US-008, US-009 |
-| FE-05 — Kalkulacja i wersje ofert | Jedna kalkulacja serwerowa, utrwalone wersje i konwersja zaakceptowanej oferty. | US-010, US-011, US-012 |
+| FE-05 — Kalkulacja i wersje ofert | Jedna kalkulacja serwerowa, utrwalone wersje i konwersja zaakceptowanej oferty. | US-010, US-011, US-012, US-032 |
 
 ### EP-03 — Zamówienia, projekty i realizacja częściowa
 
-Potwierdzenie zamówienia z projektem oraz kontrolowane dostawy i wykonanie usług.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
 | FE-06 — Zamówienia i dzienniki potwierdzeń | Zamówienia ręczne i z oferty, projekt od potwierdzenia, historia zmian warunków. | US-013, US-014 |
 | FE-07 — Karta projektu i dzienniki realizacji | Wiele zamówień w projekcie klienta, częściowe wykonanie i kontrolowane odwrócenia. | US-015, US-016 |
 
 ### EP-04 — Dokumenty robocze i eksport do Comarch ERP Optima
 
-Rozliczenie tylko zaakceptowanych realizacji, kontrola alokacji, eksport i uzgodnienie wyniku bez KSeF.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
 | FE-08 — Szkice i zatwierdzone propozycje rozliczenia | Dokument z jednego zamówienia, snapshot oraz atomowe zajęcie wykonanych ilości. | US-017, US-018 |
 | FE-09 — Kontrakt, paczki i wyniki Optimy | Weryfikacja rzeczywistego importu, niezmienne pliki, ponowienia i potwierdzanie wyników. | US-019, US-020, US-021 |
 
 ### EP-05 — Realizacja projektu: zakupy, produkcja i praca
 
-Minimalne operacyjne dokumenty zakupów, produkcji i samodzielnych zleceń pracy z kartami wykonania.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
 | FE-10 — Zakupy projektu | Zamówienia zakupu i częściowe odbiory bez księgowania zakupu. | US-022, US-023 |
 | FE-11 — Produkcja na zamówienie | Proste operacje i komponenty, raport wykonania bez automatycznej dostawy klientowi. | US-024, US-025 |
@@ -93,16 +85,14 @@ Minimalne operacyjne dokumenty zakupów, produkcji i samodzielnych zleceń pracy
 
 ### EP-06 — Środowiska, CI i wdrożenie OVH
 
-Powtarzalna praca Windows/macOS ARM64, kontrola PR oraz odtwarzalne wdrożenie Docker na OVH.
-
-| Feature | Wynik | Stories |
+| Feature | Zakres | User stories |
 |---|---|---|
-| FE-13 — Środowisko przenośne i kontrola PR | Jednoznaczne uruchomienie lokalne, testy i wymagane sprawdzenia dla Claude Code. | US-028, US-029 |
-| FE-14 — Wdrożenie i odtwarzanie na OVH | Kontrolowane migracje i wdrożenia, trwałe dane, monitorowanie oraz backup i restore. | US-030, US-031 |
+| FE-13 — Środowisko przenośne i kontrola PR | Jednoznaczne uruchomienie lokalne, testy i wymagane sprawdzenia dla Claude Code. | US-028, US-029, US-033, US-036 |
+| FE-14 — Wdrożenie i odtwarzanie na OVH | Kontrolowane migracje i wdrożenia, trwałe dane, monitorowanie oraz backup i restore. | US-030, US-031, US-034 |
 
 ## User stories — kontrakt odbioru
 
-Wszystkie taski podlegają kryteriom rodzica. Zależności dotyczą ukończenia prac, nie samego istnienia zgłoszenia.
+Stan wykonania pozostaje w GitHub Issues/Projects. Poniżej wersjonowana baza zakresu.
 
 ### US-001 — Zabezpiecz administrację i operacje MVC
 
@@ -110,7 +100,7 @@ Wszystkie taski podlegają kryteriom rodzica. Zależności dotyczą ukończenia 
 
 Jako administrator chcę, aby zarządzanie kontami i operacje biznesowe wymagały właściwych praw, a start aplikacji nie używał stałych poświadczeń.
 
-**Zależności:** brak zależności od implementacji innych story.
+**Zależności:** brak.
 
 **Kryteria odbioru:**
 
@@ -122,12 +112,9 @@ Jako administrator chcę, aby zarządzanie kontami i operacje biznesowe wymagał
 
 **Taski:**
 
-- **TSK-001 — Wprowadź autoryzację, CSRF i kontrolowany bootstrap.** Zabezpiecz główny UserController oraz pozostałe niechronione operacje, ujednolić role i wyjątki publiczne; usuń stałe hasło z Program.cs. Nie zmieniaj istniejących haseł na używanej bazie. Odbiór: Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF. Zależności: brak.
-- **TSK-002 — Zweryfikuj macierz anonimowy/użytkownik/admin w izolowanym hoście.** Dodaj istotne testy HTTP dla faktycznych tras i bootstrapu z izolowanymi testowymi magazynami tożsamości; nie uruchamiaj inicjalizacji na bazie użytkownika. Odbiór: Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne. Zależności: TSK-001.
-
-- **TSK-063 — Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL.** [Zadanie #115](https://github.com/webistapl/GR8B/issues/115). Zależności: US-004, TSK-002. Testy osobnych sesji i transakcji obejmują równoczesne usuwanie/blokowanie/odebranie roli i przypadek mieszany; co najmniej jeden aktywny administrator pozostaje. PR zawiera dowody na rzeczywistym PostgreSQL. TSK-001/TSK-002 można odebrać wcześniej w swoim zakresie; story pozostaje otwarta.
-
-Aktualizacja specyfikacji i backlogu należy do Codexa, implementacja i dowody do Claude Code. Rozstrzygnięcia techniczne: [instrukcja](CLAUDE-FIRST-TASK.md).
+- **TSK-001 — Wprowadź autoryzację, CSRF i kontrolowany bootstrap.** Zabezpiecz główny UserController oraz pozostałe niechronione operacje, ujednolić role i wyjątki publiczne; usuń stałe hasło z Program.cs. Nie zmieniaj istniejących haseł na używanej bazie. Odbiór: Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF. Publiczny layout nie odczytuje danych biznesowych; logi chroni SystemAdministration, konta UserAdministration. Obie polityki wymagają teraz Admin. Bootstrap jest oddzielną jawną komendą z Bootstrap:Enabled domyślnie false; zwykły start nie seeduje kont/ról. Ochrona własnego konta i ostatniego administratora oraz sekwencyjne dowody są w zakresie; test PostgreSQL jest odroczony do TSK-063. Zależności: brak.
+- **TSK-002 — Zweryfikuj macierz anonimowy/użytkownik/admin w izolowanym hoście.** Dodaj istotne testy HTTP dla faktycznych tras i bootstrapu z izolowanymi testowymi magazynami tożsamości; nie uruchamiaj inicjalizacji na bazie użytkownika. Odbiór: Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne. Testy obejmują także Home, Message, SalesOrderLine i jawne anonimowe wyjątki Error; odroczony dowód PostgreSQL ma osobny TSK-063. Zależności: TSK-001.
+- **TSK-063 — Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL.** Po US-004 dodaj testy równoczesnych operacji odbierających dostęp administracyjny na izolowanym PostgreSQL; uzupełnij TSK-002 bez budowania tymczasowego SQL Server. Odbiór: Osobne sesje i transakcje, zsynchronizowane operacje usunięcia/blokady/odebrania roli (także wariant mieszany) nie odbierają dostępu wszystkim aktywnym administratorom. Odrzucona operacja nie zostawia częściowych zmian; ponowienia ponownie sprawdzają warunki i mają ograniczony zakres. PR zawiera SHA, komendę, wersję PostgreSQL i wynik; SQLite/EF InMemory nie zastępuje testu. US-001 pozostaje otwarta do odbioru tego taska. Zależności: US-004, TSK-002.
 
 **Poza zakresem:**
 
@@ -163,17 +150,18 @@ Jako właściciel procesu chcę widzieć prawdziwe konto i pracownika odpowiedzi
 
 Jako programista chcę powtarzalnego builda na .NET 10 LTS i zgodnych zależnościach EF/Npgsql, bez starych EF6 i Identity 2.x.
 
-**Zależności:** brak zależności od implementacji innych story.
+**Zależności:** brak.
 
 **Kryteria odbioru:**
 
 1. Given czysty checkout i zadeklarowany SDK, When wykonano restore/build, Then build przechodzi i wersja SDK jest przypięta.
 2. Given używane zależności, When wykonano aktualny audyt, Then usunięto stare EF6/Identity i rozstrzygnięto zgłoszone advisory AutoMapper.
 3. Given pliki narzędzi, When odtworzono dotnet tools, Then wersje EF CLI odpowiadają przyjętej platformie.
+4. Instrukcja obejmuje instalację SDK .NET 10 na Windows/macOS ARM64 i build Linux; wynik dla platformy deklaruje się dopiero po rzeczywistym wykonaniu.
 
 **Taski:**
 
-- **TSK-005 — Przypnij SDK i ujednolić zależności platformy.** Dodaj global.json i aktualizuj csproj/narzędzia do zgodnej linii; usuń System.Data.Entity i nieużywane stare biblioteki tożsamości. Odbiór: Restore i build działają bez zależności .NET Framework odziedziczonych po Identity 2.x. Zależności: brak.
+- **TSK-005 — Przypnij SDK i ujednolić zależności platformy.** Dodaj global.json i aktualizuj csproj/narzędzia do zgodnej linii; usuń System.Data.Entity i nieużywane stare biblioteki tożsamości. Odbiór: Restore i build działają bez zależności .NET Framework odziedziczonych po Identity 2.x. Zapisz SHA, komendę i log builda jako bazę ostrzeżeń; wynik przyrostowy nie zastępuje pełnego pomiaru. Zależności: brak.
 - **TSK-006 — Sprawdź regresje mapowań i audyt paczek.** Zweryfikuj rzeczywiste mapowania używane przez MVC oraz advisory; przy zmianie biblioteki mapującej opisz wpływ i licencję. Odbiór: W PR są wyniki świeżego audytu, builda i istotnych sprawdzeń mapowania. Zależności: TSK-005.
 
 **Poza zakresem:**
@@ -199,7 +187,7 @@ Jako operator chcę utworzyć kompletną nową bazę z kontrolowanych migracji, 
 
 **Taski:**
 
-- **TSK-007 — Zatwierdź ADR modelu i własności kontekstów.** Przygotuj mapę zachować/scalić/wycofać, uwzględnij D01–D16 i DataAreaId, konta globalne i spółkowe dane; zapisz ADR przed migracjami. Odbiór: ADR i mapa tabel eliminują konflikt AppDbContext/AuthDbContext oraz duplikaty modeli. Zależności: US-003.
+- **TSK-007 — Zatwierdź ADR modelu i własności kontekstów.** Przygotuj mapę zachować/scalić/wycofać, uwzględnij D01–D16 i DataAreaId, konta globalne i spółkowe dane; zapisz ADR przed migracjami. Wskaż Eslabon jako projekt poza Gr8B.sln i zakresem wdrożenia; bez usuwania/migracji. Literał ESL nie stanowi decyzji o firmie startowej. Odbiór: ADR i mapa tabel eliminują konflikt AppDbContext/AuthDbContext oraz duplikaty modeli. Zależności: US-003.
 - **TSK-008 — Dodaj konfiguracje EF, nową historię migracji i próbę odtworzenia.** Użyj IEntityTypeConfiguration i Npgsql; przenieś defaults/sekwencje, usuń zależności SQL Server z aktywnego modelu; starych migracji nie uruchamiaj na nowej bazie. Odbiór: Migracje odtwarzają bazę PostgreSQL w kontenerze dwukrotnie w niezależnych instancjach; brak wymogu starego MSSQL. Zależności: US-003, TSK-007.
 
 **Poza zakresem:**
@@ -225,7 +213,7 @@ Jako użytkownik chcę wybrać dozwoloną spółkę i mieć pewność, że listy
 
 **Taski:**
 
-- **TSK-009 — Dodaj spółki, członkostwo i formularz wyboru kontekstu.** Zaimplementuj widoczny kontekst, oddzielne prawa operacji w spółce i walidację po stronie serwera. Odbiór: OP-01 działa dla dwóch spółek oraz dwóch kart przeglądarki. Zależności: US-001, US-004.
+- **TSK-009 — Dodaj spółki, członkostwo i formularz wyboru kontekstu.** Zaimplementuj spółki, członkostwo, widoczny kontekst i walidację po stronie serwera. Pełny model praw i ekran przydziałów należą do US-035. Odbiór: OP-01 działa dla dwóch spółek oraz dwóch kart przeglądarki. Zależności: US-001, US-004.
 - **TSK-010 — Przenieś kontekst do odczytów, cache i zadań.** Usuń globalne klucze cache danych spółkowych, dodaj jawny kontekst zadań i przetestuj cofnięcie dostępu. Odbiór: Testy obejmują lookup, rozgrzany cache, brak członkostwa i brak kontekstu. Zależności: US-001, US-004, TSK-009.
 
 **Powiązane ustalenia analizy:** DAT-06.
@@ -330,7 +318,7 @@ Jako handlowiec chcę wydać niezmienną wersję oferty i zachować historię ko
 
 **Zależności:** US-009, US-011.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany.
 
@@ -340,11 +328,12 @@ Jako handlowiec chcę wydać niezmienną wersję oferty i zachować historię ko
 2. Given dodanie pozycji do oferty o id innym niż 1, When zapisano towar/jednostkę, Then pozycja należy wyłącznie do właściwej oferty.
 3. Given wydana wersja, When zmieniono kartotekę lub utworzono rewizję, Then poprzednia treść jest niezmienna.
 4. Given dokument w stanie końcowym, When wywołano AJAX edycji, Then serwer odrzuca niedozwoloną zmianę.
+5. Wydanie wersji wymaga zatwierdzonego profilu US-032; robocza edycja TSK-019 może być rozwijana wcześniej. P09 nie blokuje budowy roboczego nagłówka i pozycji.
 
 **Taski:**
 
 - **TSK-019 — Zbuduj poprawny nagłówek i pozycje oferty.** Użyj wejściowych VM/DTO, jawnych tras, właściwego QuotationId i ItemId/UnitId oraz jednej kalkulacji. Odbiór: Pozycje zapisują się i odczytują po odświeżeniu; brak stałej oferty 1 i endpointów w klasie zagnieżdżonej. Zależności: US-009, US-011.
-- **TSK-020 — Dodaj wydawanie wersji i dziennik oferty.** Utrwal treść i status wersji, ważność, odnotowanie przekazania oraz kontrolę ponownej edycji. Odbiór: Scenariusz nowej wersji zachowuje poprzednią treść i blokuje zapis starej wersji. Zależności: US-009, US-011, TSK-019.
+- **TSK-020 — Dodaj wydawanie wersji i dziennik oferty.** Utrwal treść i status wersji, ważność, odnotowanie przekazania oraz kontrolę ponownej edycji. Odbiór: Scenariusz nowej wersji zachowuje poprzednią treść i blokuje zapis starej wersji. Zależności: US-009, US-011, TSK-019, US-032.
 
 **Powiązane ustalenia analizy:** FUN-02, FUN-03, FUN-13, FUN-16, FUN-17.
 
@@ -352,13 +341,9 @@ Jako handlowiec chcę wydać niezmienną wersję oferty i zachować historię ko
 
 **Feature:** FE-05 · **Priorytet:** P1 · **Wydanie:** R1 · **Start:** Planned
 
-Jako osoba rozliczająca chcę zgodnych kwot netto, rabatów i podatków także przy podziale na części.
+Jako programista chcę wspólnego silnika kalkulacji D15 z wersjonowanym profilem. Rozwój i testy nie wymagają dostępu do Optimy; produkcyjny profil zatwierdza US-032.
 
-**Zależności:** US-008, US-019.
-
-**Warunki dodatkowe:**
-
-- P06: zatwierdzony profil walut/zaokrągleń.
+**Zależności:** US-008.
 
 **Kryteria odbioru:**
 
@@ -366,11 +351,11 @@ Jako osoba rozliczająca chcę zgodnych kwot netto, rabatów i podatków także 
 2. Given oba rabaty, When przeliczono pozycję, Then najpierw procent, następnie kwota całej pozycji; rabat nagłówka nie jest stosowany.
 3. Given rozliczenie częściami, When ostatnia część zamyka ilość, Then rabaty i reszty zaokrągleń sumują się do uzgodnionej całości.
 4. Given sumy podstawione w formularzu lub nieprawidłowy rabat, When zapisano, Then serwer oblicza poprawny wynik lub odrzuca dane.
+5. PLN/2 miejsca/half-up jest jawnym fixture testowym, nie zatwierdzoną regułą biznesową. Wynik wskazuje wersję profilu; wydanie dokumentów wymaga US-032.
 
 **Taski:**
 
-- **TSK-021 — Uzgodnij profil walut, podatków i zaokrągleń z przykładami.** Domknij P06 na podstawie wyniku próby Optimy; zapisz reguły kodów podatku, precyzji i podziału reszty. Odbiór: Wersjonowany profil i zestaw przykładów mają potwierdzony wynik odbiorcy. Zależności: US-008, US-019.
-- **TSK-022 — Zaimplementuj wspólną kalkulację i rozliczenia częściowe.** Użyj jednej logiki w serwisach, spójnych decimal i snapshotów; odróżnij walutę dokumentu od raportowej. Odbiór: Testy liczbowe obejmują 4+6 szt., rabat kwotowy, kody podatku i przypadki zaokrągleń. Zależności: US-008, US-019, TSK-021.
+- **TSK-022 — Zaimplementuj wspólną kalkulację i rozliczenia częściowe.** Użyj jednej logiki w serwisach, spójnych decimal i snapshotów; odróżnij walutę dokumentu od raportowej. Rozwój na jawnym profilu testowym; nie zatwierdzaj P06 i nie wydawaj dokumentów na jego podstawie. Odbiór: Testy liczbowe obejmują 4+6 szt., rabat kwotowy, kody podatku i przypadki zaokrągleń. Zależności: US-008.
 
 **Powiązane ustalenia analizy:** FUN-06.
 
@@ -402,7 +387,7 @@ Jako handlowiec chcę przenieść ofertę do zamówienia z zachowaniem źródeł
 
 Jako handlowiec chcę utworzyć zamówienie ręcznie i potwierdzić je z projektem tego samego klienta i spółki.
 
-**Zależności:** US-008, US-011, US-015.
+**Zależności:** US-008, US-011, US-015, US-032, US-035.
 
 **Kryteria odbioru:**
 
@@ -414,7 +399,7 @@ Jako handlowiec chcę utworzyć zamówienie ręcznie i potwierdzić je z projekt
 **Taski:**
 
 - **TSK-025 — Zbuduj poprawne zamówienie ręczne i formularz potwierdzenia.** Napraw nagłówek/pozycje i brakujące pola, zastąp demo-zapisy trwałymi operacjami, dodaj wybór/utworzenie projektu. Odbiór: Zamówienie bez oferty jest dozwolone, ale potwierdzone nie może być bez projektu. Zależności: US-008, US-011, US-015.
-- **TSK-026 — Zapisz atomowe potwierdzenie i jego dziennik.** Utrwal wersję, warunki i źródła; zastosuj idempotencję oraz poprawne redirecty. Odbiór: Przechodzą OP02-A–E i przypadki dwóch zamówień w tym samym projekcie. Zależności: US-008, US-011, US-015, TSK-025.
+- **TSK-026 — Zapisz atomowe potwierdzenie i jego dziennik.** Utrwal wersję, warunki i źródła; zastosuj idempotencję oraz poprawne redirecty. Odbiór: Przechodzą OP02-A–E i przypadki dwóch zamówień w tym samym projekcie. Zależności: US-008, US-011, US-015, TSK-025, US-032.
 
 **Powiązane ustalenia analizy:** FUN-04, FUN-05, FUN-08, FUN-17.
 
@@ -424,7 +409,7 @@ Jako handlowiec chcę utworzyć zamówienie ręcznie i potwierdzić je z projekt
 
 Jako kierownik sprzedaży chcę potwierdzić nową wersję zamówienia lub anulować niewykonaną resztę, bez usuwania historii realizacji.
 
-**Zależności:** US-013.
+**Zależności:** US-013, US-035.
 
 **Kryteria odbioru:**
 
@@ -472,7 +457,7 @@ Jako kierownik chcę kartę projektu klienta z wieloma zamówieniami i właściw
 
 Jako kierownik chcę dzienniki rzeczywistej realizacji, z których wynikają ilości uprawniające do rozliczenia.
 
-**Zależności:** US-013, US-014.
+**Zależności:** US-013, US-014, US-035.
 
 **Kryteria odbioru:**
 
@@ -522,9 +507,9 @@ Jako osoba rozliczająca chcę zebrać kilka dostaw jednego zamówienia w popraw
 
 Jako uprawniona osoba chcę utrwalić treść i zająć ilości dokładnie raz, z kontrolowaną procedurą anulowania.
 
-**Zależności:** US-017, US-019.
+**Zależności:** US-017, US-019, US-032, US-035.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - P07: określone wymagane dane i bezpieczna procedura wyniku importu.
 
@@ -548,7 +533,7 @@ Jako uprawniona osoba chcę utrwalić treść i zająć ilości dokładnie raz, 
 
 Jako właściciel integracji chcę dowodu rzeczywistego importu w Optimie przed utrwaleniem formatu i profilu kalkulacji.
 
-**Zależności:** brak zależności od implementacji innych story.
+**Zależności:** brak.
 
 **Kryteria odbioru:**
 
@@ -572,7 +557,7 @@ Jako właściciel integracji chcę dowodu rzeczywistego importu w Optimie przed 
 
 Jako operator chcę wyeksportować zatwierdzone dokumenty spółki w formacie potwierdzonym dla Optimy.
 
-**Zależności:** US-018, US-019.
+**Zależności:** US-018, US-019, US-032, US-035.
 
 **Kryteria odbioru:**
 
@@ -592,7 +577,7 @@ Jako operator chcę wyeksportować zatwierdzone dokumenty spółki w formacie po
 
 Jako operator chcę rozróżniać plik pobrany, dokument przyjęty, odrzucony i wynik nieznany, z referencją z Optimy.
 
-**Zależności:** US-020.
+**Zależności:** US-020, US-035.
 
 **Kryteria odbioru:**
 
@@ -640,7 +625,7 @@ Jako operator chcę przyjmować część dostawy/usługi do projektu i znać otw
 
 **Zależności:** US-022, US-016.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - P08: uzgodniona wycena operacyjna przyjęć przed raportowaniem kosztów.
 
@@ -662,7 +647,7 @@ Jako operator chcę przyjmować część dostawy/usługi do projektu i znać otw
 
 Jako planista chcę zlecenie produkcyjne z operacjami, komponentami i źródłem zapotrzebowania.
 
-**Zależności:** US-013, US-014.
+**Zależności:** US-013, US-014, US-035.
 
 **Kryteria odbioru:**
 
@@ -686,9 +671,9 @@ Jako planista chcę zlecenie produkcyjne z operacjami, komponentami i źródłem
 
 Jako kierownik produkcji chcę zatwierdzić ilości dobre i braki bez oznaczania ich jako dostarczonych klientowi.
 
-**Zależności:** US-024, US-016.
+**Zależności:** US-024, US-016, US-035.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - P08: model kosztów przed udostępnieniem wyceny produkcji.
 
@@ -710,7 +695,7 @@ Jako kierownik produkcji chcę zatwierdzić ilości dobre i braki bez oznaczania
 
 Jako kierownik chcę osobne zlecenie pracy projektu z zakresem, terminem i odpowiedzialnym.
 
-**Zależności:** US-013, US-014.
+**Zależności:** US-013, US-014, US-035.
 
 **Kryteria odbioru:**
 
@@ -730,9 +715,9 @@ Jako kierownik chcę osobne zlecenie pracy projektu z zakresem, terminem i odpow
 
 Jako wykonawca chcę przekazać faktycznie wykonaną pracę, a jako kierownik zaakceptować ją lub odrzucić z powodem.
 
-**Zależności:** US-026.
+**Zależności:** US-026, US-035.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - P08: minimalny sposób rejestracji czasu i ewentualna wycena.
 
@@ -780,7 +765,7 @@ Jako programista chcę odtworzyć aplikację, PostgreSQL i dane dwóch spółek 
 
 Jako reviewer chcę PR powiązany ze story i dowodami kryteriów odbioru oraz automatyczne sprawdzenia na Linuxie.
 
-**Zależności:** US-001, US-003, US-004.
+**Zależności:** US-001, US-003, US-004, US-033.
 
 **Kryteria odbioru:**
 
@@ -791,20 +776,20 @@ Jako reviewer chcę PR powiązany ze story i dowodami kryteriów odbioru oraz au
 
 **Taski:**
 
-- **TSK-057 — Dodaj pipeline Linux i sensowne testy integracyjne.** Uruchom ef migrations na izolowanym PostgreSQL, build i testy security/tenant/process; etapy rozszerzaj wraz z funkcjami. Odbiór: Workflow jest powtarzalny i nie zależy od lokalnej bazy użytkownika. Zależności: US-001, US-003, US-004.
+- **TSK-057 — Dodaj pipeline Linux i sensowne testy integracyjne.** Rozszerz minimalny workflow US-033 o rzeczywisty PostgreSQL, migracje i testy integracyjne, bez powielania niezależnego pipeline. Odbiór: Workflow jest powtarzalny i nie zależy od lokalnej bazy użytkownika. Zależności: US-001, US-003, US-004, US-033.
 - **TSK-058 — Dodaj szablon PR i instrukcję pracy Claude Code.** Zdefiniuj mały PR, zakres story, walidację, code/peer review i brak samodzielnych decyzji księgowych; skonfiguruj wymagane checki po ich pierwszym poprawnym uruchomieniu. Odbiór: Reviewer ma kompletny kontrakt odbioru, a wymagane checki odpowiadają rzeczywistym workflow. Zależności: US-001, US-003, US-004, TSK-057.
 
 **Powiązane ustalenia analizy:** OPS-02.
 
-### US-030 — Wdrażaj wersjonowaną aplikację Docker na OVH
+### US-030 — Odbierz produkcyjne wdrożenie aplikacji Docker na OVH
 
 **Feature:** FE-14 · **Priorytet:** P1 · **Wydanie:** R4 · **Start:** Planned
 
 Jako operator chcę kontrolowanego wdrożenia z prywatną bazą i planem powrotu zgodnym z migracją danych.
 
-**Zależności:** US-021, US-028, US-029.
+**Zależności:** US-021, US-028, US-029, US-034, US-031.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów.
 
@@ -817,8 +802,7 @@ Jako operator chcę kontrolowanego wdrożenia z prywatną bazą i planem powrotu
 
 **Taski:**
 
-- **TSK-059 — Przygotuj obrazy i konfigurację staging/OVH.** Dodaj wieloetapowy Dockerfile i Compose, przypięte obrazy, sekrety zewnętrzne, proxy, trwałe wolumeny i health checks. Odbiór: Próba staging potwierdza TLS, prywatną bazę i trwałość po restarcie. Zależności: US-021, US-028, US-029.
-- **TSK-060 — Dodaj kontrolowany pipeline wdrożeniowy i runbook.** Oddziel użytkownika migracji od aplikacji, zdefiniuj bramkę produkcyjną i scenariusz powrotu. Odbiór: Dowód wdrożenia staging i przećwiczony plan powrotu; produkcja nie jest dorozumianym skutkiem merge. Zależności: US-021, US-028, US-029, TSK-059.
+- **TSK-060 — Dodaj kontrolowany pipeline wdrożeniowy i runbook.** Oddziel użytkownika migracji od aplikacji, zdefiniuj bramkę produkcyjną i scenariusz powrotu. Odbiór: Dowód wdrożenia staging i przećwiczony plan powrotu; produkcja nie jest dorozumianym skutkiem merge. Zależności: US-021, US-028, US-029, US-034, US-031.
 
 ### US-031 — Odtwarzaj bazę i obserwuj pracę ERP
 
@@ -826,9 +810,9 @@ Jako operator chcę kontrolowanego wdrożenia z prywatną bazą i planem powrotu
 
 Jako operator chcę wykryć awarię oraz odtworzyć dane i pliki w uzgodnionym czasie.
 
-**Zależności:** US-030.
+**Zależności:** US-034.
 
-**Warunki dodatkowe:**
+**Warunki gotowości:**
 
 - Uzgodnione RPO/RTO i budżet retencji.
 
@@ -841,8 +825,108 @@ Jako operator chcę wykryć awarię oraz odtworzyć dane i pliki w uzgodnionym c
 
 **Taski:**
 
-- **TSK-061 — Uzgodnij RPO/RTO i wdroż backup poza VPS.** Dobierz harmonogram/WAL/retencję do celu, szyfrowanie i zakres obejmujący bazę oraz załączniki. Odbiór: Parametry i odpowiedzialny operator są zapisane; nie obiecuje się HA pojedynczego VPS. Zależności: US-030.
-- **TSK-062 — Przećwicz restore i monitorowanie.** Odtwórz kopię na izolacji, sprawdź logowanie i próbkę procesu, skonfiguruj logi stdout, zdrowie/miejsce oraz alert backupu. Odbiór: Istnieje datowany dowód restore oraz sprawdzenia alertów, zgodny z RPO/RTO. Zależności: US-030, TSK-061.
+- **TSK-061 — Uzgodnij RPO/RTO i wdroż backup poza VPS.** Dobierz harmonogram/WAL/retencję do celu, szyfrowanie i zakres obejmujący bazę oraz załączniki. Odbiór: Parametry i odpowiedzialny operator są zapisane; nie obiecuje się HA pojedynczego VPS. Zależności: US-034.
+- **TSK-062 — Przećwicz restore i monitorowanie.** Odtwórz kopię na izolacji, sprawdź logowanie i próbkę procesu, skonfiguruj logi stdout, zdrowie/miejsce oraz alert backupu. Odbiór: Istnieje datowany dowód restore oraz sprawdzenia alertów, zgodny z RPO/RTO. Zależności: US-034, TSK-061.
+
+### US-032 — Zatwierdź produkcyjny profil walut i zaokrągleń P06
+
+**Feature:** FE-05 · **Priorytet:** P1 · **Wydanie:** R1 · **Start:** Planned
+
+Jako właściciel procesu zatwierdzam wersjonowany profil finansowy na podstawie prób Optimy; profil testowy nie uprawnia do wydania dokumentów.
+
+**Zależności:** US-008, US-019.
+
+**Kryteria odbioru:**
+
+1. Profil określa waluty, kursy, precyzję, kody podatku, miejsca zaokrągleń i podział reszt; przykłady i wynik odbiorcy są zapisane bez domysłów.
+2. Zatwierdzenie ma wersję i wskazanego akceptującego; istniejące snapshoty zachowują poprzedni profil.
+3. Serwer odrzuca wydanie wersji oferty, potwierdzenie zamówienia, zatwierdzenie rozliczenia i eksport z profilem niezatwierdzonym.
+
+**Taski:**
+
+- **TSK-021 — Uzgodnij profil walut, podatków i zaokrągleń z przykładami.** Domknij P06 na podstawie wyniku próby Optimy; zapisz reguły kodów podatku, precyzji i podziału reszty. Odbiór: Wersjonowany profil i zestaw przykładów mają potwierdzony wynik odbiorcy. Zależności: US-008, US-019.
+
+### US-033 — Uruchom minimalne CI przed migracją PostgreSQL
+
+**Feature:** FE-13 · **Priorytet:** P0 · **Wydanie:** R0 · **Start:** Ready
+
+Jako reviewer chcę automatycznego restore/build i testów izolowanych od biznesowej bazy już dla pierwszych PR.
+
+**Zależności:** brak.
+
+**Kryteria odbioru:**
+
+1. Linux CI działa na czystym checkout: restore/build rozwiązania i istniejące testy HTTP/jednostkowe bez bazy użytkownika.
+2. Jeżeli projektów testowych jeszcze nie ma, workflow jawnie odnotowuje brak testów; nie raportuje go jako wykonanych testów.
+3. Wersja SDK odpowiada repozytorium i zostanie podniesiona w US-003; wymagany stabilny status jest ustawiany dopiero po rzeczywistym sukcesie workflow.
+
+**Taski:**
+
+- **TSK-064 — Dodaj minimalny workflow restore, build i testów bez biznesowej bazy.** Dodaj GitHub Actions dla PR oraz master; bez sekretów bazy użytkownika i bez tworzenia fałszywego wymaganego statusu przed pierwszym uruchomieniem. Odbiór: PR zawiera rzeczywisty wynik workflow oraz jawny zakres wykonanych testów; brak zależności od US-004. Zależności: brak.
+
+### US-034 — Udostępnij wcześniejszy staging z danymi testowymi
+
+**Feature:** FE-14 · **Priorytet:** P1 · **Wydanie:** R1 · **Start:** Planned
+
+Jako właściciel procesu chcę środowiska akceptacyjnego niezależnego od dostępności importu Optimy; nie oznacza ono zgody na produkcję.
+
+**Zależności:** US-028, US-033.
+
+**Warunki gotowości:**
+
+- Właściciel dostarcza środowisko/domenę i konfigurację dostępów poza publicznym repozytorium.
+
+**Kryteria odbioru:**
+
+1. Wdrożenie wskazuje commit/obraz, prywatny PostgreSQL, TLS, kontrolę dostępu i konfigurację zewnętrzną; staging nie zależy od US-021.
+2. Restart zachowuje bazę i klucze Data Protection, migracje są kontrolowanym etapem, a instrukcja pozwala odtworzyć środowisko.
+3. Pierwszy staging używa danych testowych; backup/restore jest odebrany przed przyjęciem rzeczywistych danych. Dostępów VPS nie konfiguruje się w TSK-001.
+
+**Taski:**
+
+- **TSK-059 — Przygotuj obrazy i konfigurację staging/OVH.** Dodaj wieloetapowy Dockerfile i Compose, przypięte obrazy, sekrety zewnętrzne, proxy, trwałe wolumeny i health checks. Odbiór: Próba staging potwierdza TLS, prywatną bazę i trwałość po restarcie. Zależności: US-028, US-033.
+
+### US-035 — Administruj prawami operacji w spółce
+
+**Feature:** FE-03 · **Priorytet:** P1 · **Wydanie:** R0 · **Start:** Planned
+
+Jako administrator uprawnień chcę jawnie nadawać i odbierać prawa operacji w konkretnej spółce oraz widzieć historię przydziałów.
+
+**Zależności:** US-005.
+
+**Warunki gotowości:**
+
+- Przed konfiguracją produkcyjnych ról uzgodnij przydziały z właścicielem procesu; model i testy używają jawnych ról testowych.
+
+**Kryteria odbioru:**
+
+1. Istnieją lista praw operacji, macierz rola–prawo oraz ekran nadawania/odbierania przydziałów użytkownikom w spółce; zmiany są audytowane.
+2. Domyślnie brak prawa oznacza odmowę na serwerze. Odebranie członkostwa/prawa działa przy kolejnej operacji; cache i zadania nie omijają kontroli.
+3. Testy wykazują brak dostępu do obcej spółki, brak eskalacji przez formularz i rozdzielenie SalesFulfillment.Confirm od SalesProposal.Approve.
+4. Przykładowi właściciele w specyfikacji nie są automatycznymi przydziałami biznesowymi. Admin nie omija stanów dokumentów ani ilości.
+
+**Taski:**
+
+- **TSK-065 — Zbuduj model praw spółki i administrację przydziałami.** Zaimplementuj prawa, role, przydziały, polityki operacji i ekran administracji z historią zmian. Odbiór: Każdy przydział ma zakres spółki; kontrola praw działa na serwerze, nie tylko przez menu. Zależności: US-005.
+- **TSK-066 — Zweryfikuj nadawanie, odbieranie i izolację praw.** Dodaj testy macierzy praw, odebrania uprawnień i prób eskalacji między spółkami. Odbiór: Rzeczywisty PostgreSQL potwierdza izolację przydziałów; testy HTTP odrzucają podmieniony kontekst i brak prawa operacji. Zależności: TSK-065.
+
+### US-036 — Uporządkuj nieużywane zasoby statyczne i zgodność Bootstrap
+
+**Feature:** FE-13 · **Priorytet:** P2 · **Wydanie:** R1 · **Start:** Planned
+
+Jako opiekun aplikacji chcę usunąć zbędne publiczne zasoby UI po sprawdzeniu ich rzeczywistego użycia.
+
+**Zależności:** brak.
+
+**Kryteria odbioru:**
+
+1. Inwentaryzacja obejmuje wwwroot/_old, wersje Bootstrap/jQuery i referencje z layoutów, widoków oraz dynamicznych URL.
+2. Usunięto tylko potwierdzone nieużywane pliki; reprezentatywne formularze, modale i AJAX działają bez błędów konsoli.
+3. PR nie wykonuje nieuzgodnionej przebudowy całego interfejsu; stałe liczniki wiadomości są jawnie usunięte z widoku albo oznaczone jako demo bez sugerowania prawdziwych danych.
+
+**Taski:**
+
+- **TSK-067 — Sprawdź referencje i wycofaj nieużywane publiczne biblioteki UI.** Udokumentuj użycie wwwroot/_old i Bootstrap 4/5, następnie usuń potwierdzone zbędne zasoby w osobnym PR. Odbiór: Dowody obejmują inwentaryzację i sprawdzenie reprezentatywnych ekranów po zmianie; brak masowej migracji UI w PR bezpieczeństwa. Zależności: brak.
 
 ## Publikacja i utrzymanie
 

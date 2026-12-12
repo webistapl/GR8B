@@ -57,9 +57,9 @@ Przyjęte role:
 | `Gr8B-worktrees/claude` obok repozytorium | Implementacja kolejnych tasków na ich gałęziach |
 | `Gr8B-worktrees/codex` obok repozytorium | Review konkretnego commita PR w detached HEAD |
 
-Lokalne katalogi Windows przygotowano pod `C:/Users/micha/Source/Repos/Gr8B-worktrees`. Na Macu wybierz odpowiedni katalog roboczy; nie kopiuj katalogów worktrees wraz z Windowsowymi plikami .git. Sklonuj repozytorium i utwórz worktrees ponownie.
+Katalogi worktrees są względem katalogu głównego repozytorium pod `../Gr8B-worktrees/claude` oraz `../Gr8B-worktrees/codex`. Na Macu wybierz odpowiedni katalog roboczy; nie kopiuj katalogów worktrees wraz z Windowsowymi plikami .git. Sklonuj repozytorium i utwórz worktrees ponownie.
 
-Podczas przygotowania konfiguracji **nie scalamy PR #114**. Worktree Claude jest w detached HEAD na origin/master i czeka na scalenie dokumentacji/instrukcji. Worktree Codexa wskazuje commit dokumentacji przeznaczony do review. Stan ich utworzenia jest w [lokalnym rejestrze](local-worktrees.json); aktualny stan zawsze sprawdź poleceniami Git.
+Początkowy stan utworzenia worktrees zapisano w [rejestrze](local-worktrees.json). To historyczny snapshot, nie informacja o bieżącej gałęzi ani stanie PR #114. Przed rozpoczęciem zadania potwierdź merge potrzebnej dokumentacji na GitHub i czystość worktree poleceniami Git. Właściciel może zlecić Codexowi wykonanie merge; Developer nie organizuje tego jako części implementacji.
 
 Po scaleniu PR #114, z czystego worktree Claude:
 

@@ -4,13 +4,13 @@
     "publicationStatus":  "IssuesAndProjectPublished",
     "items":  {
                   "TSK-063":  {
-                                "number":  115,
-                                "id":  6964073842,
-                                "nodeId":  "I_kwDOWNiCP88AAAABnxdVcg",
-                                "url":  "https://github.com/webistapl/GR8B/issues/115",
-                                "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ0qmY",
-                                "projectFieldsInitialized":  true
-                            },
+                                  "number":  115,
+                                  "id":  6964073842,
+                                  "nodeId":  "I_kwDOWNiCP88AAAABnxdVcg",
+                                  "url":  "https://github.com/webistapl/GR8B/issues/115",
+                                  "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ0qmY",
+                                  "projectFieldsInitialized":  true
+                              },
                   "EP-01":  {
                                 "number":  1,
                                 "id":  6956664656,
@@ -913,6 +913,78 @@
                                   "nodeId":  "I_kwDOWNiCP88AAAABnqchYw",
                                   "url":  "https://github.com/webistapl/GR8B/issues/113",
                                   "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQuvaE",
+                                  "projectFieldsInitialized":  true
+                              },
+                  "US-032":  {
+                                 "number":  116,
+                                 "id":  6964235121,
+                                 "nodeId":  "I_kwDOWNiCP88AAAABnxnLcQ",
+                                 "url":  "https://github.com/webistapl/GR8B/issues/116",
+                                 "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00jA",
+                                 "projectFieldsInitialized":  true
+                             },
+                  "US-033":  {
+                                 "number":  117,
+                                 "id":  6964235701,
+                                 "nodeId":  "I_kwDOWNiCP88AAAABnxnNtQ",
+                                 "url":  "https://github.com/webistapl/GR8B/issues/117",
+                                 "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00jo",
+                                 "projectFieldsInitialized":  true
+                             },
+                  "TSK-064":  {
+                                  "number":  118,
+                                  "id":  6964236153,
+                                  "nodeId":  "I_kwDOWNiCP88AAAABnxnPeQ",
+                                  "url":  "https://github.com/webistapl/GR8B/issues/118",
+                                  "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00kU",
+                                  "projectFieldsInitialized":  true
+                              },
+                  "US-034":  {
+                                 "number":  119,
+                                 "id":  6964236697,
+                                 "nodeId":  "I_kwDOWNiCP88AAAABnxnRmQ",
+                                 "url":  "https://github.com/webistapl/GR8B/issues/119",
+                                 "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00l0",
+                                 "projectFieldsInitialized":  true
+                             },
+                  "US-035":  {
+                                 "number":  120,
+                                 "id":  6964237323,
+                                 "nodeId":  "I_kwDOWNiCP88AAAABnxnUCw",
+                                 "url":  "https://github.com/webistapl/GR8B/issues/120",
+                                 "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00mc",
+                                 "projectFieldsInitialized":  true
+                             },
+                  "TSK-065":  {
+                                  "number":  121,
+                                  "id":  6964237756,
+                                  "nodeId":  "I_kwDOWNiCP88AAAABnxnVvA",
+                                  "url":  "https://github.com/webistapl/GR8B/issues/121",
+                                  "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00m0",
+                                  "projectFieldsInitialized":  true
+                              },
+                  "TSK-066":  {
+                                  "number":  122,
+                                  "id":  6964238092,
+                                  "nodeId":  "I_kwDOWNiCP88AAAABnxnXDA",
+                                  "url":  "https://github.com/webistapl/GR8B/issues/122",
+                                  "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00nA",
+                                  "projectFieldsInitialized":  true
+                              },
+                  "US-036":  {
+                                 "number":  123,
+                                 "id":  6964238628,
+                                 "nodeId":  "I_kwDOWNiCP88AAAABnxnZJA",
+                                 "url":  "https://github.com/webistapl/GR8B/issues/123",
+                                 "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00oY",
+                                 "projectFieldsInitialized":  true
+                             },
+                  "TSK-067":  {
+                                  "number":  124,
+                                  "id":  6964239269,
+                                  "nodeId":  "I_kwDOWNiCP88AAAABnxnbpQ",
+                                  "url":  "https://github.com/webistapl/GR8B/issues/124",
+                                  "projectItemId":  "PVTI_lAHOAsMv6M4Bvh7YzhQ00os",
                                   "projectFieldsInitialized":  true
                               }
               },

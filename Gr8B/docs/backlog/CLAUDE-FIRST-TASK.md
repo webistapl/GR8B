@@ -10,7 +10,7 @@ Zabezpiecz istniejącą aplikację MVC przed nieuprawnioną administracją i usu
 2. Sprawdź bieżący stan Git i zastane zmiany. Nie nadpisuj zmian użytkownika w AppDbContext.cs ani appsettings.json.
 3. Dodaj domyślne wymaganie logowania i jawne wyjątki dla niezbędnych ekranów publicznych. Administracja wymaga właściwego prawa; sam link menu nie zabezpiecza operacji.
 4. Zabezpiecz zapisy administracyjne i pozostałe objęte akcje MVC przed CSRF. Wdroż transport tokenu w formularzach i AJAX (axios, DataTables POST, inline edit), wyłącznie do tego samego origin. Nie naprawiaj w tym celu niezwiązanych reguł sprzedaży.
-5. Usuń stałe poświadczenia z wersjonowanej konfiguracji i kodu. Bootstrap wykonuje osobna jawna komenda CLI, bez uruchamiania serwera HTTP; normalny start nie seeduje kont ani ról. Pobieraj konfigurację spoza Git, sprawdzaj wyniki Identity, zapewnij atomowość i idempotencję bez resetowania istniejącego administratora. Błąd daje niezerowy kod zakończenia. Nie wykonuj rotacji kont na działającej bazie.
+5. Usuń stałe poświadczenia z wersjonowanej konfiguracji i kodu. Bootstrap wykonuje osobna jawna komenda `--bootstrap-admin`, obsłużona przed parserem konfiguracji, z dodatkowym `Bootstrap:Enabled` domyślnie false. Konfiguracja `Bootstrap:AdminUserName`, `Bootstrap:AdminEmail`, `Bootstrap:AdminPassword` pochodzi spoza Git; hasło nie jest argumentem CLI. Komenda nie uruchamia serwera HTTP; normalny start nie seeduje kont ani ról. Sprawdzaj wyniki Identity, zapewnij atomowość i idempotencję bez resetowania istniejącego administratora; kolizja nazwy nie promuje innego konta. Błąd daje niezerowy kod zakończenia. Nie wykonuj rotacji kont na działającej bazie.
 6. Ujednolić role używane w zabezpieczanych akcjach. Usuń niejednoznaczność zagnieżdżonego kontrolera jako rzekomej ochrony UserController.
 7. Przygotuj sposób weryfikacji izolowany od bazy użytkownika; TSK-002 realizuje testy macierzy dostępu i walidację pełnej story.
 
@@ -33,6 +33,8 @@ Nie zmieniaj providera bazy, modeli biznesowych, numeracji ani bibliotek UI w ty
 
 ## Odbiór
 
-Task: autoryzacja/CSRF są egzekwowane na serwerze, nie ma stałych poświadczeń, dotychczasowe logowanie i wylogowanie mają zachowaną ścieżkę. Story US-001 pozostaje otwarta do ukończenia TSK-002 i sprawdzenia wszystkich kryteriów.
+Task: autoryzacja/CSRF są egzekwowane na serwerze, nie ma stałych poświadczeń, dotychczasowe logowanie i wylogowanie mają zachowaną ścieżkę. Story US-001 pozostaje otwarta do ukończenia TSK-002 i TSK-063 oraz sprawdzenia wszystkich kryteriów.
+
+Rozstrzygnięcia wszystkich uwag B/Q/U i granice przyszłych decyzji: [rejestr przeglądu](../analiza/06-rozstrzygniecia-przegladu-Claude.md). P06–P09 oraz przeznaczenie historycznego Eslabon nie blokują TSK-001.
 
 PR zawiera: identyfikatory US/TSK, opis chronionych operacji i wyjątków publicznych, wynik builda, wykonane sprawdzenia i ograniczenia. Codex ocenia diff, dowody testów i regresje; uwagi blokujące wymagają sprawdzonej poprawki. Nie wprowadzaj refaktoryzacji niezwiązanych z celem.

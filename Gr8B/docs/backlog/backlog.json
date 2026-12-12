@@ -306,7 +306,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "SEC-01",
@@ -332,11 +333,16 @@
       "dependsOn": [],
       "gates": [],
       "acceptance": [
-        "Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF."
+        "Brak stałych poświadczeń; wszystkie zapisy administracyjne mają kontrolę praw i CSRF.",
+        "Publiczny layout nie odczytuje danych biznesowych; logi chroni SystemAdministration, konta UserAdministration. Obie polityki wymagają teraz Admin.",
+        "Bootstrap jest oddzielną jawną komendą z Bootstrap:Enabled domyślnie false; zwykły start nie seeduje kont/ról.",
+        "Ochrona własnego konta i ostatniego administratora oraz sekwencyjne dowody są w zakresie; test PostgreSQL jest odroczony do TSK-063."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/backlog/CLAUDE-FIRST-TASK.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Ready"
@@ -354,11 +360,13 @@
       ],
       "gates": [],
       "acceptance": [
-        "Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne."
+        "Przechodzą scenariusze dostępu i CSRF, istniejące logowanie/wylogowanie pozostaje sprawne.",
+        "Testy obejmują także Home, Message, SalesOrderLine i jawne anonimowe wyjątki Error; odroczony dowód PostgreSQL ma osobny TSK-063."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -454,11 +462,13 @@
       "acceptance": [
         "Given czysty checkout i zadeklarowany SDK, When wykonano restore/build, Then build przechodzi i wersja SDK jest przypięta.",
         "Given używane zależności, When wykonano aktualny audyt, Then usunięto stare EF6/Identity i rozstrzygnięto zgłoszone advisory AutoMapper.",
-        "Given pliki narzędzi, When odtworzono dotnet tools, Then wersje EF CLI odpowiadają przyjętej platformie."
+        "Given pliki narzędzi, When odtworzono dotnet tools, Then wersje EF CLI odpowiadają przyjętej platformie.",
+        "Instrukcja obejmuje instalację SDK .NET 10 na Windows/macOS ARM64 i build Linux; wynik dla platformy deklaruje się dopiero po rzeczywistym wykonaniu."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "OPS-01",
@@ -480,11 +490,13 @@
       "dependsOn": [],
       "gates": [],
       "acceptance": [
-        "Restore i build działają bez zależności .NET Framework odziedziczonych po Identity 2.x."
+        "Restore i build działają bez zależności .NET Framework odziedziczonych po Identity 2.x.",
+        "Zapisz SHA, komendę i log builda jako bazę ostrzeżeń; wynik przyrostowy nie zastępuje pełnego pomiaru."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Ready"
@@ -551,7 +563,7 @@
       "type": "Task",
       "parent": "US-004",
       "title": "Zatwierdź ADR modelu i własności kontekstów",
-      "description": "Przygotuj mapę zachować/scalić/wycofać, uwzględnij D01–D16 i DataAreaId, konta globalne i spółkowe dane; zapisz ADR przed migracjami.",
+      "description": "Przygotuj mapę zachować/scalić/wycofać, uwzględnij D01–D16 i DataAreaId, konta globalne i spółkowe dane; zapisz ADR przed migracjami. Wskaż Eslabon jako projekt poza Gr8B.sln i zakresem wdrożenia; bez usuwania/migracji. Literał ESL nie stanowi decyzji o firmie startowej.",
       "priority": "P1",
       "release": "R0",
       "dependsOn": [
@@ -563,7 +575,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -624,7 +637,7 @@
       "type": "Task",
       "parent": "US-005",
       "title": "Dodaj spółki, członkostwo i formularz wyboru kontekstu",
-      "description": "Zaimplementuj widoczny kontekst, oddzielne prawa operacji w spółce i walidację po stronie serwera.",
+      "description": "Zaimplementuj spółki, członkostwo, widoczny kontekst i walidację po stronie serwera. Pełny model praw i ekran przydziałów należą do US-035.",
       "priority": "P1",
       "release": "R0",
       "dependsOn": [
@@ -636,7 +649,8 @@
         "OP-01 działa dla dwóch spółek oraz dwóch kart przeglądarki."
       ],
       "source": [
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md#4-op-01--wybierz-aktywną-spółkę"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md#4-op-01--wybierz-aktywną-spółkę",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -999,11 +1013,13 @@
         "Given nowa oferta bez numeru od użytkownika, When zapisano nagłówek, Then numer powstaje serwerowo, a walidacja nie żąda nawigacji EF.",
         "Given dodanie pozycji do oferty o id innym niż 1, When zapisano towar/jednostkę, Then pozycja należy wyłącznie do właściwej oferty.",
         "Given wydana wersja, When zmieniono kartotekę lub utworzono rewizję, Then poprzednia treść jest niezmienna.",
-        "Given dokument w stanie końcowym, When wywołano AJAX edycji, Then serwer odrzuca niedozwoloną zmianę."
+        "Given dokument w stanie końcowym, When wywołano AJAX edycji, Then serwer odrzuca niedozwoloną zmianę.",
+        "Wydanie wersji wymaga zatwierdzonego profilu US-032; robocza edycja TSK-019 może być rozwijana wcześniej. P09 nie blokuje budowy roboczego nagłówka i pozycji."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "FUN-02",
@@ -1027,15 +1043,14 @@
         "US-009",
         "US-011"
       ],
-      "gates": [
-        "P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany."
-      ],
+      "gates": [],
       "acceptance": [
         "Pozycje zapisują się i odczytują po odświeżeniu; brak stałej oferty 1 i endpointów w klasie zagnieżdżonej."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -1051,7 +1066,8 @@
       "dependsOn": [
         "US-009",
         "US-011",
-        "TSK-019"
+        "TSK-019",
+        "US-032"
       ],
       "gates": [
         "P09: ustalić czy wydruk PDF i załączniki wchodzą do pierwszego wydania; sam snapshot wersji jest wymagany."
@@ -1061,7 +1077,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -1071,25 +1088,24 @@
       "type": "User Story",
       "parent": "FE-05",
       "title": "Licz kwoty wspólnie dla oferty, zamówienia i dokumentu roboczego",
-      "description": "Jako osoba rozliczająca chcę zgodnych kwot netto, rabatów i podatków także przy podziale na części.",
+      "description": "Jako programista chcę wspólnego silnika kalkulacji D15 z wersjonowanym profilem. Rozwój i testy nie wymagają dostępu do Optimy; produkcyjny profil zatwierdza US-032.",
       "priority": "P1",
       "release": "R1",
       "dependsOn": [
-        "US-008",
-        "US-019"
+        "US-008"
       ],
-      "gates": [
-        "P06: zatwierdzony profil walut/zaokrągleń."
-      ],
+      "gates": [],
       "acceptance": [
         "Given 10×100 PLN, rabat 10%, VAT 23%, When obliczono dokument, Then netto=900, VAT=207, brutto=1107.",
         "Given oba rabaty, When przeliczono pozycję, Then najpierw procent, następnie kwota całej pozycji; rabat nagłówka nie jest stosowany.",
         "Given rozliczenie częściami, When ostatnia część zamyka ilość, Then rabaty i reszty zaokrągleń sumują się do uzgodnionej całości.",
-        "Given sumy podstawione w formularzu lub nieprawidłowy rabat, When zapisano, Then serwer oblicza poprawny wynik lub odrzuca dane."
+        "Given sumy podstawione w formularzu lub nieprawidłowy rabat, When zapisano, Then serwer oblicza poprawny wynik lub odrzuca dane.",
+        "PLN/2 miejsca/half-up jest jawnym fixture testowym, nie zatwierdzoną regułą biznesową. Wynik wskazuje wersję profilu; wydanie dokumentów wymaga US-032."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "FUN-06"
@@ -1100,7 +1116,7 @@
     {
       "id": "TSK-021",
       "type": "Task",
-      "parent": "US-011",
+      "parent": "US-032",
       "title": "Uzgodnij profil walut, podatków i zaokrągleń z przykładami",
       "description": "Domknij P06 na podstawie wyniku próby Optimy; zapisz reguły kodów podatku, precyzji i podziału reszty.",
       "priority": "P1",
@@ -1110,14 +1126,15 @@
         "US-019"
       ],
       "gates": [
-        "P06: zatwierdzony profil walut/zaokrągleń."
+        "Dostęp do operatora i wyników US-019; zatwierdzenie P06 jest wynikiem zadania, nie warunkiem jego rozpoczęcia."
       ],
       "acceptance": [
         "Wersjonowany profil i zestaw przykładów mają potwierdzony wynik odbiorcy."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -1127,23 +1144,20 @@
       "type": "Task",
       "parent": "US-011",
       "title": "Zaimplementuj wspólną kalkulację i rozliczenia częściowe",
-      "description": "Użyj jednej logiki w serwisach, spójnych decimal i snapshotów; odróżnij walutę dokumentu od raportowej.",
+      "description": "Użyj jednej logiki w serwisach, spójnych decimal i snapshotów; odróżnij walutę dokumentu od raportowej. Rozwój na jawnym profilu testowym; nie zatwierdzaj P06 i nie wydawaj dokumentów na jego podstawie.",
       "priority": "P1",
       "release": "R1",
       "dependsOn": [
-        "US-008",
-        "US-019",
-        "TSK-021"
+        "US-008"
       ],
-      "gates": [
-        "P06: zatwierdzony profil walut/zaokrągleń."
-      ],
+      "gates": [],
       "acceptance": [
         "Testy liczbowe obejmują 4+6 szt., rabat kwotowy, kody podatku i przypadki zaokrągleń."
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -1236,7 +1250,9 @@
       "dependsOn": [
         "US-008",
         "US-011",
-        "US-015"
+        "US-015",
+        "US-032",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -1247,7 +1263,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "FUN-04",
@@ -1294,7 +1311,8 @@
         "US-008",
         "US-011",
         "US-015",
-        "TSK-025"
+        "TSK-025",
+        "US-032"
       ],
       "gates": [],
       "acceptance": [
@@ -1302,7 +1320,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -1316,7 +1335,8 @@
       "priority": "P1",
       "release": "R1",
       "dependsOn": [
-        "US-013"
+        "US-013",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -1327,7 +1347,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "FUN-07",
@@ -1473,7 +1494,8 @@
       "release": "R2",
       "dependsOn": [
         "US-013",
-        "US-014"
+        "US-014",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -1484,7 +1506,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [
@@ -1628,7 +1651,9 @@
       "release": "R2",
       "dependsOn": [
         "US-017",
-        "US-019"
+        "US-019",
+        "US-032",
+        "US-035"
       ],
       "gates": [
         "P07: określone wymagane dane i bezpieczna procedura wyniku importu."
@@ -1641,7 +1666,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "FUN-09",
@@ -1780,7 +1806,9 @@
       "release": "R2",
       "dependsOn": [
         "US-018",
-        "US-019"
+        "US-019",
+        "US-032",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -1791,7 +1819,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -1853,7 +1882,8 @@
       "priority": "P1",
       "release": "R2",
       "dependsOn": [
-        "US-020"
+        "US-020",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -1864,7 +1894,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2083,7 +2114,8 @@
       "release": "R3",
       "dependsOn": [
         "US-013",
-        "US-014"
+        "US-014",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -2094,7 +2126,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [
@@ -2159,7 +2192,8 @@
       "release": "R3",
       "dependsOn": [
         "US-024",
-        "US-016"
+        "US-016",
+        "US-035"
       ],
       "gates": [
         "P08: model kosztów przed udostępnieniem wyceny produkcji."
@@ -2172,7 +2206,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2239,7 +2274,8 @@
       "release": "R3",
       "dependsOn": [
         "US-013",
-        "US-014"
+        "US-014",
+        "US-035"
       ],
       "gates": [],
       "acceptance": [
@@ -2250,7 +2286,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2312,7 +2349,8 @@
       "priority": "P1",
       "release": "R3",
       "dependsOn": [
-        "US-026"
+        "US-026",
+        "US-035"
       ],
       "gates": [
         "P08: minimalny sposób rejestracji czasu i ewentualna wycena."
@@ -2325,7 +2363,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2469,7 +2508,8 @@
       "dependsOn": [
         "US-001",
         "US-003",
-        "US-004"
+        "US-004",
+        "US-033"
       ],
       "gates": [],
       "acceptance": [
@@ -2480,7 +2520,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [
         "OPS-02"
@@ -2493,13 +2534,14 @@
       "type": "Task",
       "parent": "US-029",
       "title": "Dodaj pipeline Linux i sensowne testy integracyjne",
-      "description": "Uruchom ef migrations na izolowanym PostgreSQL, build i testy security/tenant/process; etapy rozszerzaj wraz z funkcjami.",
+      "description": "Rozszerz minimalny workflow US-033 o rzeczywisty PostgreSQL, migracje i testy integracyjne, bez powielania niezależnego pipeline.",
       "priority": "P1",
       "release": "R0",
       "dependsOn": [
         "US-001",
         "US-003",
-        "US-004"
+        "US-004",
+        "US-033"
       ],
       "gates": [],
       "acceptance": [
@@ -2507,7 +2549,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -2541,14 +2584,16 @@
       "id": "US-030",
       "type": "User Story",
       "parent": "FE-14",
-      "title": "Wdrażaj wersjonowaną aplikację Docker na OVH",
+      "title": "Odbierz produkcyjne wdrożenie aplikacji Docker na OVH",
       "description": "Jako operator chcę kontrolowanego wdrożenia z prywatną bazą i planem powrotu zgodnym z migracją danych.",
       "priority": "P1",
       "release": "R4",
       "dependsOn": [
         "US-021",
         "US-028",
-        "US-029"
+        "US-029",
+        "US-034",
+        "US-031"
       ],
       "gates": [
         "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
@@ -2561,7 +2606,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2570,15 +2616,14 @@
     {
       "id": "TSK-059",
       "type": "Task",
-      "parent": "US-030",
+      "parent": "US-034",
       "title": "Przygotuj obrazy i konfigurację staging/OVH",
       "description": "Dodaj wieloetapowy Dockerfile i Compose, przypięte obrazy, sekrety zewnętrzne, proxy, trwałe wolumeny i health checks.",
       "priority": "P1",
-      "release": "R4",
+      "release": "R1",
       "dependsOn": [
-        "US-021",
         "US-028",
-        "US-029"
+        "US-033"
       ],
       "gates": [
         "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
@@ -2588,7 +2633,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -2605,7 +2651,8 @@
         "US-021",
         "US-028",
         "US-029",
-        "TSK-059"
+        "US-034",
+        "US-031"
       ],
       "gates": [
         "Dane środowiska OVH: dostęp, domena, zasoby i sposób przechowywania sekretów."
@@ -2615,7 +2662,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -2629,7 +2677,7 @@
       "priority": "P1",
       "release": "R4",
       "dependsOn": [
-        "US-030"
+        "US-034"
       ],
       "gates": [
         "Uzgodnione RPO/RTO i budżet retencji."
@@ -2642,7 +2690,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "references": [],
       "exclusions": [],
@@ -2657,7 +2706,7 @@
       "priority": "P1",
       "release": "R4",
       "dependsOn": [
-        "US-030"
+        "US-034"
       ],
       "gates": [
         "Uzgodnione RPO/RTO i budżet retencji."
@@ -2667,7 +2716,8 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
@@ -2681,7 +2731,7 @@
       "priority": "P1",
       "release": "R4",
       "dependsOn": [
-        "US-030",
+        "US-034",
         "TSK-061"
       ],
       "gates": [
@@ -2692,40 +2742,239 @@
       ],
       "source": [
         "Gr8B/docs/analiza/04-procesy-docelowe-AX2012.md",
-        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md"
+        "Gr8B/docs/analiza/05-specyfikacja-operacji-sprzedazy-i-projektu.md",
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
       ],
       "exclusions": [],
       "readiness": "Planned"
     },
     {
-        "id":  "TSK-063",
-        "type":  "Task",
-        "parent":  "US-001",
-        "title":  "Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL",
-        "description":  "Po US-004 dodaj testy równoczesnych operacji odbierających dostęp administracyjny na izolowanym PostgreSQL; uzupełnij TSK-002 bez budowania tymczasowego SQL Server.",
-        "priority":  "P0",
-        "release":  "R0",
-        "dependsOn":  [
-                          "US-004",
-                          "TSK-002"
-                      ],
-        "gates":  [
-                      "Dostępna izolowana baza PostgreSQL i odebrane zależności; brak dostępu do bazy użytkownika lub VPS."
-                  ],
-        "acceptance":  [
-                           "Osobne sesje i transakcje, zsynchronizowane operacje usunięcia/blokady/odebrania roli (także wariant mieszany) nie odbierają dostępu wszystkim aktywnym administratorom.",
-                           "Odrzucona operacja nie zostawia częściowych zmian; ponowienia ponownie sprawdzają warunki i mają ograniczony zakres.",
-                           "PR zawiera SHA, komendę, wersję PostgreSQL i wynik; SQLite/EF InMemory nie zastępuje testu. US-001 pozostaje otwarta do odbioru tego taska."
-                       ],
-        "source":  [
-                       "Gr8B/docs/analiza/03-audyt-kodu.md",
-                       "Gr8B/docs/backlog/CLAUDE-FIRST-TASK.md"
-                   ],
-        "exclusions":  [
-                           "Uruchamianie testów na bazie użytkownika lub VPS.",
-                           "Przygotowanie tymczasowego SQL Server/LocalDB wyłącznie do tego testu."
-                       ],
-        "readiness":  "Planned"
+      "id": "TSK-063",
+      "type": "Task",
+      "parent": "US-001",
+      "title": "Zweryfikuj ochronę ostatniego administratora przy współbieżności PostgreSQL",
+      "description": "Po US-004 dodaj testy równoczesnych operacji odbierających dostęp administracyjny na izolowanym PostgreSQL; uzupełnij TSK-002 bez budowania tymczasowego SQL Server.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [
+        "US-004",
+        "TSK-002"
+      ],
+      "gates": [
+        "Dostępna izolowana baza PostgreSQL i odebrane zależności; brak dostępu do bazy użytkownika lub VPS."
+      ],
+      "acceptance": [
+        "Osobne sesje i transakcje, zsynchronizowane operacje usunięcia/blokady/odebrania roli (także wariant mieszany) nie odbierają dostępu wszystkim aktywnym administratorom.",
+        "Odrzucona operacja nie zostawia częściowych zmian; ponowienia ponownie sprawdzają warunki i mają ograniczony zakres.",
+        "PR zawiera SHA, komendę, wersję PostgreSQL i wynik; SQLite/EF InMemory nie zastępuje testu. US-001 pozostaje otwarta do odbioru tego taska."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/03-audyt-kodu.md",
+        "Gr8B/docs/backlog/CLAUDE-FIRST-TASK.md"
+      ],
+      "exclusions": [
+        "Uruchamianie testów na bazie użytkownika lub VPS.",
+        "Przygotowanie tymczasowego SQL Server/LocalDB wyłącznie do tego testu."
+      ],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-032",
+      "type": "User Story",
+      "parent": "FE-05",
+      "title": "Zatwierdź produkcyjny profil walut i zaokrągleń P06",
+      "description": "Jako właściciel procesu zatwierdzam wersjonowany profil finansowy na podstawie prób Optimy; profil testowy nie uprawnia do wydania dokumentów.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-008",
+        "US-019"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Profil określa waluty, kursy, precyzję, kody podatku, miejsca zaokrągleń i podział reszt; przykłady i wynik odbiorcy są zapisane bez domysłów.",
+        "Zatwierdzenie ma wersję i wskazanego akceptującego; istniejące snapshoty zachowują poprzedni profil.",
+        "Serwer odrzuca wydanie wersji oferty, potwierdzenie zamówienia, zatwierdzenie rozliczenia i eksport z profilem niezatwierdzonym."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-033",
+      "type": "User Story",
+      "parent": "FE-13",
+      "title": "Uruchom minimalne CI przed migracją PostgreSQL",
+      "description": "Jako reviewer chcę automatycznego restore/build i testów izolowanych od biznesowej bazy już dla pierwszych PR.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Linux CI działa na czystym checkout: restore/build rozwiązania i istniejące testy HTTP/jednostkowe bez bazy użytkownika.",
+        "Jeżeli projektów testowych jeszcze nie ma, workflow jawnie odnotowuje brak testów; nie raportuje go jako wykonanych testów.",
+        "Wersja SDK odpowiada repozytorium i zostanie podniesiona w US-003; wymagany stabilny status jest ustawiany dopiero po rzeczywistym sukcesie workflow."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Ready"
+    },
+    {
+      "id": "TSK-064",
+      "type": "Task",
+      "parent": "US-033",
+      "title": "Dodaj minimalny workflow restore, build i testów bez biznesowej bazy",
+      "description": "Dodaj GitHub Actions dla PR oraz master; bez sekretów bazy użytkownika i bez tworzenia fałszywego wymaganego statusu przed pierwszym uruchomieniem.",
+      "priority": "P0",
+      "release": "R0",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "PR zawiera rzeczywisty wynik workflow oraz jawny zakres wykonanych testów; brak zależności od US-004."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Ready"
+    },
+    {
+      "id": "US-034",
+      "type": "User Story",
+      "parent": "FE-14",
+      "title": "Udostępnij wcześniejszy staging z danymi testowymi",
+      "description": "Jako właściciel procesu chcę środowiska akceptacyjnego niezależnego od dostępności importu Optimy; nie oznacza ono zgody na produkcję.",
+      "priority": "P1",
+      "release": "R1",
+      "dependsOn": [
+        "US-028",
+        "US-033"
+      ],
+      "gates": [
+        "Właściciel dostarcza środowisko/domenę i konfigurację dostępów poza publicznym repozytorium."
+      ],
+      "acceptance": [
+        "Wdrożenie wskazuje commit/obraz, prywatny PostgreSQL, TLS, kontrolę dostępu i konfigurację zewnętrzną; staging nie zależy od US-021.",
+        "Restart zachowuje bazę i klucze Data Protection, migracje są kontrolowanym etapem, a instrukcja pozwala odtworzyć środowisko.",
+        "Pierwszy staging używa danych testowych; backup/restore jest odebrany przed przyjęciem rzeczywistych danych. Dostępów VPS nie konfiguruje się w TSK-001."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-035",
+      "type": "User Story",
+      "parent": "FE-03",
+      "title": "Administruj prawami operacji w spółce",
+      "description": "Jako administrator uprawnień chcę jawnie nadawać i odbierać prawa operacji w konkretnej spółce oraz widzieć historię przydziałów.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-005"
+      ],
+      "gates": [
+        "Przed konfiguracją produkcyjnych ról uzgodnij przydziały z właścicielem procesu; model i testy używają jawnych ról testowych."
+      ],
+      "acceptance": [
+        "Istnieją lista praw operacji, macierz rola–prawo oraz ekran nadawania/odbierania przydziałów użytkownikom w spółce; zmiany są audytowane.",
+        "Domyślnie brak prawa oznacza odmowę na serwerze. Odebranie członkostwa/prawa działa przy kolejnej operacji; cache i zadania nie omijają kontroli.",
+        "Testy wykazują brak dostępu do obcej spółki, brak eskalacji przez formularz i rozdzielenie SalesFulfillment.Confirm od SalesProposal.Approve.",
+        "Przykładowi właściciele w specyfikacji nie są automatycznymi przydziałami biznesowymi. Admin nie omija stanów dokumentów ani ilości."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-065",
+      "type": "Task",
+      "parent": "US-035",
+      "title": "Zbuduj model praw spółki i administrację przydziałami",
+      "description": "Zaimplementuj prawa, role, przydziały, polityki operacji i ekran administracji z historią zmian.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "US-005"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Każdy przydział ma zakres spółki; kontrola praw działa na serwerze, nie tylko przez menu."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-066",
+      "type": "Task",
+      "parent": "US-035",
+      "title": "Zweryfikuj nadawanie, odbieranie i izolację praw",
+      "description": "Dodaj testy macierzy praw, odebrania uprawnień i prób eskalacji między spółkami.",
+      "priority": "P1",
+      "release": "R0",
+      "dependsOn": [
+        "TSK-065"
+      ],
+      "gates": [],
+      "acceptance": [
+        "Rzeczywisty PostgreSQL potwierdza izolację przydziałów; testy HTTP odrzucają podmieniony kontekst i brak prawa operacji."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "US-036",
+      "type": "User Story",
+      "parent": "FE-13",
+      "title": "Uporządkuj nieużywane zasoby statyczne i zgodność Bootstrap",
+      "description": "Jako opiekun aplikacji chcę usunąć zbędne publiczne zasoby UI po sprawdzeniu ich rzeczywistego użycia.",
+      "priority": "P2",
+      "release": "R1",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Inwentaryzacja obejmuje wwwroot/_old, wersje Bootstrap/jQuery i referencje z layoutów, widoków oraz dynamicznych URL.",
+        "Usunięto tylko potwierdzone nieużywane pliki; reprezentatywne formularze, modale i AJAX działają bez błędów konsoli.",
+        "PR nie wykonuje nieuzgodnionej przebudowy całego interfejsu; stałe liczniki wiadomości są jawnie usunięte z widoku albo oznaczone jako demo bez sugerowania prawdziwych danych."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
+    },
+    {
+      "id": "TSK-067",
+      "type": "Task",
+      "parent": "US-036",
+      "title": "Sprawdź referencje i wycofaj nieużywane publiczne biblioteki UI",
+      "description": "Udokumentuj użycie wwwroot/_old i Bootstrap 4/5, następnie usuń potwierdzone zbędne zasoby w osobnym PR.",
+      "priority": "P2",
+      "release": "R1",
+      "dependsOn": [],
+      "gates": [],
+      "acceptance": [
+        "Dowody obejmują inwentaryzację i sprawdzenie reprezentatywnych ekranów po zmianie; brak masowej migracji UI w PR bezpieczeństwa."
+      ],
+      "source": [
+        "Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md"
+      ],
+      "exclusions": [],
+      "readiness": "Planned"
     }
   ]
 }

@@ -101,3 +101,9 @@ Osobny katalog wyniku rozwiązał wcześniejszą blokadę DLL zajętego przez ur
 Można zachować platformę MVC, część struktur nagłówek/pozycje i istniejące ekrany jako materiał wejściowy. Przed rozwojem należy ustalić własność danych Identity, model spółki, kanoniczne modele dokumentów, kalkulację i statusy. Nowa pusta baza pozwala opracować kontrolowany model Code First bez kosztu transferu danych historycznych.
 
 Ten raport identyfikuje problemy i warunki sprawdzenia poprawek. Nie jest jeszcze backlogiem ani poleceniem wdrożenia wszystkich sugestii. Priorytety należy przenieść do hierarchii prac po ustaleniu procesów docelowych w etapie 2. KSeF pozostaje wyłączony z zakresu projektu.
+
+## 9. Uzupełnienie po przeglądzie Claude Code
+
+[Rozstrzygnięcia B/Q/U](06-rozstrzygniecia-przegladu-Claude.md) uzupełniają zakres audytu i pierwszej poprawki. Liczba 119 ostrzeżeń zgłoszona przez Claude dotyczy pełniejszego builda i nie została tu niezależnie odtworzona; historyczne 6 ostrzeżeń z §7 pozostaje wynikiem konkretnego uruchomienia przyrostowego, nie bazą jakości całego kodu. TSK-005/006 zapisują nowy powtarzalny pomiar z SHA i komendą.
+
+Macierz SEC-04 wymaga także HomeController, MessageController i SalesOrderLineController oraz jawnych wyjątków dla akcji błędów. Eslabon jest drugim projektem w repozytorium poza Gr8B.sln i zakresem wdrażania Gr8B; jego usunięcie/migracja nie są dorozumiane. Przegląd konfiguracji i zależności powinien uwzględniać całe repozytorium. TSK-007 dokumentuje granice modeli; literał ESL nie stanowi uzgodnienia pierwszej spółki. Zasoby wwwroot/_old i Bootstrap otrzymują osobne US-036/TSK-067, poza pierwszym PR autoryzacji.

@@ -29,9 +29,11 @@ Pełne mapowanie Feature → User Story → Task: [indeks GitHub](Gr8B/docs/back
 
 ## Uzgodnienia wymagające osobnych prac
 
-- P06: waluty, kursy i profil zaokrągleń — US-011, zależne od wyniku US-019.
+- P06: silnik kalkulacji US-011 jest niezależny od Optimy; zatwierdzenie produkcyjnego profilu US-032/TSK-021 zależy od US-019. Wydanie wersji oferty i potwierdzenie zamówienia wymagają zatwierdzonego profilu.
 - P07: wersja/moduły, format, miejsce importu i wynik Optimy — US-019, następnie US-020/US-021.
 - P08: koszt operacyjny i rejestracja pracy — odpowiednie story zakupów, produkcji i pracy.
 - P09: zakres leadów, wydruku i załączników pierwszego wydania — decyzja przy odpowiednich story CRM/ofert.
 
 Poza pierwszym zakresem: transfer historycznych danych MSSQL, zaliczki, pełna księgowość, WMS/MRP i zbiorcze rozliczenia wielu zamówień. KSeF pozostaje poza całym projektem.
+
+Rozstrzygnięcia przeglądu Claude: [rejestr](Gr8B/docs/analiza/06-rozstrzygniecia-przegladu-Claude.md). Minimalne CI US-033 powstaje przed migracją; staging US-034 nie czeka na Optimę. US-035 obejmuje prawa operacji, US-036 porządki zasobów UI. US-030 jest bramką produkcyjną po backup/restore US-031.
