@@ -65,4 +65,30 @@ public class StaticAssetReferenceTests
     [InlineData("js/csrf.js")]
     public void RequiredLocalAssetsExist(string relative)
         => Assert.True(ExistsCaseSensitive(Path.Combine(ProjectDir(), "wwwroot"), relative), relative);
+
+    /// <summary>
+    /// Manifest LibMan (odtwarzanie bibliotek) musi odpowiadać katalogom w wwwroot/lib; wycofane
+    /// biblioteki nie mogą wrócić przez „libman restore”. Porównanie bez rozróżniania wielkości liter,
+    /// bo istniejący katalog chart.js jest odtwarzany jako Chart.js (zob. static-assets.md).
+    /// </summary>
+    [Fact]
+    public void LibmanManifestMatchesLibDirectories_AndExcludesRetiredLibraries()
+    {
+        var project = ProjectDir();
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "libman.json")));
+        var destinations = doc.RootElement.GetProperty("libraries").EnumerateArray()
+            .Select(l => l.GetProperty("destination").GetString()!.Trim('/').Replace('\\', '/'))
+            .ToList();
+
+        Assert.All(destinations, d => Assert.StartsWith("wwwroot/lib/", d));
+        var manifestDirs = destinations.Select(d => d["wwwroot/lib/".Length..].Trim('/'))
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
+        var diskDirs = Directory.GetDirectories(Path.Combine(project, "wwwroot", "lib"))
+            .Select(d => Path.GetFileName(d))
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(diskDirs, manifestDirs, StringComparer.OrdinalIgnoreCase);
+
+        string[] retired = { "jquery-easing", "popper.js", "datatables-plugins", "jquery-validation-engine", "datatables", "bootstrap-modal" };
+        Assert.Empty(manifestDirs.Intersect(retired, StringComparer.OrdinalIgnoreCase));
+    }
 }
