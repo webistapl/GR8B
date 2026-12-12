@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Validate','Probe','Issues','Project','Verify')][string]$Mode = 'Validate',
+    [ValidateSet('Validate','Probe','Issues','Project','Verify','PullRequest')][string]$Mode = 'Validate',
     [string]$DocumentationRef = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -57,6 +57,10 @@ if (!$gitCmd) {
 $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'Never'
 $token = $env:GH_TOKEN
 if (!$token) { $token = $env:GITHUB_TOKEN }
+if (!$token) {
+    $ghCmd = Get-Command gh -ErrorAction SilentlyContinue
+    if ($ghCmd) { $token = & $ghCmd.Source auth token --hostname github.com 2>$null }
+}
 if (!$token) {
     $credentialLines = @("protocol=https`nhost=github.com`n`n" | git credential fill 2>$null)
     foreach ($line in $credentialLines) { if ($line.StartsWith('password=')) { $token = $line.Substring(9) } }
@@ -214,10 +218,15 @@ if ($Mode -eq 'Project') {
     $projectByIssue = @{}
     foreach ($projectItem in $projectItems) { if ($projectItem.content.id) { $projectByIssue[$projectItem.content.id] = $projectItem.id } }
     foreach ($item in $data.items) {
-        $issueNode = $sync.items.PSObject.Properties[$item.id].Value.nodeId
-        if ($projectByIssue.ContainsKey($issueNode)) { Write-Output ('PROJECT_EXISTS ' + $item.id); continue }
-        $add = Graph 'mutation($input:AddProjectV2ItemByIdInput!){addProjectV2ItemById(input:$input){item{id}}}' @{input=@{projectId=$project.id;contentId=$issueNode}}
-        $projectItemId = $add.addProjectV2ItemById.item.id
+        $syncItem = $sync.items.PSObject.Properties[$item.id].Value
+        $issueNode = $syncItem.nodeId
+        if ($projectByIssue.ContainsKey($issueNode)) {
+            if ($syncItem.PSObject.Properties['projectFieldsInitialized'] -and $syncItem.projectFieldsInitialized) { Write-Output ('PROJECT_EXISTS ' + $item.id); continue }
+            $projectItemId = $projectByIssue[$issueNode]
+        } else {
+            $add = Graph 'mutation($input:AddProjectV2ItemByIdInput!){addProjectV2ItemById(input:$input){item{id}}}' @{input=@{projectId=$project.id;contentId=$issueNode}}
+            $projectItemId = $add.addProjectV2ItemById.item.id
+        }
         $values = @{'Work type'=$item.type;'Priority'=$item.priority;'Release'=$item.release;'Readiness'=$item.readiness}
         $mutations = @(); $variables = @{project=$project.id;item=$projectItemId}; $declarations = @('$project:ID!','$item:ID!'); $ordinal = 0
         foreach ($name in @('Work type','Priority','Release','Readiness')) {
@@ -230,6 +239,9 @@ if ($Mode -eq 'Project') {
             $ordinal++
         }
         $null = Graph ('mutation(' + ($declarations -join ',') + '){' + ($mutations -join ' ') + '}') $variables
+        $syncItem | Add-Member -NotePropertyName projectItemId -NotePropertyValue $projectItemId -Force
+        $syncItem | Add-Member -NotePropertyName projectFieldsInitialized -NotePropertyValue $true -Force
+        Save-Sync
         Write-Output ('PROJECT_ADDED ' + $item.id)
     }
     $sync.publicationStatus = 'IssuesAndProjectPublished'; Save-Sync
@@ -237,6 +249,26 @@ if ($Mode -eq 'Project') {
 }
 
 if ($Mode -eq 'Verify') {
+    $remoteItems = @(); $page = 1
+    do {
+        $pageItems = @(Api 'GET' ('/repos/' + $data.repository + '/issues?state=all&per_page=100&page=' + $page))
+        $remoteItems += @($pageItems | Where-Object {!$_.pull_request})
+        $page++
+    } while ($pageItems.Count -eq 100)
+    $verifiedItems = 0
+    foreach ($item in $data.items) {
+        $marker = '<!-- gr8b-backlog:' + $item.id + ' -->'
+        $matches = @($remoteItems | Where-Object {([string]$_.body).Contains($marker)})
+        if ($matches.Count -ne 1) { throw ('Missing or duplicate remote marker: ' + $item.id) }
+        $remoteItem = $matches[0]
+        if (!$remoteItem.title.StartsWith('[' + $item.id + '] ') -or !$remoteItem.body.Contains("`n## Acceptance criteria`n")) { throw ('Invalid published body: ' + $item.id) }
+        if ($item.type -in @('User Story','Task')) {
+            foreach ($criterion in $item.acceptance) { if (!$remoteItem.body.Contains('- [ ] ' + $criterion)) { throw ('Missing acceptance criterion: ' + $item.id) } }
+        }
+        if (@($remoteItem.labels | Where-Object name -like 'type:*').Count -ne 1) { throw ('Invalid type label: ' + $item.id) }
+        $verifiedItems++
+    }
+    $sync | Add-Member -NotePropertyName verifiedIssueBodies -NotePropertyValue $verifiedItems -Force
     $verified = 0
     foreach ($parent in @($data.items | Where-Object {$_.type -ne 'Task'})) {
         $children = @($data.items | Where-Object parent -eq $parent.id)
@@ -260,5 +292,30 @@ if ($Mode -eq 'Verify') {
         Save-Sync
         Write-Output ('VERIFIED_PROJECT_ITEMS ' + $projectCheck.node.items.totalCount)
     }
+}
+if ($Mode -eq 'PullRequest') {
+    $branchName = 'docs/erp-backlog-20261212'
+    $existingPrs = @(Api 'GET' ('/repos/' + $data.repository + '/pulls?state=open&head=webistapl:' + $branchName))
+    if ($existingPrs.Count -gt 1) { throw 'Multiple matching pull requests.' }
+    if ($existingPrs.Count) { $pullRequest = $existingPrs[0] }
+    else {
+        $prLines = @(
+            'Defines the agreed AX2012-style ERP processes and an actionable backlog: 6 epics, 14 features, 31 user stories and 62 tasks.',
+            '',
+            'Scope: separate companies and numbering, fresh PostgreSQL Code First database, CRM and sales, project delivery, partial fulfillment, working sales documents and Comarch ERP Optima export. KSeF and historical data migration are excluded.',
+            '',
+            'First Claude Code work: US-001 / TSK-001 (administration authorization, CSRF and safe administrator bootstrap).',
+            '',
+            'Validation: unique IDs, correct four-level hierarchy, acyclic dependencies, acceptance criteria for every story/task, valid documentation links and PowerShell syntax. Remote publication receipts and verification are in Gr8B/docs/backlog/github-sync.json.',
+            '',
+            'Existing local application changes are excluded. This PR changes documentation and the backlog publisher only; it does not deploy or migrate the application.',
+            '',
+            ('Backlog: https://github.com/' + $data.repository + '/issues?q=is%3Aissue+is%3Aopen')
+        )
+        $pullRequest = Api 'POST' ('/repos/' + $data.repository + '/pulls') @{title='docs: define AX2012-style ERP processes and actionable backlog';head=$branchName;base=$repo.default_branch;draft=$true;body=($prLines -join "`n")}
+    }
+    $sync | Add-Member -NotePropertyName pullRequest -NotePropertyValue ([pscustomobject]@{number=$pullRequest.number;url=$pullRequest.html_url;draft=$pullRequest.draft}) -Force
+    Save-Sync
+    Write-Output ('PULL_REQUEST_URL ' + $pullRequest.html_url)
 }
 $headers.Clear(); $token = $null
