@@ -143,9 +143,8 @@ public class AccessMatrixTests
         var home = await c.GetAsync("/Home/Error");
         Assert.Equal(HttpStatusCode.OK, home.StatusCode);
 
-        // Error/{code} nie wymaga logowania (brak widoku nie może być mylony z odmową dostępu).
         var coded = await c.GetAsync("/Error/404");
-        Assert.False(IsAuthRedirect(coded));
+        Assert.Equal(HttpStatusCode.NotFound, coded.StatusCode);
 
         Assert.Equal(0, f.Menu.Calls);
     }
