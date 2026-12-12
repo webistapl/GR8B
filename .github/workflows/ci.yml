@@ -26,10 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Wersja SDK odpowiada TargetFramework projektów (net9.0); podniesienie do LTS w US-003.
+      # SDK 10.0.x buduje zarówno net9.0 (stan bieżący master), jak i net10.0 (TSK-005, .NET 10 LTS).
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore Gr8B.sln
