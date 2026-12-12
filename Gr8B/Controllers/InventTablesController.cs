@@ -10,7 +10,6 @@ using AutoMapper.QueryableExtensions;
 using Gr8B.ViewModels;
 using AutoMapper;
 using Gr8B.Engine;
-using Microsoft.AspNet.Identity;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Gr8B.Controllers
