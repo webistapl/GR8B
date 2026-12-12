@@ -1676,11 +1676,13 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<DateTime?>("ModifiedDateTime")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<double?>("PackQty")
-                        .HasColumnType("double precision");
+                    b.Property<decimal?>("PackQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
-                    b.Property<double?>("PalletQty")
-                        .HasColumnType("double precision");
+                    b.Property<decimal?>("PalletQty")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<decimal?>("Price")
                         .HasColumnType("numeric(19, 4)");
@@ -3506,11 +3508,13 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<int>("PurchOrderLineStatus")
                         .HasColumnType("integer");
 
-                    b.Property<float?>("QtyOrdered")
-                        .HasColumnType("real");
+                    b.Property<decimal?>("QtyOrdered")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
-                    b.Property<float?>("QtyRecieved")
-                        .HasColumnType("real");
+                    b.Property<decimal?>("QtyRecieved")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<long?>("RefSalesOrderLine")
                         .HasColumnType("bigint");

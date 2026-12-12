@@ -49,4 +49,4 @@ Lokalne testy SQLite nie zastępują dowodu kontenerowego. Nie deklarujemy wykon
 
 Domyślny Serilog pisze na konsolę zamiast MSSQL. Konfiguracja zewnętrzna nie może nadal wskazywać usuniętego sinka MSSqlServer. Historyczna tabela `erp.Logs` pozostaje własnością AppDbContext dla zgodności kontrolera; nowy runtime nie zapisuje do niej automatycznie logów konsoli.
 
-Precyzje numeric są kontraktem przechowywania, nie rozstrzygnięciem P06. Zmiana providera nie naprawia zastanych workflow, pól autorstwa, reguł biznesowych i wszystkich dawnych typów ilości; kolejne story muszą egzekwować wymagania D01–D16. Nie należy traktować tego PR jako gotowego wydania produkcyjnego.
+Precyzje numeric są kontraktem przechowywania, nie rozstrzygnięciem P06. Ilości zakupowe QtyOrdered/QtyRecieved oraz PackQty/PalletQty przechodzą z float/double na decimal(18,4), także w ViewModel; przybliżone wymiary fizyczne i procent postępu pozostają typami zastanymi. Zmiana providera nie naprawia zastanych workflow, pól autorstwa, reguł biznesowych i wszystkich dawnych typów ilości; kolejne story muszą egzekwować wymagania D01–D16. Nie należy traktować tego PR jako gotowego wydania produkcyjnego.

@@ -1,4 +1,4 @@
-﻿using Gr8B.Data;
+using Gr8B.Data;
 using Gr8B.Models;
 using Gr8B.Models.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +54,21 @@ public class PostgreSqlModelTests
         Assert.DoesNotContain("newid()", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("[", sql);
         Assert.DoesNotContain("AspNetUsers", sql);
+    }
+
+    [Fact]
+    public void Exact_document_and_pack_quantities_use_decimal_with_explicit_precision()
+    {
+        using var db = App();
+        foreach (var (type, name) in new[] {
+            (typeof(PurchOrderLine), "QtyOrdered"), (typeof(PurchOrderLine), "QtyRecieved"),
+            (typeof(InventTable), "PackQty"), (typeof(InventTable), "PalletQty") })
+        {
+            var property = db.Model.FindEntityType(type)!.FindProperty(name)!;
+            Assert.Equal(typeof(decimal?), property.ClrType);
+            Assert.Equal(18, property.GetPrecision());
+            Assert.Equal(4, property.GetScale());
+        }
     }
 
     [Fact]
