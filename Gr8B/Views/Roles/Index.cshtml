@@ -2,6 +2,10 @@
 @model IEnumerable<IdentityRole>
 
 <div class="container mt-5">
+    @if (TempData["Error"] is string roleError)
+    {
+        <div class="alert alert-danger">@roleError</div>
+    }
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1>Role Management</h1>
         <a asp-action="Create" class="btn btn-primary">

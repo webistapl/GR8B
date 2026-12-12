@@ -1,41 +1,22 @@
-﻿@model IEnumerable<Gr8B.Models.ErrorViewModel>
-
+﻿@model int
 @{
-    ViewData["Title"] = "Index";
+    ViewData["Title"] = "Błąd " + Model;
+    ViewBag.Title = ViewData["Title"];
+    Layout = "~/Views/Shared/_PublicLayout.cshtml";
+    var message = Model switch
+    {
+        400 => "Nieprawidłowe żądanie.",
+        401 => "Wymagane logowanie.",
+        403 => "Brak uprawnień do tej strony.",
+        404 => "Nie znaleziono strony.",
+        _ => Model >= 500 ? "Wystąpił błąd serwera." : "Nie można zrealizować żądania."
+    };
 }
 
-<h1>Index</h1>
-
-<p>
-    <a asp-action="Create">Create New</a>
-</p>
-<table class="table">
-    <thead>
-        <tr>
-            <th>
-                @Html.DisplayNameFor(model => model.RequestId)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.ShowRequestId)
-            </th>
-            <th></th>
-        </tr>
-    </thead>
-    <tbody>
-@foreach (var item in Model) {
-        <tr>
-            <td>
-                @Html.DisplayFor(modelItem => item.RequestId)
-            </td>
-            <td>
-                @Html.DisplayFor(modelItem => item.ShowRequestId)
-            </td>
-            <td>
-                @Html.ActionLink("Edit", "Edit", new { /* id=item.PrimaryKey */ }) |
-                @Html.ActionLink("Details", "Details", new { /* id=item.PrimaryKey */ }) |
-                @Html.ActionLink("Delete", "Delete", new { /* id=item.PrimaryKey */ })
-            </td>
-        </tr>
-}
-    </tbody>
-</table>
+<div class="container mt-5" style="max-width: 560px;">
+    <div class="alert alert-danger text-center shadow-sm">
+        <h3>Błąd @Model</h3>
+        <p>@message</p>
+        <a href="/" class="btn btn-outline-primary mt-3">Powrót do strony głównej</a>
+    </div>
+</div>
