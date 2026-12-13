@@ -1,4 +1,4 @@
-﻿using Gr8B.Models;
+using Gr8B.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Gr8B.Engine
@@ -11,57 +11,43 @@ namespace Gr8B.Engine
         {
             _context = context;
         }
-        
-        public async Task<string> GetNextNumberAsync(string code, string companyId, long userId)
-        {
-            using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
+        public async Task<string> GetNextNumberAsync(string code, string dataAreaId, long employeeRecId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+                throw new NumberSequenceException("Kod numeratora jest wymagany.");
+            if (string.IsNullOrWhiteSpace(dataAreaId))
+                throw new NumberSequenceException("Numeracja wymaga kodu spółki; nie ma spółki zastępczej.");
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             try
             {
                 var sequence = await _context.NumberSequences
-                    .Where(x => x.Code == code && x.CompanyId == companyId)
-                    .FirstOrDefaultAsync();
+                    .SingleOrDefaultAsync(x => x.Code == code && x.DataAreaId == dataAreaId, ct)
+                    ?? throw new NumberSequenceException($"Nie skonfigurowano numeratora {code} dla spółki {dataAreaId}.");
+                NumberSequenceFormat.Validate(sequence.Format, sequence.ResetAnnually);
 
-                if (sequence == null)
-                    throw new Exception($"Nie znaleziono numeratora dla: {code}, firma: {companyId}");
-
-                // Reset jeśli wymagany
-                if (sequence.ResetAnnually && sequence.LastReset.Year != DateTime.UtcNow.Year)
+                var now = DateTime.UtcNow; // jedna chwila dla resetu i formatowania, także na granicy roku
+                if (sequence.ResetAnnually && sequence.LastReset.Year != now.Year)
                 {
                     sequence.NextNumber = 1;
-                    sequence.LastReset = DateTime.UtcNow;
+                    sequence.LastReset = now;
                 }
 
-                var currentNumber = sequence.NextNumber;
+                var current = sequence.NextNumber;
                 sequence.NextNumber += 1;
-                sequence.ModifiedDateTime = DateTime.UtcNow;
-                sequence.ModifiedBy = userId;
+                sequence.ModifiedDateTime = now;
+                sequence.ModifiedBy = employeeRecId;
 
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                // Formatowanie
-                return sequence.Format
-                    .Replace("{yyyy}", DateTime.UtcNow.Year.ToString())
-                    .Replace("{yy}", DateTime.UtcNow.ToString("yy"))
-                    .Replace("{MM}", DateTime.UtcNow.ToString("MM"))
-                    .Replace("{dd}", DateTime.UtcNow.ToString("dd"))
-                    .Replace("{MMdd}", DateTime.UtcNow.ToString("MMdd"))
-                    .Replace("{yyyyMMdd}", DateTime.UtcNow.ToString("yyyyMMdd"))
-                    .Replace("{####}", currentNumber.ToString("D4"))
-                    .Replace("{###}", currentNumber.ToString("D3"));
+                await _context.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return NumberSequenceFormat.Render(sequence.Format, current, now);
             }
-            catch (Exception ex)
+            catch
             {
-                await transaction.RollbackAsync();
-                throw ex;
+                await transaction.RollbackAsync(CancellationToken.None);
+                throw;
             }
-        }
-
-        public Task<string> GetNextNumberAsync(string sequenceType)
-        {
-            throw new NotImplementedException();
         }
     }
-
 }
