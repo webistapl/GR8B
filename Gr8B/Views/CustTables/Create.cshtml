@@ -17,6 +17,10 @@
         <div class="card-body">
             <form asp-action="Create">
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+                @foreach (var warning in Model.DictionaryWarnings)
+                {
+                    <div class="alert alert-warning">@warning</div>
+                }
 
                 <div class="row">
                     <div class="col-md-6">

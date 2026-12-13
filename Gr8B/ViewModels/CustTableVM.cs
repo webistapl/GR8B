@@ -56,6 +56,9 @@ namespace Gr8B.ViewModels
         [Display(Name = "Rodzaj odbiorcy")]
         public List<SelectListItem> CustTypeOptions { get; set; } = new();
 
+        /// <summary>Komunikaty o brakujących słownikach (nowa spółka/baza); formularz nie podstawia domyślnego RecId.</summary>
+        public List<string> DictionaryWarnings { get; set; } = new();
+
         public virtual ICollection<SalesContact> SalesContacts { get; set; } = new List<SalesContact>();
 
         public virtual ICollection<SalesInteraction> SalesInteractions { get; set; } = new List<SalesInteraction>();

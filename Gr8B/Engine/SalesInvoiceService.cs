@@ -8,7 +8,7 @@ namespace Gr8B.Engine
 {
     public interface ISalesInvoiceService
     {
-        Task<ServiceResult<SalesInvoiceTable>> CreateInvoiceFromSalesOrderAsync(long salesOrderId, long userId);
+        Task<ServiceResult<SalesInvoiceTable>> CreateInvoiceFromSalesOrderAsync(long salesOrderId, long userId, string dataAreaId);
 
 
     }
@@ -32,7 +32,7 @@ namespace Gr8B.Engine
             _numberSequenceService = numberSequenceService;
         }
         
-        public async Task<ServiceResult<SalesInvoiceTable>> CreateInvoiceFromSalesOrderAsync(long salesOrderId, long userId)
+        public async Task<ServiceResult<SalesInvoiceTable>> CreateInvoiceFromSalesOrderAsync(long salesOrderId, long userId, string dataAreaId)
         {
             using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
 
@@ -64,7 +64,7 @@ namespace Gr8B.Engine
                 // 3. Tworzenie nagłówka faktury
                 var invoice = new SalesInvoiceTable
                 {
-                    InvoiceId = await _numberSequenceService.GetNextNumberAsync("SO"),
+                    InvoiceId = await _numberSequenceService.GetNextNumberAsync("SO", dataAreaId, userId),
                     InvoiceDate = DateOnly.FromDateTime(DateTime.Today),
                     DueDate = DateOnly.FromDateTime(DateTime.Today.AddDays(30)),
                     DocumentDate = DateOnly.FromDateTime(DateTime.Today),

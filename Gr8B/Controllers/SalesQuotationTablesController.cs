@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Gr8B.Companies;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -22,19 +23,33 @@ namespace Gr8B.Controllers
         private readonly IUserContextService    _userContextService;
         private readonly NumberSequenceService  _numberSequenceService;
         private readonly IDropdownProvider      _dropdowns;
+        private readonly ICompanyContext        _company;
 
-        public SalesQuotationTablesController(AppDbContext context, IUserContextService userContextService, NumberSequenceService numberSequenceService, IDropdownProvider dropdowns)
+        public SalesQuotationTablesController(AppDbContext context, IUserContextService userContextService, NumberSequenceService numberSequenceService, IDropdownProvider dropdowns, ICompanyContext company)
         {
+            _company = company;
             _context = context;
             _userContextService = userContextService;
             _dropdowns = dropdowns;
             _numberSequenceService = numberSequenceService;
         }
 
+        private async Task<IQueryable<SalesQuotationTable>> OwnAsync() => _context.SalesQuotationTables.InCompany(await _company.CodeAsync());
+
+        /// <summary>Klient i projekt dokumentu muszą należeć do jego spółki; baza egzekwuje to złożonymi kluczami obcymi.</summary>
+        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long custId, long? projectId)
+        {
+            if (!await _context.CustTables.AnyAsync(c => c.RecId == custId && c.DataAreaId == dataAreaId))
+                return "Wybrany klient nie istnieje w tej spółce.";
+            if (projectId != null && !await _context.ProjTables.AnyAsync(p => p.RecId == projectId && p.DataAreaId == dataAreaId))
+                return "Wybrany projekt nie istnieje w tej spółce.";
+            return null;
+        }
+
         // GET: SalesQuotationTables
         public async Task<IActionResult> Index()
         {
-            var appDbContext = _context.SalesQuotationTables
+            var appDbContext = (await OwnAsync())
                 .Include(s => s.CurrencyCodeNavigation)
                 .Include(s => s.Cust)
                 .Include(s => s.DeliveryTerms)
@@ -52,7 +67,7 @@ namespace Gr8B.Controllers
         // GET: SalesQuotationTables/Details/5
         public async Task<IActionResult> Details(long id)
         {
-            var quotation = await _context.SalesQuotationTables
+            var quotation = await (await OwnAsync())
                 .Include(q => q.Cust)
                 .Include(q => q.Project)
                 .Include(q => q.CurrencyCodeNavigation)
@@ -84,8 +99,14 @@ namespace Gr8B.Controllers
             if (model == null || model.QuotationId <= 0)
                 return BadRequest("Niepoprawne dane");
 
+            // Pozycja należy do spółki nagłówka; nagłówek innej spółki jest niewidoczny.
+            var header = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == model.QuotationId);
+            if (header == null)
+                return NotFound();
+
             var newLine = new SalesQuotationLine
             {
+                DataAreaId = header.DataAreaId,
                 QuotationId = model.QuotationId,
                 LineNum = await _context.SalesQuotationLines
                     .Where(l => l.QuotationId == model.QuotationId)
@@ -104,6 +125,7 @@ namespace Gr8B.Controllers
             return Json(new
             {
                 id = newLine.RecId,
+                version = newLine.Version,
                 total = newLine.LineAmount.ToString("C"),
                 lineNumber = newLine.LineNum
             });
@@ -151,7 +173,9 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(SalesQuotationTable salesQuotationTable)
         {
-
+            // Spółka i wersja nie pochodzą z formularza.
+            ModelState.Remove(nameof(SalesQuotationTable.DataAreaId));
+            ModelState.Remove(nameof(SalesQuotationTable.Version));
 
             if (!ModelState.IsValid)
             {
@@ -159,12 +183,23 @@ namespace Gr8B.Controllers
                 return View(salesQuotationTable);
             }
 
+            var dataAreaId = await _company.CodeAsync();
+            var referenceError = await ValidateReferencesAsync(dataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
+            if (referenceError != null)
+            {
+                ModelState.AddModelError(string.Empty, referenceError);
+                await PrepareDropdownsAsync(salesQuotationTable);
+                return View(salesQuotationTable);
+            }
+            salesQuotationTable.DataAreaId = dataAreaId;
+            salesQuotationTable.Version = 0;
+
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
             salesQuotationTable.CreatedBy = employeeRecId;
             salesQuotationTable.ModifiedBy = employeeRecId;
 
             // 🔢 Wygenerowanie numeru QuotationId
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", employeeRecId);
+            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", await _company.CodeAsync(), employeeRecId);
 
             bool alreadyExists = await _context.SalesQuotationTables
                 .AnyAsync(sq => sq.QuotationId == quotationId);
@@ -198,30 +233,42 @@ namespace Gr8B.Controllers
         }
 
         [Route("SalesQuotationTables")]
+        [RequireCompany]
         public class SalesQuotationTablesAjaxController : Controller
         {
             private readonly AppDbContext _context;
+            private readonly ICompanyContext _company;
 
-            public SalesQuotationTablesAjaxController(AppDbContext context)
+            public SalesQuotationTablesAjaxController(AppDbContext context, ICompanyContext company)
             {
                 _context = context;
+                _company = company;
             }
 
             [HttpPost("UpdateLineInline")]
-            public async Task<IActionResult> UpdateLineInline(long recId, decimal qty, decimal salesPrice, decimal discountPercentage)
+            public async Task<IActionResult> UpdateLineInline(long recId, decimal qty, decimal salesPrice, decimal discountPercentage, uint version)
             {
-                var line = await _context.SalesQuotationLines.FindAsync(recId);
+                // Pozycja jest widoczna tylko w spółce kontekstu; wersja z formularza jest wartością oryginalną (xmin).
+                var line = await _context.SalesQuotationLines.InCompany(await _company.CodeAsync()).FirstOrDefaultAsync(l => l.RecId == recId);
                 if (line == null) return NotFound();
+                _context.Entry(line).Property(l => l.Version).OriginalValue = version;
 
                 line.SalesQty = qty;
                 line.SalesPrice = salesPrice;
                 line.LineDiscountPercent = discountPercentage;
                 line.LineAmount = qty * salesPrice * (1 - discountPercentage / 100m);
 
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Conflict(new { message = "Pozycja została zmieniona przez inną osobę. Odśwież stronę." });
+                }
 
                 var formatted = line.LineAmount.ToString("C");
-                return Json(new { formattedTotal = formatted });
+                return Json(new { formattedTotal = formatted, version = line.Version });
             }
         }
 
@@ -234,7 +281,7 @@ namespace Gr8B.Controllers
                 return NotFound();
             }
 
-            var salesQuotationTable = await _context.SalesQuotationTables
+            var salesQuotationTable = await (await OwnAsync())
                 .Include(q => q.SalesQuotationStatusNavigation)
                 .FirstOrDefaultAsync(q => q.RecId == id);
 
@@ -253,7 +300,7 @@ namespace Gr8B.Controllers
         // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, [Bind("RecId,QuotationId,QuotationDate,CustId,SalesQuotationStatus,ValidUntilDate,PaymentTerms,DeliveryTermsId,CurrencyCode,SalesOrderId,Notes,ProjectId")] SalesQuotationTable salesQuotationTable)
+        public async Task<IActionResult> Edit(long id, [Bind("RecId,QuotationId,QuotationDate,CustId,SalesQuotationStatus,ValidUntilDate,PaymentTerms,DeliveryTermsId,CurrencyCode,SalesOrderId,Notes,ProjectId,Version")] SalesQuotationTable salesQuotationTable)
         {
             if (id != salesQuotationTable.RecId)
             {
@@ -264,16 +311,26 @@ namespace Gr8B.Controllers
             ModelState.Remove("Cust");
             ModelState.Remove("QuotationId");
             ModelState.Remove("SalesQuotationStatusNavigation");
+            ModelState.Remove(nameof(SalesQuotationTable.DataAreaId));
 
             if (ModelState.IsValid)
             {
                 try
                 {
                     // Pola autorstwa nie pochodzą z formularza: encja jest ładowana, a utworzenie zostaje bez zmian.
-                    var entity = await _context.SalesQuotationTables.FirstOrDefaultAsync(q => q.RecId == id);
+                    var entity = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
                     if (entity == null)
                         return NotFound();
                     var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+                    var referenceError = await ValidateReferencesAsync(entity.DataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
+                    if (referenceError != null)
+                    {
+                        ModelState.AddModelError(string.Empty, referenceError);
+                        await PrepareDropdownsAsync(salesQuotationTable);
+                        return View(salesQuotationTable);
+                    }
+                    // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie dokumentu kończy się konfliktem.
+                    _context.Entry(entity).Property(e => e.Version).OriginalValue = salesQuotationTable.Version;
 
                     entity.QuotationDate = salesQuotationTable.QuotationDate;
                     entity.CustId = salesQuotationTable.CustId;
@@ -295,10 +352,14 @@ namespace Gr8B.Controllers
                     {
                         return NotFound();
                     }
-                    else
-                    {
-                        throw;
-                    }
+                    _context.ChangeTracker.Clear();
+                    var current = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
+                    if (current == null)
+                        return NotFound();
+                    ModelState.Clear();
+                    ModelState.AddModelError(string.Empty, "Dokument został zmieniony przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
+                    await PrepareDropdownsAsync(current);
+                    return View(current);
                 }
                 return RedirectToAction(nameof(Index));
             }
@@ -316,7 +377,7 @@ namespace Gr8B.Controllers
                 return NotFound();
             }
 
-            var salesQuotationTable = await _context.SalesQuotationTables
+            var salesQuotationTable = await (await OwnAsync())
                 .Include(s => s.CurrencyCodeNavigation)
                 .Include(s => s.Cust)
                 .Include(s => s.DeliveryTerms)
@@ -338,7 +399,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var salesQuotationTable = await _context.SalesQuotationTables.FindAsync(id);
+            var salesQuotationTable = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
             if (salesQuotationTable != null)
             {
                 _context.SalesQuotationTables.Remove(salesQuotationTable);

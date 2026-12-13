@@ -11,26 +11,33 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Gr8B.Mapping;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
+using Gr8B.Companies;
 
 namespace Gr8B.Controllers
 {
+    // Klienci należą do spółki (TSK-011): odczyty i zapisy działają w zweryfikowanym kontekście spółki.
+    [RequireCompany]
     public class CustTablesController : Controller
     {
         private readonly AppDbContext _context;
 
         private readonly IMapper _mapper;
+        private readonly ICompanyContext _company;
 
 
-        public CustTablesController(AppDbContext context, IMapper mapper)
+        public CustTablesController(AppDbContext context, IMapper mapper, ICompanyContext company)
         {
             _context = context;
+            _company = company;
             _mapper = mapper;
         }
+
+        private async Task<IQueryable<CustTable>> OwnAsync() => _context.CustTables.InCompany(await _company.CodeAsync());
 
         // GET: CustTables
         public async Task<IActionResult> Index(string search)
         {
-            var query = _context.CustTables
+            var query = (await OwnAsync())
                 .Include(c => c.CustomerType)
                 .AsQueryable();
 
@@ -49,7 +56,7 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<IActionResult> Details(long id)
         {
-            var custTable = await _context.CustTables
+            var custTable = await (await OwnAsync())
                 .Include(c => c.CustomerType)
                 .Include(c => c.SalesOrders)
                 .Include(c => c.CrmContactPeople)
@@ -66,6 +73,16 @@ namespace Gr8B.Controllers
             return View(custTableVM);
         }
 
+
+        /// <summary>Pusty słownik daje czytelną informację na formularzu zamiast domyślnego RecId=1.</summary>
+        private static void AddDictionaryWarnings(CustTableVM vm)
+        {
+            vm.DictionaryWarnings.Clear();
+            if (vm.CountryOptions.Count == 0)
+                vm.DictionaryWarnings.Add("Brak słownika krajów. Poproś administratora o jego uzupełnienie.");
+            if (vm.CustTypeOptions.Count == 0)
+                vm.DictionaryWarnings.Add("Brak słownika rodzajów odbiorców. Nie można zapisać klienta, dopóki administrator go nie uzupełni.");
+        }
 
         // GET: CustTables/Create
         public async Task<IActionResult> Create()
@@ -111,9 +128,9 @@ namespace Gr8B.Controllers
                     .ToList()
             };
 
-            model.Country = 1;
+            // Brak wartości domyślnych RecId (np. 1): użytkownik wybiera z listy, a brak słownika jest jawnie zgłoszony.
             model.IsActive = true;
-            model.CustomerTypeId = 1;
+            AddDictionaryWarnings(model);
 
             return View(model);
         }
@@ -126,6 +143,8 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CustTableVM custTableVM)
         {
+            if (custTableVM.CustomerTypeId <= 0)
+                ModelState.AddModelError(nameof(CustTableVM.CustomerTypeId), "Wybierz rodzaj odbiorcy.");
             if (!ModelState.IsValid)
             {
                 // Jeśli model nie jest poprawny, odśwież dropdowny
@@ -146,6 +165,7 @@ namespace Gr8B.Controllers
                         Text = c.TypeName
                     })
                     .ToList();
+                AddDictionaryWarnings(custTableVM);
 
                 return View(custTableVM);
             }
@@ -156,6 +176,7 @@ namespace Gr8B.Controllers
             try
             {
                 custTable = _mapper.Map<CustTable>(custTableVM);
+                custTable.DataAreaId = await _company.CodeAsync();
             }
             catch (AutoMapperMappingException ex)
             {
@@ -187,7 +208,7 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<IActionResult> Edit(long id)
         {
-            var custTable = await _context.CustTables.FindAsync(id);
+            var custTable = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
 
             if (custTable == null)
             {
@@ -251,8 +272,11 @@ namespace Gr8B.Controllers
                 return View(custTableVM);
             }
 
-            var custTable = _mapper.Map<CustTable>(custTableVM);
-            _context.Update(custTable);
+            // Encja jest ładowana w obrębie spółki; DataAreaId nie pochodzi z formularza i się nie zmienia.
+            var custTable = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
+            if (custTable == null)
+                return NotFound();
+            _mapper.Map(custTableVM, custTable);
             await _context.SaveChangesAsync();
 
             return RedirectToAction(nameof(Index));
@@ -267,7 +291,7 @@ namespace Gr8B.Controllers
                 return NotFound();
             }
 
-            var custTable = await _context.CustTables
+            var custTable = await (await OwnAsync())
                 .FirstOrDefaultAsync(m => m.RecId == id);
             if (custTable == null)
             {
@@ -282,7 +306,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]       
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var custTable = await _context.CustTables
+            var custTable = await (await OwnAsync())
                 .Include(c => c.SalesOrders)
                 .Include(c => c.CrmContactPeople)
                 //.Include(c => c.SalesInteractions)
