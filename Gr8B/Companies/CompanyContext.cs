@@ -38,6 +38,14 @@ public interface ICompanyContext
     Task<IReadOnlyList<Company>> GetMembershipsAsync(CancellationToken ct = default);
 
     void Remember(string dataAreaId);
+
+    /// <summary>
+    /// Jawny kontekst zadania w tle lub eksportu (poza żądaniem HTTP). Ma pierwszeństwo przed żądaniem i nie dziedziczy
+    /// spółki z niczego innego. Z <paramref name="onBehalfOfAccountId"/> członkostwo konta jest sprawdzane przy każdym
+    /// ResolveAsync (cofnięcie w trakcie zadania zatrzymuje kolejne operacje); bez konta to zadanie systemowe
+    /// (spółka musi istnieć i być aktywna). Zwolnienie przywraca poprzedni kontekst.
+    /// </summary>
+    IDisposable BeginScope(string dataAreaId, string? onBehalfOfAccountId = null);
 }
 
 public sealed class HttpCompanyContext : ICompanyContext
@@ -45,6 +53,11 @@ public sealed class HttpCompanyContext : ICompanyContext
     private readonly IHttpContextAccessor _accessor;
     private readonly AppDbContext _db;
     private readonly Dictionary<bool, CompanyContextResult> _cache = new();
+
+    // Jawny kontekst zadania płynie z wykonaniem asynchronicznym; nie zależy od HttpContext.
+    private static readonly AsyncLocal<JobScope?> Ambient = new();
+
+    private sealed record JobScope(string DataAreaId, string? AccountId);
 
     public HttpCompanyContext(IHttpContextAccessor accessor, AppDbContext db)
     {
@@ -57,6 +70,10 @@ public sealed class HttpCompanyContext : ICompanyContext
 
     public async Task<CompanyContextResult> ResolveAsync(bool allowRemembered, CancellationToken ct = default)
     {
+        var job = Ambient.Value;
+        if (job != null)
+            return await VerifyJobAsync(job, ct); // bez pamięci podręcznej: cofnięcie działa przy kolejnym wywołaniu
+
         if (_cache.TryGetValue(allowRemembered, out var cached))
             return cached;
 
@@ -97,6 +114,34 @@ public sealed class HttpCompanyContext : ICompanyContext
                       where m.UserId == userId && m.RevokedDateTime == null && c.IsActive
                       orderby c.DataAreaId
                       select c).ToListAsync(ct);
+    }
+
+    public IDisposable BeginScope(string dataAreaId, string? onBehalfOfAccountId = null)
+    {
+        var code = Normalize(dataAreaId) ?? throw new ArgumentException("Zadanie wymaga jawnej spółki.", nameof(dataAreaId));
+        var previous = Ambient.Value;
+        Ambient.Value = new JobScope(code, string.IsNullOrWhiteSpace(onBehalfOfAccountId) ? null : onBehalfOfAccountId);
+        return new Restore(previous);
+    }
+
+    private sealed class Restore : IDisposable
+    {
+        private readonly JobScope? _previous;
+        public Restore(JobScope? previous) => _previous = previous;
+        public void Dispose() => Ambient.Value = _previous;
+    }
+
+    private Task<CompanyContextResult> VerifyJobAsync(JobScope job, CancellationToken ct)
+        => job.AccountId == null ? VerifySystemAsync(job.DataAreaId, ct) : VerifyAsync(job.AccountId, job.DataAreaId, CompanyContextSource.Explicit, ct);
+
+    private async Task<CompanyContextResult> VerifySystemAsync(string code, CancellationToken ct)
+    {
+        var company = await _db.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.DataAreaId == code, ct);
+        if (company == null)
+            return new(CompanyContextStatus.UnknownCompany, CompanyContextSource.Explicit, null, code);
+        return company.IsActive
+            ? new(CompanyContextStatus.Resolved, CompanyContextSource.Explicit, company, code)
+            : new(CompanyContextStatus.InactiveCompany, CompanyContextSource.Explicit, null, code);
     }
 
     public void Remember(string dataAreaId)

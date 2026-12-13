@@ -37,3 +37,11 @@ Widoczny kontekst: wskaźnik w topbarze (`CompanyContext` view component) z kode
 ## Dowody
 
 Testy HTTP `CompanyContextTests` (dwie spółki, dwie „karty” na wspólnym ciasteczku, cofnięcie członkostwa, spółka nieaktywna, Admin bez członkostwa, administracja spółkami i członkami) oraz asercje PostgreSQL w teście migracji (unikalność kodu i pary, FK, `timestamptz` UTC). Tabele spółek na SQLite powstają z tych samych konfiguracji EF co produkcyjne.
+
+## Odczyty, cache i zadania (TSK-010)
+
+- **Cache:** jedynym miejscem na dane w pamięci podręcznej jest `ICompanyCache`. Dane spółkowe mają klucz `company:{RecId}:{nazwa}` i są czytane dopiero po weryfikacji członkostwa przy każdym wywołaniu, więc rozgrzany cache jednej spółki nie trafia do innej ani po cofnięciu dostępu. Słowniki wspólne trzeba jawnie oznaczyć `CompanyCacheScope.Shared`; domyślnie dane są spółkowe. Test źródłowy pilnuje, że `IMemoryCache` nie wraca poza `CompanyCache`.
+- **Listy wyboru:** `DropdownProvider` ma jawną klasyfikację `Scopes`: wspólne tylko waluty i statusy ofert; klienci, projekty, zamówienia, warunki płatności i dostawy są spółkowe. Brak kontekstu = 400, brak dostępu = 403 (`CompanyContextExceptionFilter`), bez danych.
+- **Ekrany:** `SalesQuotationTablesController` (jedyny konsument list) ma `[RequireCompany]`: GET bez spółki odsyła do wyboru, zapisy wymagają jawnej spółki.
+- **Zadania i eksporty:** `ICompanyContext.BeginScope(dataAreaId, onBehalfOfAccountId)` daje jawny kontekst poza żądaniem. Ma pierwszeństwo przed żądaniem i nie dziedziczy spółki z niczego innego. Z kontem członkostwo jest sprawdzane przy każdym wywołaniu (cofnięcie w trakcie zadania zatrzymuje następne operacje); bez konta to zadanie systemowe (spółka istnieje i jest aktywna). W repozytorium nie ma jeszcze zadań w tle; mechanizm jest gotowy do użycia i przetestowany.
+- **Czego nie ma:** wiersze danych nie mają jeszcze `DataAreaId` (TSK-011), więc zapytania nie filtrują po spółce; ten PR gwarantuje partycjonowanie cache i bramkę członkostwa, nie izolację zapytań. Konto wykonawcy zadania zostanie spięte z `IUserContextService` po scaleniu TSK-003.

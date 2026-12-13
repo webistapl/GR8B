@@ -22,13 +22,16 @@ namespace Gr8B.Controllers
         private readonly IMapper _mapper;
         private readonly ISalesInvoiceService _salesInvoiceService;
         private readonly ILogger<SalesOrdersController> _logger;
+        private readonly IUserContextService _userContext;
 
         public SalesOrdersController(
             AppDbContext context,
             IMapper mapper,
             ISalesInvoiceService salesInvoiceService,
-            ILogger<SalesOrdersController> logger)
+            ILogger<SalesOrdersController> logger,
+            IUserContextService userContext)
         {
+            _userContext = userContext;
             _context = context;
             _mapper = mapper;
             _salesInvoiceService = salesInvoiceService;
@@ -273,17 +276,8 @@ namespace Gr8B.Controllers
             vm.SalesOrderStatuses = await _context.SalesOrderStatuses.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.StatusName }).ToListAsync();
         }
 
-        private async Task<long?> GetCurrentEmployeeIdAsync()
-        {
-            var email = User.Identity?.Name;
-            if (string.IsNullOrEmpty(email)) return null;
-            /*
-            var employee = await _context.Employees
-                .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.Email == email);
-            */
-            return 0;// employee?.RecId;
-        }
+        /// <summary>Pracownik powiązany z kontem; bez powiązania odmowa (403), bez wartości zastępczej.</summary>
+        private Task<long> GetCurrentEmployeeIdAsync() => _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted);
 
         // GET: SalesOrders/Delete/5
         public async Task<IActionResult> Delete(long? id)
@@ -392,7 +386,7 @@ namespace Gr8B.Controllers
             entity.TotalLineAmount = (dto.Qty * dto.SalesPrice) * (1 - dto.DiscountPercentage / 100);
 
             entity.ModifiedDateTime = DateTime.UtcNow;
-            entity.ModifiedBy = 666;// GetCurrentUserId(); // ↪️ Twoja metoda
+            entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
 
             await _context.SaveChangesAsync();
 
@@ -498,13 +492,9 @@ namespace Gr8B.Controllers
                     return RedirectToAction("Details", new { id = salesOrderId });
                 }
 
-                var userId = 666;// await GetCurrentEmployeeIdAsync();
-                if (userId == null)
-                {
-                    return Unauthorized();
-                }
+                var userId = await GetCurrentEmployeeIdAsync();
 
-                var result = await _salesInvoiceService.CreateInvoiceFromSalesOrderAsync(salesOrderId, 666/*userId.Value*/);
+                var result = await _salesInvoiceService.CreateInvoiceFromSalesOrderAsync(salesOrderId, userId);
 
                 if (!result.IsSuccess)
                 {
@@ -514,6 +504,10 @@ namespace Gr8B.Controllers
 
                 TempData["SuccessMessage"] = "Faktura została pomyślnie utworzona";
                 return RedirectToAction("Details", "SalesInvoices", new { id = result.Data.RecId });
+            }
+            catch (ActorRequirementException)
+            {
+                throw; // czytelna odmowa 403 obsługiwana przez filtr, nie ogólny błąd
             }
             catch (Exception ex)
             {
