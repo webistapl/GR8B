@@ -1,16 +1,33 @@
-﻿using Gr8B.Models;
+using Gr8B.Companies;
+using Gr8B.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace Gr8B.Services
 {
+    /// <summary>
+    /// Listy wyboru. Dane spółkowe są trzymane w pamięci podręcznej wyłącznie przez <see cref="ICompanyCache"/>
+    /// (klucz z spółką, dostęp po weryfikacji członkostwa); jawnie wspólne są tylko słowniki z <see cref="Scopes"/>.
+    /// Nowa lista jest spółkowa, dopóki ktoś nie uzasadni inaczej. Filtrowanie wierszy po DataAreaId dojdzie z TSK-011.
+    /// </summary>
     public class DropdownProvider : IDropdownProvider
     {
-        private readonly AppDbContext _context;
-        private readonly IMemoryCache _cache;
+        /// <summary>Jawna klasyfikacja list: tylko słowniki wspólne dla spółek są Shared.</summary>
+        public static readonly IReadOnlyDictionary<string, CompanyCacheScope> Scopes = new Dictionary<string, CompanyCacheScope>
+        {
+            ["currencies"] = CompanyCacheScope.Shared,
+            ["quotationStatuses"] = CompanyCacheScope.Shared,
+            ["customers"] = CompanyCacheScope.Company,
+            ["paymentTerms"] = CompanyCacheScope.Company,
+            ["deliveryTerms"] = CompanyCacheScope.Company,
+            ["projects"] = CompanyCacheScope.Company,
+            ["salesOrders"] = CompanyCacheScope.Company,
+        };
 
-        public DropdownProvider(AppDbContext context, IMemoryCache cache)
+        private readonly AppDbContext _context;
+        private readonly ICompanyCache _cache;
+
+        public DropdownProvider(AppDbContext context, ICompanyCache cache)
         {
             _context = context;
             _cache = cache;
@@ -18,41 +35,34 @@ namespace Gr8B.Services
 
         public async Task<SelectList> GetCurrencyListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("currencies", () =>
-                _context.CurrencyTables.OrderBy(x => x.CurrencyName).ToListAsync()), "RecId", "CurrencyName", selected);
+                _context.CurrencyTables.AsNoTracking().OrderBy(x => x.CurrencyName).ToListAsync()), "RecId", "CurrencyName", selected);
 
         public async Task<SelectList> GetCustomerListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("customers", () =>
-                _context.CustTables.OrderBy(x => x.CustAlias).ToListAsync()), "RecId", "CustAlias", selected);
+                _context.CustTables.AsNoTracking().OrderBy(x => x.CustAlias).ToListAsync()), "RecId", "CustAlias", selected);
 
         public async Task<SelectList> GetPaymentTermsListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("paymentTerms", () =>
-                _context.PaymentTermsTables.OrderBy(x => x.Name).ToListAsync()), "RecId", "Name", selected);
+                _context.PaymentTermsTables.AsNoTracking().OrderBy(x => x.Name).ToListAsync()), "RecId", "Name", selected);
 
         public async Task<SelectList> GetDeliveryTermsListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("deliveryTerms", () =>
-                _context.DeliveryTerms.OrderBy(x => x.Name).ToListAsync()), "RecId", "Name", selected);
+                _context.DeliveryTerms.AsNoTracking().OrderBy(x => x.Name).ToListAsync()), "RecId", "Name", selected);
 
         public async Task<SelectList> GetProjectListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("projects", () =>
-                _context.ProjTables.OrderBy(x => x.ProjName).ToListAsync()), "RecId", "ProjName", selected);
+                _context.ProjTables.AsNoTracking().OrderBy(x => x.ProjName).ToListAsync()), "RecId", "ProjName", selected);
 
         public async Task<SelectList> GetSalesOrderListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("salesOrders", () =>
-                _context.SalesOrders.OrderBy(x => x.SalesOrderId).ToListAsync()), "RecId", "SalesOrderId", selected);
+                _context.SalesOrders.AsNoTracking().OrderBy(x => x.SalesOrderId).ToListAsync()), "RecId", "SalesOrderId", selected);
 
         public async Task<SelectList> GetQuotationStatusListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("quotationStatuses", () =>
-                _context.SalesQuotationStatuses.OrderBy(x => x.StatusCode).ToListAsync()), "RecId", "StatusCode", selected);
+                _context.SalesQuotationStatuses.AsNoTracking().OrderBy(x => x.StatusCode).ToListAsync()), "RecId", "StatusCode", selected);
 
-        private async Task<List<T>> GetCachedAsync<T>(string cacheKey, Func<Task<List<T>>> factory)
-        {
-            if (_cache.TryGetValue(cacheKey, out List<T> cached))
-                return cached;
-
-            var data = await factory();
-            _cache.Set(cacheKey, data, TimeSpan.FromMinutes(60));
-            return data;
-        }
+        private Task<List<T>> GetCachedAsync<T>(string name, Func<Task<List<T>>> factory)
+            => _cache.GetOrCreateAsync(name, Scopes[name], factory);
     }
 
 }

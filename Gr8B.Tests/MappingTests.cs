@@ -60,7 +60,12 @@ public class MappingTests
     }
 
     // Właściwości celowo nadpisywane regułami profilu (patrz testy szczegółowe poniżej).
-    private static readonly HashSet<string> Ignored = new();
+    private static readonly HashSet<string> Ignored = new()
+    {
+        // Pola autorstwa wypełnia serwer (konto z kontekstu), formularz ich nie ustawia (TSK-003).
+        "ProjTableVM->ProjTable.CreatedBy", "ProjTableVM->ProjTable.CreatedDate",
+        "ProjTableVM->ProjTable.ModifiedBy", "ProjTableVM->ProjTable.ModifiedDate"
+    };
 
     [Fact]
     public void CustTable_without_customer_type_maps_to_viewmodel_with_empty_customer_type()
@@ -117,13 +122,20 @@ public class MappingTests
         var entity = (ProjTable)Sample.Create(typeof(ProjTable));
         var vm = (ProjTableVM)Sample.Create(typeof(ProjTableVM), seed: 7);
         var before = entity;
+        var original = (ProjTable)Sample.Create(typeof(ProjTable));
         Mapper.Map(vm, entity);
         Assert.Same(before, entity);
         foreach (var dp in typeof(ProjTable).GetProperties().Where(p => p.CanWrite && Sample.IsScalar(p.PropertyType)))
         {
             var sp = typeof(ProjTableVM).GetProperties().FirstOrDefault(p => p.Name == dp.Name
                 && Sample.Unwrap(p.PropertyType) == Sample.Unwrap(dp.PropertyType));
-            if (sp != null) Assert.Equal(sp.GetValue(vm), dp.GetValue(entity));
+            if (sp == null) continue;
+            if (Ignored.Contains($"ProjTableVM->ProjTable.{dp.Name}"))
+            {
+                Assert.Equal(dp.GetValue(original), dp.GetValue(entity)); // autor i daty zostają z encji
+                continue;
+            }
+            Assert.Equal(sp.GetValue(vm), dp.GetValue(entity));
         }
     }
 

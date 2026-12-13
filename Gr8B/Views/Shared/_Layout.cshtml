@@ -19,6 +19,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>GR8B - Dashboard</title>
     <partial name="_CsrfToken" />
+    @await Component.InvokeAsync("CompanyContext", new { meta = true })
 
     <!-- Google Fonts + Font Awesome -->
     <link href="https://fonts.googleapis.com/css?family=Nunito:300,400,700&display=swap" rel="stylesheet" />
@@ -58,6 +59,7 @@
 
                     <!-- Topbar Navbar -->
                     <ul class="navbar-nav ml-auto">
+                        <li class="nav-item">@await Component.InvokeAsync("CompanyContext")</li>
                         <!-- ... (pozostała część topbar bez zmian) ... -->
                         <form asp-action="Logout" asp-controller="Account" method="post" class="d-inline">
                             <button type="submit" class="dropdown-item"><i class="fas fa-sign-out-alt"></i> Wyloguj</button>
