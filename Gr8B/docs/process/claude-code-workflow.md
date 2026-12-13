@@ -1,4 +1,4 @@
-# Claude Code — instrukcja pracy nad PR (TSK-058)
+﻿# Claude Code — instrukcja pracy nad PR (TSK-058)
 
 Uzupełnia [CLAUDE.md](../../../CLAUDE.md) i [politykę Git](branch-policy.md). Szablon PR: [.github/pull_request_template.md](../../../.github/pull_request_template.md).
 
@@ -30,4 +30,4 @@ Poprawki po review robisz w tym samym PR i tym samym zakresie. Podaj nowy SHA, t
 
 ## 5. Wymagane checki
 
-Nazwy wymaganych checków w ruleset `master` odpowiadają jobom z `.github/workflows/ci.yml`: `restore, build, test` oraz `PostgreSQL migrations (two isolated instances)`. Włączenie wymogu należy do właściciela repozytorium, dopiero po udanych przebiegach tych jobów.
+Nazwy wymaganych checków w ruleset `master` odpowiadają jobom z `.github/workflows/ci.yml`: `restore, build, test` oraz `PostgreSQL migrations (two isolated instances)`. Wymóg włączono 13 grudnia 2026 na polecenie właściciela po udanych przebiegach obu jobów. Wymagana jest aktualna baza master; źródłem checków jest GitHub Actions (app 15368), bez bypass. Dowód: [required-checks-state.json](required-checks-state.json).
