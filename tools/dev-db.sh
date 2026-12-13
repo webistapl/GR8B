@@ -15,6 +15,7 @@ case "${1:-}" in
     export ConnectionStrings__DefaultConnection="$cs" ConnectionStrings__AuthConnection="$cs"
     cd Gr8B
     dotnet tool restore
+    dotnet restore Gr8B.csproj
     dotnet ef database update --context AuthDbContext
     dotnet ef database update --context AppDbContext ;;
   reset)

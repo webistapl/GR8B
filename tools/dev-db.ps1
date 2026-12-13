@@ -22,6 +22,7 @@ switch ($Command) {
     Push-Location Gr8B
     try {
       dotnet tool restore
+      dotnet restore Gr8B.csproj
       dotnet ef database update --context AuthDbContext
       dotnet ef database update --context AppDbContext
     } finally { Pop-Location; Remove-Item Env:\ConnectionStrings__DefaultConnection, Env:\ConnectionStrings__AuthConnection -ErrorAction SilentlyContinue }
