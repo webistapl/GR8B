@@ -1,102 +1,21 @@
-﻿@model Gr8B.Models.CrmContactPerson
+@model Gr8B.Models.CrmContactPerson
 
 @{
-    ViewData["Title"] = "Details";
+    ViewData["Title"] = "Kontakt";
 }
 
-<h1>Details</h1>
-
+<h1>Kontakt: @Model.FullName</h1>
+<hr />
+<dl class="row">
+    <dt class="col-sm-2">Klient</dt><dd class="col-sm-10">@Model.CustAccountNavigation.CustAlias - @Model.CustAccountNavigation.CustName</dd>
+    <dt class="col-sm-2">E-mail</dt><dd class="col-sm-10">@Model.Email</dd>
+    <dt class="col-sm-2">Telefon</dt><dd class="col-sm-10">@Model.Phone</dd>
+    <dt class="col-sm-2">Stanowisko</dt><dd class="col-sm-10">@Model.PositionNavigation?.PositionName</dd>
+    <dt class="col-sm-2">Dział</dt><dd class="col-sm-10">@Model.DepartmentNavigation?.DepartmentName</dd>
+    <dt class="col-sm-2">Aktywny</dt><dd class="col-sm-10">@(Model.IsActive ? "tak" : "nie")</dd>
+    <dt class="col-sm-2">Główny kontakt</dt><dd class="col-sm-10">@(Model.IsMainContact ? "tak" : "nie")</dd>
+</dl>
 <div>
-    <h4>CrmContactPerson</h4>
-    <hr />
-    <dl class="row">
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.FirstName)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.FirstName)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.LastName)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.LastName)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.FullName)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.FullName)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Email)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Email)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Phone)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Phone)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.IsActive)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.IsActive)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.IsMainContact)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.IsMainContact)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.CreatedDateTime)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.CreatedDateTime)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.CreatedBy)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.CreatedBy)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.ModifiedDateTime)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.ModifiedDateTime)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.ModifiedBy)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.ModifiedBy)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.CustAccountNavigation)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.CustAccountNavigation.RecId)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.DepartmentNavigation)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.DepartmentNavigation.RecId)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.PositionNavigation)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.PositionNavigation.RecId)
-        </dd>
-    </dl>
-</div>
-<div>
-    <a asp-action="Edit" asp-route-id="@Model?.RecId">Edit</a> |
-    <a asp-action="Index">Back to List</a>
+    <a asp-action="Edit" asp-route-id="@Model.RecId">Edytuj</a> |
+    <a asp-action="Index">Wróć do listy</a>
 </div>

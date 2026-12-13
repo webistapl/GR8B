@@ -251,8 +251,16 @@ internal sealed class CrmContactPersonConfiguration : IEntityTypeConfiguration<C
         entity.Property(e => e.LastName).HasMaxLength(100);
         entity.Property(e => e.Phone).HasMaxLength(50);
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmContactPerson_Company");
+
+        // Kontakt i klient są w tej samej spółce: baza odrzuca kontakt wskazujący klienta innej spółki.
         entity.HasOne(d => d.CustAccountNavigation).WithMany(p => p.CrmContactPeople)
-        .HasForeignKey(d => d.CustAccount)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustAccount })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict) // klient z kontaktami nie znika po cichu
         .HasConstraintName("FK_CrmContactPerson_CustTable");
 
         entity.HasOne(d => d.DepartmentNavigation).WithMany(p => p.CrmContactPeople)
@@ -427,6 +435,11 @@ internal sealed class CustTableConfiguration : IEntityTypeConfiguration<CustTabl
         entity.HasKey(e => e.RecId);
 
         entity.ToTable("CustTable");
+
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CustTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CustTable_Company");
 
         entity.Property(e => e.City).HasMaxLength(50);
         entity.Property(e => e.CreatedDateTime)
@@ -1059,10 +1072,17 @@ internal sealed class NumberSequenceConfiguration : IEntityTypeConfiguration<Num
     {
         entity.HasKey(e => e.RecId).HasName("PK__NumberSe__360414DF53227BF2");
 
-        entity.ToTable("NumberSequence");
-
+        // Numerator = (spółka, kod); format, licznik i rok resetu są weryfikowane także przez bazę (TSK-013).
         entity.Property(e => e.Code).HasMaxLength(20);
-        entity.Property(e => e.CompanyId).HasMaxLength(10);
+        entity.Property(e => e.DataAreaId).HasColumnName("DataAreaId").HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasIndex(e => new { e.DataAreaId, e.Code }, "UQ_NumberSequence_Company_Code").IsUnique();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_NumberSequence_Company");
+        entity.ToTable("NumberSequence", t =>
+        {
+            t.HasCheckConstraint("CK_NumberSequence_NextNumber", "\"NextNumber\" >= 1");
+            t.HasCheckConstraint("CK_NumberSequence_Format", "length(btrim(\"Format\")) > 0 AND \"Format\" ~ '\\{#{3,9}\\}'");
+        });
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
@@ -1346,6 +1366,11 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
 
         entity.ToTable("ProjTable", tb => tb.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach"));
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_ProjTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProjTable_Company");
+
         entity.HasIndex(e => e.CustId, "IX_ProjTable_CustId");
 
         entity.HasIndex(e => e.ManagerId, "IX_ProjTable_ManagerId");
@@ -1381,7 +1406,8 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         .HasConstraintName("FK_ProjTable_Currency");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.ProjTables)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_ProjTable_CustTable");
 
         entity.HasOne(d => d.Manager).WithMany(p => p.ProjTables)
@@ -2209,6 +2235,11 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
 
         entity.ToTable("SalesQuotationLine");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationLine_Company");
+
         entity.HasIndex(e => e.ItemId, "IX_SalesQuotationLine_ItemId");
 
         entity.HasIndex(e => e.QuotationId, "IX_SalesQuotationLine_QuotationId");
@@ -2241,7 +2272,8 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
         entity.HasOne(d => d.ModifiedByNavigation).WithMany(p => p.SalesQuotationLineModifiedByNavigations).HasForeignKey(d => d.ModifiedBy);
 
         entity.HasOne(d => d.Quotation).WithMany(p => p.SalesQuotationLines)
-        .HasForeignKey(d => d.QuotationId)
+        .HasForeignKey(d => new { d.DataAreaId, d.QuotationId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationLine_SalesQuotation");
 
         entity.HasOne(d => d.Unit).WithMany(p => p.SalesQuotationLines)
@@ -2275,6 +2307,12 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
 
         entity.ToTable("SalesQuotationTable");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesQuotationTable_DataAreaId_RecId");
+
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
@@ -2296,7 +2334,8 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasConstraintName("FK_SalesQuotationTable_CurrencyTable");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.ClientSetNull)
         .HasConstraintName("FK_SalesQuotationTable_CustTable");
 
@@ -2311,7 +2350,8 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasConstraintName("FK_SalesQuotationTable_PaymentTermsTable");
 
         entity.HasOne(d => d.Project).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.ProjectId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationTable_ProjTable");
 
         entity.HasOne(d => d.SalesOrder).WithMany(p => p.SalesQuotationTables)

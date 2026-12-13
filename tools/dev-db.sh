@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # Lokalna baza deweloperska Gr8B (TSK-055). Komendy: up | migrate | seed | reset --confirm-reset | down
 # Zakres jest stały i NIE zależy od COMPOSE_PROJECT_NAME / COMPOSE_FILE: każde wywołanie Compose dostaje jawnie
 # -p gr8b-dev -f <repo>/docker-compose.yml. Wolumen gr8b-dev-pgdata, baza gr8b_dev na 127.0.0.1.
@@ -15,14 +15,19 @@ port="${GR8B_DEV_DB_PORT:-54320}"
 # Efektywny silnik Dockera: DOCKER_HOST ma pierwszeństwo, w przeciwnym razie endpoint bieżącego kontekstu (także z DOCKER_CONTEXT).
 # Operacje na kontenerach i woluminach są dozwolone tylko lokalnie; zdalny lub nieustalony silnik kończy się odmową.
 require_local_engine() {
+  # Kolejność jak w Docker CLI: DOCKER_CONTEXT ma pierwszeństwo przed DOCKER_HOST, potem bieżący kontekst.
   local host
-  if [ -n "${DOCKER_HOST:-}" ]; then host="$DOCKER_HOST"
-  else host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)" || { echo "Nie można ustalić silnika Dockera (docker context inspect)." >&2; exit 1; }
+  if [ -n "${DOCKER_CONTEXT:-}" ]; then
+    host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$DOCKER_CONTEXT" 2>/dev/null)" || host=""
+  elif [ -n "${DOCKER_HOST:-}" ]; then host="$DOCKER_HOST"
+  else
+    host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)" || host=""
   fi
-  case "$host" in
-    ""|unix://*|npipe://*|tcp://localhost*|tcp://127.0.0.1*|"tcp://[::1]"*) ;;
-    *) echo "Silnik Dockera jest zdalny (${host}). Operacje dev-db są tylko lokalne." >&2; exit 1 ;;
-  esac
+  host="${host//[$' \t\r\n']/}"
+  # Pusty lub nieustalony endpoint jest odrzucany; tcp:// tylko dla dokładnego hosta localhost/127.0.0.1/[::1].
+  if [ -z "$host" ]; then echo "Nie można ustalić silnika Dockera (pusty endpoint)." >&2; exit 1; fi
+  if [[ "$host" =~ ^(unix|npipe):// ]] || [[ "$host" =~ ^tcp://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?/?$ ]]; then return 0; fi
+  echo "Silnik Dockera jest zdalny (${host}). Operacje dev-db są tylko lokalne." >&2; exit 1
 }
 case "${1:-}" in up|down|seed|reset) require_local_engine ;; esac
 case "${1:-}" in
