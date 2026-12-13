@@ -142,7 +142,8 @@ public class PostgreSqlOrderTests
             async Task<IActionResult> Write(string company)
             {
                 await using var app = db.NewApp(user);
-                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company));
+                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company))
+                { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
                 var dto = new Gr8B.DTO.SalesOrderLineEditDto { RecId = id, Qty = 2m, SalesPrice = 10m };
                 return route switch { "EditLine" => await c.EditLine(dto), "SaveLine" => await c.SaveLine(dto), _ => await c.UpdateLineInline(dto) };
             }
