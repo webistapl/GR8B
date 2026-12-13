@@ -251,8 +251,16 @@ internal sealed class CrmContactPersonConfiguration : IEntityTypeConfiguration<C
         entity.Property(e => e.LastName).HasMaxLength(100);
         entity.Property(e => e.Phone).HasMaxLength(50);
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmContactPerson_Company");
+
+        // Kontakt i klient są w tej samej spółce: baza odrzuca kontakt wskazujący klienta innej spółki.
         entity.HasOne(d => d.CustAccountNavigation).WithMany(p => p.CrmContactPeople)
-        .HasForeignKey(d => d.CustAccount)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustAccount })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict) // klient z kontaktami nie znika po cichu
         .HasConstraintName("FK_CrmContactPerson_CustTable");
 
         entity.HasOne(d => d.DepartmentNavigation).WithMany(p => p.CrmContactPeople)

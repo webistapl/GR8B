@@ -76,3 +76,11 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - `SetActive`, `Grant` (istniejący wiersz) i `Revoke` wymagają `version` ze strony: brak tokenu = 400 bez zapisu, nieaktualny token = 409 (porównanie w kodzie i jako `OriginalValue`). Formularze listy spółek i członków odsyłają token wiersza (także cofniętego).
 - Pierwsze nadanie członkostwa (brak wiersza) pozostaje idempotentne i nie wymaga tokenu; równoległy duplikat (23505) kończy się sukcesem.
 - Test `Administrative_actions_require_the_version_of_the_page_and_refuse_stale_forms` wykonuje prawdziwe akcje kontrolera na PostgreSQL (brak tokenu, stara strona po nowszej operacji, aktualny token).
+
+## TSK-015 (wycinek): kontakty klienta w spółce i formularze bez ukrytych RecId
+
+- `CrmContactPerson` należy do spółki (`DataAreaId`, FK do `Company`) i do klienta tej samej spółki: złożony FK `(DataAreaId, CustAccount)` -> `CustTable(DataAreaId, RecId)` (migracja `CompanyOwnedContacts`; zakłada puste tabele kontaktów; usunięcie klienta z kontaktami jest zablokowane, `Restrict`). Token wersji `Version` (xmin).
+- `CrmContactPersonsController` ma `[RequireCompany]`: odczyty i zapisy tylko w bieżącej spółce; lista klientów pokazuje `alias - nazwa` wyłącznie klientów spółki (bez RecId); obcy `CustAccount` jest odrzucany walidacją przed zapisem. Formularz przyjmuje tylko pola edytowalne (spółka, autor i daty ustawia serwer), edycja używa tokenu wersji (konflikt = komunikat, bez nadpisania).
+- Wycofanie kontaktu to dezaktywacja (`DeleteConfirmed` ustawia `IsActive=false`), bez usunięcia wiersza: historia aktywności i szans pozostaje.
+- Formularz klienta nie podstawia już `Country = 1` i `CustomerTypeId = 1`; brak słownika (kraje, rodzaje odbiorców) pokazuje czytelne ostrzeżenie, a brak wyboru rodzaju odbiorcy jest odrzucany.
+- Poza zakresem tego wycinka (wymagają decyzji biznesowych lub kolejnych tasków): wykrywanie duplikatów klientów, przypisanie produktów/usług do spółki oraz rozdział typu towar/usługa od sposobu realizacji, spółkowość aktywności i szans odwołujących się do kontaktu (TSK-016..018). #66/US-008 pozostają otwarte.

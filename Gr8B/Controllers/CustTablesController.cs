@@ -74,6 +74,16 @@ namespace Gr8B.Controllers
         }
 
 
+        /// <summary>Pusty słownik daje czytelną informację na formularzu zamiast domyślnego RecId=1.</summary>
+        private static void AddDictionaryWarnings(CustTableVM vm)
+        {
+            vm.DictionaryWarnings.Clear();
+            if (vm.CountryOptions.Count == 0)
+                vm.DictionaryWarnings.Add("Brak słownika krajów. Poproś administratora o jego uzupełnienie.");
+            if (vm.CustTypeOptions.Count == 0)
+                vm.DictionaryWarnings.Add("Brak słownika rodzajów odbiorców. Nie można zapisać klienta, dopóki administrator go nie uzupełni.");
+        }
+
         // GET: CustTables/Create
         public async Task<IActionResult> Create()
         {
@@ -118,9 +128,9 @@ namespace Gr8B.Controllers
                     .ToList()
             };
 
-            model.Country = 1;
+            // Brak wartości domyślnych RecId (np. 1): użytkownik wybiera z listy, a brak słownika jest jawnie zgłoszony.
             model.IsActive = true;
-            model.CustomerTypeId = 1;
+            AddDictionaryWarnings(model);
 
             return View(model);
         }
@@ -133,6 +143,8 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CustTableVM custTableVM)
         {
+            if (custTableVM.CustomerTypeId <= 0)
+                ModelState.AddModelError(nameof(CustTableVM.CustomerTypeId), "Wybierz rodzaj odbiorcy.");
             if (!ModelState.IsValid)
             {
                 // Jeśli model nie jest poprawny, odśwież dropdowny
@@ -153,6 +165,7 @@ namespace Gr8B.Controllers
                         Text = c.TypeName
                     })
                     .ToList();
+                AddDictionaryWarnings(custTableVM);
 
                 return View(custTableVM);
             }

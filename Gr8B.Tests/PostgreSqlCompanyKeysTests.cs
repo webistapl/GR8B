@@ -289,6 +289,15 @@ public class PostgreSqlCompanyKeysTests
             return proj.RecId;
         }
 
+        public async Task<long> AddContactAsync(string dataAreaId, long custId, string lastName)
+        {
+            await using var app = NewApp();
+            var contact = new CrmContactPerson { DataAreaId = dataAreaId, CustAccount = custId, FirstName = "Jan", LastName = lastName, IsActive = true, CreatedDateTime = DateTime.UtcNow };
+            app.CrmContactPeople.Add(contact);
+            await app.SaveChangesAsync();
+            return contact.RecId;
+        }
+
         public async Task<long> AddQuotationAsync(string dataAreaId, string number, long custId, long? projectId)
         {
             await using var app = NewApp();
