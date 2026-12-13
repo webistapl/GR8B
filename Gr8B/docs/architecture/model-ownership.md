@@ -17,6 +17,8 @@ Baza inwentaryzacji: `d368c69` (master po #128/#129). Lista obejmuje wszystkie 1
 | Bomline | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
 | CompanyConfiguration | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
 | CompanyInfo | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
+| Company | Nowa (TSK-009) | AppDbContext / erp | Spółka z DataAreaId; patrz [company-context.md](../process/company-context.md) |
+| CompanyMembership | Nowa (TSK-009) | AppDbContext / erp | Członkostwo konta (logiczne UserId, bez FK do auth) |
 | ContractTypeDictionary | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
 | CountryTable | Zachować | AppDbContext / erp | Kody słownikowe; wspólny zakres ma być jawny w US-005 |
 | CrmActivityTable | Zachować | AppDbContext / erp | Zachować strukturę; reguły procesu realizują właściwe story |
