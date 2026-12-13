@@ -143,8 +143,12 @@ public class PostgreSqlMigrationTests
         await app.SaveChangesAsync();
         app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
         await app.SaveChangesAsync();
-        app.Companies.Add(new Company { DataAreaId = "TST1", CompanyName = "Duplicate code", CreatedDateTime = utc });
-        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        // Duplikat kodu odrzuca baza (osobny kontekst: DataAreaId jest też kluczem alternatywnym śledzonym przez EF).
+        await using (var duplicate = PostgreSqlModelTests.App(connection))
+        {
+            duplicate.Companies.Add(new Company { DataAreaId = "TST1", CompanyName = "Duplicate code", CreatedDateTime = utc });
+            await Assert.ThrowsAsync<DbUpdateException>(() => duplicate.SaveChangesAsync());
+        }
         app.ChangeTracker.Clear();
         app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
         await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
