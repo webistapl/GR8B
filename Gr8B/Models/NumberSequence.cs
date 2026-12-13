@@ -9,7 +9,8 @@ public partial class NumberSequence
 
     public string Code { get; set; } = null!;
 
-    public string CompanyId { get; set; } = null!;
+    /// <summary>Kod spółki (Company.DataAreaId), do której należy numerator.</summary>
+    public string DataAreaId { get; set; } = null!;
 
     public string Format { get; set; } = null!;
 

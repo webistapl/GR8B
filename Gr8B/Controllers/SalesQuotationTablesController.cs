@@ -199,7 +199,7 @@ namespace Gr8B.Controllers
             salesQuotationTable.ModifiedBy = employeeRecId;
 
             // 🔢 Wygenerowanie numeru QuotationId
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", employeeRecId);
+            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", await _company.CodeAsync(), employeeRecId);
 
             bool alreadyExists = await _context.SalesQuotationTables
                 .AnyAsync(sq => sq.QuotationId == quotationId);

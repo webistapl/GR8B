@@ -176,10 +176,10 @@ public class PostgreSqlActorTests
             await seed.EnsureCompanyAsync("DEV1");
             var priority = new ProjectPrioryty { Code = "CR", Name = "Create test", IsActive = true };
             seed.ProjectPrioryties.Add(priority);
-            if (!await seed.NumberSequences.AnyAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL"))
+            if (!await seed.NumberSequences.AnyAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1"))
                 seed.NumberSequences.Add(new NumberSequence
                 {
-                    Code = "PRJ", CompanyId = "ESL", Format = "PRJ-{####}", NextNumber = 1,
+                    Code = "PRJ", DataAreaId = "DEV1", Format = "PRJ-{####}", NextNumber = 1,
                     LastReset = DateTime.UtcNow, ResetAnnually = false, CreatedDateTime = DateTime.UtcNow
                 });
             await seed.SaveChangesAsync();
@@ -203,7 +203,7 @@ public class PostgreSqlActorTests
             Assert.Equal(AccountId, stored.CreatedBy);
             Assert.Equal(AccountId, stored.ModifiedBy);
             Assert.InRange(stored.CreatedDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
-            var sequence = await read.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL");
+            var sequence = await read.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1");
             Assert.Equal(employee, sequence.ModifiedBy);
             Assert.Equal(2, sequence.NextNumber);
         }
@@ -218,7 +218,7 @@ public class PostgreSqlActorTests
         await using (var verify = db.NewApp())
         {
             Assert.Equal(1, await verify.ProjTables.CountAsync());
-            Assert.Equal(2, (await verify.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL")).NextNumber);
+            Assert.Equal(2, (await verify.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1")).NextNumber);
         }
     }
 

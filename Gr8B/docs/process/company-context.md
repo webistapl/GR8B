@@ -1,4 +1,4 @@
-# Spółki, członkostwo i kontekst (OP-01, TSK-009)
+﻿# Spółki, członkostwo i kontekst (OP-01, TSK-009)
 
 Zakres: [TSK-009 #60](https://github.com/webistapl/GR8B/issues/60), rodzic US-005. Pełny model praw i ekran przydziałów to US-035; propagacja kontekstu do odczytów, cache i zadań to TSK-010; spółkowe klucze i FK to TSK-011.
 
@@ -84,3 +84,19 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Wycofanie kontaktu to dezaktywacja (`DeleteConfirmed` ustawia `IsActive=false`), bez usunięcia wiersza: historia aktywności i szans pozostaje.
 - Formularz klienta nie podstawia już `Country = 1` i `CustomerTypeId = 1`; brak słownika (kraje, rodzaje odbiorców) pokazuje czytelne ostrzeżenie, a brak wyboru rodzaju odbiorcy jest odrzucany.
 - Poza zakresem tego wycinka (wymagają decyzji biznesowych lub kolejnych tasków): wykrywanie duplikatów klientów, przypisanie produktów/usług do spółki oraz rozdział typu towar/usługa od sposobu realizacji, spółkowość aktywności i szans odwołujących się do kontaktu (TSK-016..018). #66/US-008 pozostają otwarte.
+## TSK-013: kontrakt numeracji dokumentów
+
+- Jedyny kontrakt: `INumberSequenceService.GetNextNumberAsync(code, dataAreaId, employeeRecId)`. Usunięto niezaimplementowane przeciążenie `GetNextNumberAsync(string)` i stałą spółkę `ESL`; spółka pochodzi z `ICompanyContext` (projekty, oferty, faktura z zamówienia). Akcja `CreateInvoice` ma `[RequireCompany]`, bo zamówienia nie są jeszcze spółkowe (US-007/US-008).
+- Numerator = para (`DataAreaId`, `Code`): unikalny indeks `UQ_NumberSequence_Company_Code`, FK `FK_NumberSequence_Company`, `CK_NumberSequence_NextNumber` (>= 1) i `CK_NumberSequence_Format` (jeden znacznik licznika). Kolumna `CompanyId` została przemianowana na `DataAreaId` (migracja `NumberSequencePerCompany`; numeratory ze spółką spoza `Company`, np. stare `ESL`, zablokują migrację, co jest zamierzone: dane testowe trzeba przypisać do istniejącej spółki).
+- Format: dokładnie jeden znacznik licznika `{###}`–`{#########}` (szerokość z zerami) oraz opcjonalne znaczniki okresu `{yyyy}`, `{yy}`, `{MM}`, `{dd}`, `{MMdd}`, `{yyyyMMdd}`. Numerator z rocznym resetem musi mieć rok w formacie (inaczej po resecie powstają duplikaty); naruszenie to `NumberSequenceException`, bez zmiany licznika.
+- Rezerwacja numeru jest niezależna od wywołującego (poprawka review #145/#146): jedna instrukcja `UPDATE ... RETURNING` na własnym połączeniu Npgsql, we własnej transakcji i poza ambient `TransactionScope` (`TransactionScopeOption.Suppress`). Nie dotyka trackera ani niezapisanych zmian kontekstu EF wywołującego, nie dołącza do transakcji dokumentu, a licznik jest zawsze świeży z bazy. Wycofanie dokumentu zostawia zużyty numer (luka dopuszczona).
+- Brak numeratora dla spółki lub pusty kod spółki to `NumberSequenceException`: bez numeratora zastępczego. Reset i formatowanie używają jednej chwili (granica roku).
+- Poza zakresem (TSK-014): ponowienia po konflikcie serializacji i test równoległego nadawania numerów. Konfiguracja numeratorów nadal wymaga zasilenia danymi (brak ekranu administracyjnego); decyzja o danych początkowych należy do właściciela.
+
+## TSK-014: współbieżność numeracji
+
+- Rezerwacja numeru (patrz TSK-013) to jedna instrukcja `UPDATE ... RETURNING` na własnym połączeniu i w krótkiej transakcji `READ COMMITTED`. Blokada wiersza numeratora ustawia równoległe żądania tej samej spółki i kodu w kolejkę (bez konfliktów serializacji), a numeratory różnych spółek się nie blokują. Rezerwacja nie korzysta z kontekstu EF wywołującego ani z jego transakcji (także ambient `TransactionScope`), więc nie gubi niezapisanych zmian dokumentu i nie widzi starego, śledzonego licznika.
+- Chwilowe błędy PostgreSQL (`40001` serializacja, `40P01` zakleszczenie) powtarzają całą rezerwację do `MaxAttempts` = 5 razy z krótkim, rosnącym opóźnieniem; po wyczerpaniu błąd wraca do wywołującego, a licznik się nie zmienia. Inne błędy nie są ponawiane.
+- **Luki są jawnie dopuszczone.** Numer zużyty przez żądanie, którego dokument się nie zapisał (wycofany `TransactionScope`) albo którego odpowiedź zginęła, pozostaje zużyty; ponowienie żądania dostaje kolejny numer. Numerator nie zapewnia idempotencji dokumentu: unikanie zdublowanych dokumentów przy ponowieniu formularza wymaga osobnej decyzji (kryterium US-007 nr 3 pozostaje otwarte).
+- Reset roczny pod obciążeniem następuje jeden raz (pierwsze żądanie po zmianie roku), bez duplikatów `001`.
+- Testy `PostgreSqlNumberConcurrencyTests`: 40 równoległych wywołań dla dwóch spółek (unikalne numery 1..20 w każdej, bez luk), reset roczny pod obciążeniem, wstrzyknięte błędy 40001/40P01 (ponowienie, wyczerpanie prób, brak ponowienia innych błędów). Niezależność od trackera, niezapisanych zmian i ambient transakcji oraz realny `SalesInvoiceService` są w `PostgreSqlNumberSequenceTests`.

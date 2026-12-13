@@ -257,7 +257,7 @@ namespace Gr8B.Controllers
             
 
             // 🔢 Wygenerowanie ProjId
-            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", "ESL", employeeRecId);
+            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", await _company.CodeAsync(), employeeRecId);
 
             // ✅ Sprawdzenie unikalności wygenerowanego numeru (na wypadek kolizji)
             bool idExists = await _context.ProjTables

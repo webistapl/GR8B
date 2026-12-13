@@ -1072,10 +1072,17 @@ internal sealed class NumberSequenceConfiguration : IEntityTypeConfiguration<Num
     {
         entity.HasKey(e => e.RecId).HasName("PK__NumberSe__360414DF53227BF2");
 
-        entity.ToTable("NumberSequence");
-
+        // Numerator = (spółka, kod); format, licznik i rok resetu są weryfikowane także przez bazę (TSK-013).
         entity.Property(e => e.Code).HasMaxLength(20);
-        entity.Property(e => e.CompanyId).HasMaxLength(10);
+        entity.Property(e => e.DataAreaId).HasColumnName("DataAreaId").HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasIndex(e => new { e.DataAreaId, e.Code }, "UQ_NumberSequence_Company_Code").IsUnique();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_NumberSequence_Company");
+        entity.ToTable("NumberSequence", t =>
+        {
+            t.HasCheckConstraint("CK_NumberSequence_NextNumber", "\"NextNumber\" >= 1");
+            t.HasCheckConstraint("CK_NumberSequence_Format", "length(btrim(\"Format\")) > 0 AND \"Format\" ~ '\\{#{3,9}\\}'");
+        });
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");

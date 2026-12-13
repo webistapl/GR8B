@@ -23,14 +23,17 @@ namespace Gr8B.Controllers
         private readonly ISalesInvoiceService _salesInvoiceService;
         private readonly ILogger<SalesOrdersController> _logger;
         private readonly IUserContextService _userContext;
+        private readonly Gr8B.Companies.ICompanyContext _company;
 
         public SalesOrdersController(
             AppDbContext context,
             IMapper mapper,
             ISalesInvoiceService salesInvoiceService,
             ILogger<SalesOrdersController> logger,
-            IUserContextService userContext)
+            IUserContextService userContext,
+            Gr8B.Companies.ICompanyContext company)
         {
+            _company = company;
             _userContext = userContext;
             _context = context;
             _mapper = mapper;
@@ -482,6 +485,7 @@ namespace Gr8B.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Gr8B.Companies.RequireCompany] // numeracja faktury wymaga jawnej spółki; zamówienia nie są jeszcze spółkowe (US-007/008)
         public async Task<IActionResult> CreateInvoice(long salesOrderId)
         {
             try
@@ -494,7 +498,7 @@ namespace Gr8B.Controllers
 
                 var userId = await GetCurrentEmployeeIdAsync();
 
-                var result = await _salesInvoiceService.CreateInvoiceFromSalesOrderAsync(salesOrderId, userId);
+                var result = await _salesInvoiceService.CreateInvoiceFromSalesOrderAsync(salesOrderId, userId, await Gr8B.Companies.CompanyScope.CodeAsync(_company));
 
                 if (!result.IsSuccess)
                 {
