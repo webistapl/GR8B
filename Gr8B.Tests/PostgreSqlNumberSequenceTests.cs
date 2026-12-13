@@ -169,15 +169,16 @@ public class PostgreSqlNumberSequenceTests
             (order1, order2, order3) = (o1.RecId, o2.RecId, o3.RecId);
         }
 
+        var errors = new List<string>();
         async Task<Gr8B.Engine.ServiceResult<SalesInvoiceTable>> Create(long orderId)
         {
             await using var app = db.NewApp();
-            var service = new Gr8B.Engine.SalesInvoiceService(app, Microsoft.Extensions.Logging.Abstractions.NullLogger<Gr8B.Engine.SalesInvoiceService>.Instance, new NumberSequenceService(app));
+            var service = new Gr8B.Engine.SalesInvoiceService(app, new CapturingLogger<Gr8B.Engine.SalesInvoiceService>(errors), new NumberSequenceService(app));
             return await service.CreateInvoiceFromSalesOrderAsync(orderId, employee, "DEV1");
         }
 
         var first = await Create(order1);
-        Assert.True(first.IsSuccess, first.ErrorMessage);
+        Assert.True(first.IsSuccess, string.Join(" | ", errors));
         Assert.Equal("SO-0001", first.Data.InvoiceId);
 
         // Dokument nie powstaje (błąd po nadaniu numeru, zapis w scope wycofany), numer 2 pozostaje zużyty.
@@ -187,6 +188,19 @@ public class PostgreSqlNumberSequenceTests
             Assert.False(await read.SalesInvoiceTables.AnyAsync(i => i.SalesOrderId == order2));
 
         var third = await Create(order3);
-        Assert.True(third.IsSuccess, third.ErrorMessage);
+        Assert.True(third.IsSuccess, string.Join(" | ", errors));
         Assert.Equal("SO-0003", third.Data.InvoiceId);
-    }}
+    }
+
+    private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        private readonly List<string> _sink;
+        public CapturingLogger(List<string> sink) => _sink = sink;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception != null) _sink.Add(exception.GetType().Name + ": " + exception.Message + " -> " + exception.InnerException?.Message);
+        }
+    }
+}
