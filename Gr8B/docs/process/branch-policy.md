@@ -1,4 +1,4 @@
-# Gr8B — gałęzie, PR i worktrees
+﻿# Gr8B — gałęzie, PR i worktrees
 
 Status: zasady zaakceptowane przez użytkownika 12 grudnia 2026. Faktycznie zastosowane ustawienia GitHub i wynik weryfikacji są zapisane w [github-branch-state.json](github-branch-state.json).
 
@@ -39,7 +39,7 @@ Docelowy aktywny ruleset obejmuje refs/heads/master:
 
 **Obecnie wymaganych formalnych approvals: 0.** Oba narzędzia korzystają z konta właściciela, a autor nie może formalnie zatwierdzić własnego PR. Review Codexa jest udokumentowanym wynikiem merytorycznym; nie udajemy zatwierdzenia przez drugą osobę. Po dodaniu odrębnego uprawnionego reviewera można zmienić wymóg.
 
-**Wymagane checki CI zostaną dodane po wykonaniu US-029** i pierwszym poprawnym uruchomieniu właściwych workflow. Nie wskazujemy nieistniejących checków. Dzisiaj build i testy są dowodami w PR; dopóki nie ma CI, GitHub nie weryfikuje ich automatycznie.
+**Wymagane checki CI są aktywne od 13 grudnia 2026:** `restore, build, test` oraz `PostgreSQL migrations (two isolated instances)`. Ruleset wymaga aktualnej bazy master i sukcesu obu checków wystawionych przez GitHub Actions (app 15368); nie ma wyjątków bypass. Stan potwierdzono odczytem API po konfiguracji w TSK-058: [dowód](required-checks-state.json). Poprzedni github-branch-state.json pozostaje historycznym zapisem konfiguracji z 12 grudnia.
 
 Ruleset nie zastępuje kryteriów odbioru, merytorycznego review ani decyzji właściciela o merge. Administrator może zmienić konfigurację repozytorium; nie traktujemy jej jako izolacji od właściciela konta.
 
@@ -84,4 +84,4 @@ Każdy worktree ma własne artefakty builda. Współbieżne uruchomienia wymagaj
 
 ## 5. Powiązanie z instrukcjami i backlogiem
 
-Wspólne reguły są w głównym AGENTS.md, przebieg odbioru w TASKS.md, a szablon nowego PR w .github/pull_request_template.md. Prawdziwy stan zadań pozostaje w GitHub. Ta konfiguracja nie kończy US-029: workflow, testy i późniejsze wymagane checki nadal wymagają osobnej realizacji.
+Wspólne reguły są w głównym AGENTS.md, przebieg odbioru w TASKS.md, a szablon nowego PR w .github/pull_request_template.md. Prawdziwy stan zadań pozostaje w GitHub. Konfiguracja checków nie oznacza odbioru całej US-029; kryteria, dowody zmian schematu i review pozostają wymagane.

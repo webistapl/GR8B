@@ -30,9 +30,13 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<Bomline> Bomlines { get; set; }
 
+    public virtual DbSet<Company> Companies { get; set; }
+
     public virtual DbSet<CompanyConfiguration> CompanyConfigurations { get; set; }
 
     public virtual DbSet<CompanyInfo> CompanyInfos { get; set; }
+
+    public virtual DbSet<CompanyMembership> CompanyMemberships { get; set; }
 
     public virtual DbSet<ContractTypeDictionary> ContractTypeDictionaries { get; set; }
 

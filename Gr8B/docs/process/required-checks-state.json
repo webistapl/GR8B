@@ -1,0 +1,40 @@
+﻿{
+    "scope":  "TSK-058: required CI checks; historical branch-state evidence retained",
+    "evidenceRun":  "https://github.com/webistapl/GR8B/actions/runs/49042175882",
+    "rulesetId":  29356706,
+    "enforcement":  "active",
+    "bypassActors":  [
+
+                     ],
+    "repository":  "webistapl/GR8B",
+    "requiredChecks":  [
+                           {
+                               "type":  "required_status_checks",
+                               "parameters":  {
+                                                  "strict_required_status_checks_policy":  true,
+                                                  "do_not_enforce_on_create":  false,
+                                                  "required_status_checks":  [
+                                                                                 {
+                                                                                     "context":  "restore, build, test",
+                                                                                     "integration_id":  15368
+                                                                                 },
+                                                                                 {
+                                                                                     "context":  "PostgreSQL migrations (two isolated instances)",
+                                                                                     "integration_id":  15368
+                                                                                 }
+                                                                             ]
+                                              }
+                           }
+                       ],
+    "conditions":  {
+                       "ref_name":  {
+                                        "exclude":  [
+
+                                                    ],
+                                        "include":  [
+                                                        "refs/heads/master"
+                                                    ]
+                                    }
+                   },
+    "verifiedAtUtc":  "2026-12-13T08:17:15.7045569Z"
+}

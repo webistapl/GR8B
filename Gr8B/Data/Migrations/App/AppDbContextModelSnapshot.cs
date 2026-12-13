@@ -168,8 +168,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<long>("ChangedBy")
+                    b.Property<long?>("ChangedBy")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ChangedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
 
                     b.Property<string>("ChangedByName")
                         .HasMaxLength(100)
@@ -203,6 +207,8 @@ namespace Gr8B.Data.Migrations.App
                         .IsDescending();
 
                     b.HasIndex(new[] { "ChangedBy" }, "IX_AuditLogs_ChangedBy");
+
+                    b.HasIndex(new[] { "ChangedByAccountId" }, "IX_AuditLogs_ChangedByAccountId");
 
                     b.HasIndex(new[] { "EntityType", "EntityId" }, "IX_AuditLogs_Entity");
 
@@ -269,6 +275,43 @@ namespace Gr8B.Data.Migrations.App
                         .HasName("PK__BOMLine__360414DF69887798");
 
                     b.ToTable("BOMLine", "erp");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.Company", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "DataAreaId" }, "UQ_Company_DataAreaId")
+                        .IsUnique();
+
+                    b.ToTable("Company", "erp");
                 });
 
             modelBuilder.Entity("Gr8B.Models.CompanyConfiguration", b =>
@@ -371,6 +414,40 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("CompanyInfo", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.CompanyMembership", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("CompanyRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTime?>("RevokedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_CompanyMembership_UserId");
+
+                    b.HasIndex(new[] { "CompanyRecId", "UserId" }, "UQ_CompanyMembership_Company_User")
+                        .IsUnique();
+
+                    b.ToTable("CompanyMembership", "erp");
+                });
+
             modelBuilder.Entity("Gr8B.Models.ContractTypeDictionary", b =>
                 {
                     b.Property<int>("ContractTypeId")
@@ -434,6 +511,10 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("CreatedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<DateTime?>("CreatedDateTime")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -450,6 +531,10 @@ namespace Gr8B.Data.Migrations.App
 
                     b.Property<long?>("ModifiedBy")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ModifiedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
 
                     b.Property<DateTime?>("ModifiedDateTime")
                         .HasColumnType("timestamp with time zone");
@@ -5643,6 +5728,18 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("WorkCenterResource", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.CompanyMembership", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", "Company")
+                        .WithMany("Memberships")
+                        .HasForeignKey("CompanyRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CompanyMembership_Company");
+
+                    b.Navigation("Company");
+                });
+
             modelBuilder.Entity("Gr8B.Models.CrmActivityTable", b =>
                 {
                     b.HasOne("Gr8B.Models.CrmActivityTypeTable", "ActivityType")
@@ -6660,6 +6757,11 @@ namespace Gr8B.Data.Migrations.App
             modelBuilder.Entity("Gr8B.Models.AttachmentFileType", b =>
                 {
                     b.Navigation("InvoiceAttachments");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.Company", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("Gr8B.Models.CrmActivityTypeTable", b =>
