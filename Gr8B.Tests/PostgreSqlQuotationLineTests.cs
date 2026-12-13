@@ -131,4 +131,87 @@ public class PostgreSqlQuotationLineTests
         await using var read = db.NewApp();
         Assert.Equal(1, await read.SalesQuotationLines.CountAsync(l => l.QuotationId == locked));
     }
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A", false)]
+    [InlineData("GR8B_POSTGRES_TEST_A", true)]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Concurrent_header_change_rolls_back_the_entire_line_write(string variable, bool update)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        var q = await db.AddQuotationAsync("DEV1", "STATUS-RACE", f.Cust1, null);
+        long nonWorkingStatus;
+        await using (var read = db.NewApp()) nonWorkingStatus = (await read.SalesQuotationTables.SingleAsync(x => x.RecId == q)).SalesQuotationStatus;
+        await db.MakeEditableAsync(q);
+        var item = await db.ItemAsync();
+        var id = update ? await db.AddLineAsync("DEV1", q, 1) : 0;
+        uint? version = null;
+        if (update) { await using var read = db.NewApp(); version = (await read.SalesQuotationLines.SingleAsync(l => l.RecId == id)).Version; }
+        // Interceptor zmienia status po sprawdzeniu ROB, przed pierwszym zapisem ? bez sleep.
+        var hook = new BeforeWrite(async () =>
+        {
+            await using var other = db.NewApp();
+            var header = await other.SalesQuotationTables.SingleAsync(x => x.RecId == q);
+            header.SalesQuotationStatus = nonWorkingStatus;
+            await other.SaveChangesAsync();
+        });
+        await using (var app = db.NewApp(user, hook))
+        {
+            var c = new SalesQuotationLinesController(app, new FixedCompanyContext("DEV1"), user);
+            var input = new SalesQuotationLineInput { ItemId = item, Qty = 2m, SalesPrice = 10m, Version = version };
+            Assert.IsType<ConflictObjectResult>(update ? await c.Update(q, id, input) : await c.Add(q, input));
+        }
+        await using var verify = db.NewApp();
+        Assert.Equal(nonWorkingStatus, (await verify.SalesQuotationTables.SingleAsync(x => x.RecId == q)).SalesQuotationStatus);
+        if (update) Assert.Equal(1m, (await verify.SalesQuotationLines.SingleAsync(l => l.RecId == id)).SalesQty);
+        else Assert.False(await verify.SalesQuotationLines.AnyAsync(l => l.QuotationId == q));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Existing_inactive_item_is_preserved_but_cannot_be_assigned_to_a_new_line(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        var q = await db.AddQuotationAsync("DEV1", "INACTIVE-ITEM", f.Cust1, null);
+        await db.MakeEditableAsync(q);
+        var id = await db.AddLineAsync("DEV1", q, 1);
+        var item = await db.ItemAsync();
+        uint version;
+        await using (var edit = db.NewApp())
+        {
+            (await edit.InventTables.SingleAsync(i => i.RecId == item)).IsActive = false;
+            await edit.SaveChangesAsync();
+            version = (await edit.SalesQuotationLines.SingleAsync(l => l.RecId == id)).Version;
+        }
+        await using (var app = db.NewApp(user))
+        {
+            var c = new SalesQuotationLinesController(app, new FixedCompanyContext("DEV1"), user);
+            var input = new SalesQuotationLineInput { ItemId = item, Qty = 2m, SalesPrice = 10m, Version = version };
+            Assert.IsType<BadRequestObjectResult>(await c.Add(q, input));
+            Assert.IsType<JsonResult>(await c.Update(q, id, input));
+        }
+        await using var verify = db.NewApp();
+        var line = await verify.SalesQuotationLines.SingleAsync(l => l.RecId == id);
+        Assert.Equal(item, line.ItemId);
+        Assert.Equal(2m, line.SalesQty);
+    }
+
+    private sealed class BeforeWrite(Func<Task> action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await action();
+            return result;
+        }
+    }
+
 }
