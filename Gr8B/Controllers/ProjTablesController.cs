@@ -76,7 +76,7 @@ namespace Gr8B.Controllers
                     Selected = (statusFilter.HasValue && c.RecId == statusFilter.Value)
                 }).ToListAsync();
 
-            ViewBag.CustomerList = await _context.CustTables
+            ViewBag.CustomerList = await (await OwnCustomersAsync())
                 .Select(c => new SelectListItem
                 {
                     Value = c.RecId.ToString(),
@@ -137,7 +137,7 @@ namespace Gr8B.Controllers
         {
             var vm = new ProjTableVM
             {
-                CustomerOptions = await _context.CustTables
+                CustomerOptions = await (await OwnCustomersAsync())
                     .OrderBy(c => c.CustName)
                     .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                     .ToListAsync(),
@@ -186,7 +186,7 @@ namespace Gr8B.Controllers
 
         public async Task<IActionResult> GetCustomers(string term)
         {
-            var customers = await _context.CustTables
+            var customers = await (await OwnCustomersAsync())
                 .Where(c => c.IsActive && (c.CustName.Contains(term) || c.CustAlias.Contains(term)))
                 .Select(c => new {
                     recId = c.RecId,
@@ -232,6 +232,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ProjTableVM model)
         {
+            await CustomerBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
@@ -292,9 +293,21 @@ namespace Gr8B.Controllers
             return Json(!exists); // true = dostępna
         }
 
+        /// <summary>Klienci bieżącej spółki: jedyne źródło list wyboru i walidacji CustId.</summary>
+        private async Task<IQueryable<CustTable>> OwnCustomersAsync() => _context.CustTables.InCompany(await _company.CodeAsync());
+
+        /// <summary>Klient wskazany w formularzu musi należeć do bieżącej spółki (baza egzekwuje to złożonym FK).</summary>
+        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model)
+        {
+            if (!model.CustId.HasValue) return true;
+            if (await (await OwnCustomersAsync()).AnyAsync(c => c.RecId == model.CustId.Value)) return true;
+            ModelState.AddModelError(nameof(ProjTableVM.CustId), "Wybrany klient nie istnieje w bieżącej spółce.");
+            return false;
+        }
+
         private async Task PrepareDropdownsAsync(ProjTableVM vm)
         {
-            vm.CustomerOptions = await _context.CustTables
+            vm.CustomerOptions = await (await OwnCustomersAsync())
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                 .ToListAsync();
 
@@ -361,6 +374,7 @@ namespace Gr8B.Controllers
             if (id != model.RecId)
                 return NotFound();
 
+            await CustomerBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);

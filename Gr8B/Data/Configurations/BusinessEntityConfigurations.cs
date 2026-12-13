@@ -1391,7 +1391,8 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         .HasConstraintName("FK_ProjTable_Currency");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.ProjTables)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_ProjTable_CustTable");
 
         entity.HasOne(d => d.Manager).WithMany(p => p.ProjTables)

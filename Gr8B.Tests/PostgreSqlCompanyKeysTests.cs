@@ -145,6 +145,52 @@ public class PostgreSqlCompanyKeysTests
         Assert.Equal(f.Cust2, (await verify.SalesQuotationTables.SingleAsync(q => q.RecId == quotation2)).CustId);
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Project_customer_must_belong_to_the_same_company_in_lookup_application_and_database(string variable)
+    {
+        await using var db = await TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+
+        // Baza: projekt spółki DEV1 z klientem DEV1 oraz bez klienta działa; klient innej spółki jest odrzucony.
+        await db.AddProjectAsync("DEV1", "OWN-1", f.Cust1);
+        await db.AddProjectAsync("DEV2", "OWN-2", null);
+        var foreign = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddProjectAsync("DEV2", "BAD-1", f.Cust1));
+        Assert.Equal("FK_ProjTable_CustTable", ((PostgresException)foreign.InnerException!).ConstraintName);
+        var missing = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddProjectAsync("DEV1", "BAD-2", 0));
+        Assert.Equal("23503", ((PostgresException)missing.InnerException!).SqlState);
+
+        var own2 = await db.AddProjectAsync("DEV2", "OWN-3", f.Cust2);
+        await using var app = db.NewApp();
+        ProjTablesController In(string company) => new(app, new NumberSequenceService(app), null!, null!, new FixedCompanyContext(company));
+
+        // Lookup: formularz i wyszukiwarka spółki DEV2 nie pokazują klienta DEV1 (ani jego nazwy), DEV1 widzi własnego.
+        var create2 = Assert.IsType<ViewResult>(await In("DEV2").Create());
+        Assert.Equal(new[] { "C2" }, Assert.IsType<Gr8B.ViewModels.ProjTableVM>(create2.Model).CustomerOptions!.Select(o => o.Text).ToArray());
+        var json2 = System.Text.Json.JsonSerializer.Serialize(Assert.IsType<JsonResult>(await In("DEV2").GetCustomers("C")).Value);
+        Assert.Contains("C2", json2);
+        Assert.DoesNotContain("C1", json2);
+        var create1 = Assert.IsType<ViewResult>(await In("DEV1").Create());
+        Assert.Equal(new[] { "C1" }, Assert.IsType<Gr8B.ViewModels.ProjTableVM>(create1.Model).CustomerOptions!.Select(o => o.Text).ToArray());
+
+        // Aplikacja: podstawienie CustId klienta DEV1 w spółce DEV2 jest odrzucone przed zapisem (Create i Edit).
+        var createController = In("DEV2");
+        var posted = new Gr8B.ViewModels.ProjTableVM { ProjName = "Podstawiony", CustId = f.Cust1, IsActive = true };
+        var createResult = Assert.IsType<ViewResult>(await createController.Create(posted));
+        Assert.False(createController.ModelState.IsValid);
+        Assert.Contains(nameof(Gr8B.ViewModels.ProjTableVM.CustId), createController.ModelState.Keys);
+        Assert.DoesNotContain("C1", Assert.IsType<Gr8B.ViewModels.ProjTableVM>(createResult.Model).CustomerOptions!.Select(o => o.Text));
+
+        var editController = In("DEV2");
+        var editPosted = new Gr8B.ViewModels.ProjTableVM { RecId = own2, ProjName = "Project OWN-3", CustId = f.Cust1, IsActive = true };
+        Assert.IsType<ViewResult>(await editController.Edit(own2, editPosted));
+        Assert.False(editController.ModelState.IsValid);
+
+        await using var verify = db.NewApp();
+        Assert.Equal(f.Cust2, (await verify.ProjTables.SingleAsync(p => p.RecId == own2)).CustId);
+        Assert.False(await verify.ProjTables.AnyAsync(p => p.ProjName == "Podstawiony"));
+    }
     private sealed class EmptyDropdowns : Gr8B.Services.IDropdownProvider
     {
         private static Microsoft.AspNetCore.Mvc.Rendering.SelectList Empty() => new(Array.Empty<object>());
@@ -164,7 +210,7 @@ public class PostgreSqlCompanyKeysTests
         private readonly NpgsqlConnectionStringBuilder _server;
         private readonly string _name;
         private readonly string _connection;
-        private long _currency, _status, _type;
+        private long _currency, _status, _type, _priority;
         private int _seq;
 
         private TemporaryDb(NpgsqlConnectionStringBuilder server, string name)
@@ -214,6 +260,7 @@ public class PostgreSqlCompanyKeysTests
             var priority = new ProjectPrioryty { Code = "CK", Name = "Company keys", IsActive = true };
             app.Add(priority);
             await app.SaveChangesAsync();
+            _priority = priority.RecId;
             var cust1 = await AddCustomerAsync("DEV1", "C1");
             var cust2 = await AddCustomerAsync("DEV2", "C2");
             var proj = new ProjTable { DataAreaId = "DEV1", ProjId = "P-1", ProjName = "Project 1", CreatedDate = DateTime.UtcNow, ProjPriority = priority.RecId };
@@ -229,6 +276,15 @@ public class PostgreSqlCompanyKeysTests
             app.CustTables.Add(cust);
             await app.SaveChangesAsync();
             return cust.RecId;
+        }
+
+        public async Task<long> AddProjectAsync(string dataAreaId, string id, long? custId)
+        {
+            await using var app = NewApp();
+            var proj = new ProjTable { DataAreaId = dataAreaId, ProjId = id, ProjName = "Project " + id, CreatedDate = DateTime.UtcNow, ProjPriority = _priority, CustId = custId };
+            app.ProjTables.Add(proj);
+            await app.SaveChangesAsync();
+            return proj.RecId;
         }
 
         public async Task<long> AddQuotationAsync(string dataAreaId, string number, long custId, long? projectId)

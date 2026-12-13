@@ -57,3 +57,9 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Migracja `CompanyOwnedDocuments` dodaje wymagane `DataAreaId`. Stosuj ją na pustych tabelach (baza od zera, bez danych biznesowych); tabele z wierszami muszą wcześniej dostać jawny kod spółki, inaczej klucz obcy odrzuci zmianę. Kolumna `xmin` nie jest tworzona migracją (kolumna systemowa).
 - Poza zakresem: unikalność numerów (ProjId, nazwa projektu, QuotationId) nadal jest globalna, a numeracja używa stałej spółki `ESL` (TSK-013/014); pozostałe tabele z `CustId`/`ProjId` (zamówienia, faktury, aktywności CRM itd.) czekają na kolejne taski US-006.
 - Dowody: `PostgreSqlCompanyKeysTests` (dwie spółki w jednej bazie: odrzucenie obcych i brakujących powiązań przez bazę, konflikt wersji na poziomie EF i kontrolera, zawężenie kontrolera do spółki i odmowa obcego klienta), uruchamiane w jobie CI PostgreSQL.
+
+### Poprawka review #143: projekt i klient w jednej spółce
+
+- `FK_ProjTable_CustTable` jest złożony `(DataAreaId, CustId)` -> `CustTable(DataAreaId, RecId)`; baza odrzuca projekt wskazujący klienta innej spółki (migracja `ProjectCustomerSameCompany`).
+- `ProjTablesController`: listy klientów (formularz, filtr, wyszukiwarka `GetCustomers`) pochodzą wyłącznie z bieżącej spółki; `Create`/`Edit` odrzucają obcy `CustId` błędem walidacji przed zapisem.
+- Test PostgreSQL `Project_customer_must_belong_to_the_same_company_in_lookup_application_and_database` (dwie spółki w jednej bazie).
