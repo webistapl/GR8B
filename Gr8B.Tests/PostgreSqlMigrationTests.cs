@@ -1,4 +1,6 @@
-using Gr8B.Controllers;
+﻿using Gr8B.Controllers;
+using Gr8B.Engine;
+using Microsoft.AspNetCore.Http;
 using Gr8B.Models;
 using Gr8B.ViewModels;
 using Microsoft.AspNetCore.Mvc;
@@ -42,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Single(await app.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(4, (await app.Database.GetAppliedMigrationsAsync()).Count());
         Assert.False(auth.Database.HasPendingModelChanges());
         Assert.False(app.Database.HasPendingModelChanges());
 
@@ -109,27 +111,64 @@ public class PostgreSqlMigrationTests
         var type = new InventTypeTable { TypeCode = "TST", TypeName = "Test type", IsActive = true };
         app.AddRange(currency, unit, vendor, group, type);
         await app.SaveChangesAsync();
-        var controller = new InventTablesController(app, null!, null!);
-        var created = controller.Create(new InventCreateVM { Invent = new InventTableVM {
+        // Wykonawca: konto Identity o nienumerycznym id (tekst) i odrębnie pracownik (RecId), bez HttpContext.
+        var account = new Actor("9f1c2d3e-ab12-4c5d-8e9f-0a1b2c3d4e5f", "tester@example.test");
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var actorScope = userContext.BeginScope(account, employee.RecId);
+        var controller = new InventTablesController(app, null!, null!, userContext);
+        var created = await controller.Create(new InventCreateVM { Invent = new InventTableVM {
             ItemId = "TSK8-ITEM", ItemName = "Probe", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
             VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1.2345m } });
         Assert.IsType<RedirectToActionResult>(created);
         app.ChangeTracker.Clear();
         var item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
         Assert.Equal(DateTimeKind.Utc, item.CreatedDateTime!.Value.Kind);
+        Assert.Equal(employee.RecId, item.CreatedBy);
         Assert.InRange(item.CreatedDateTime!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
-        Assert.IsType<RedirectToActionResult>(controller.ToggleStatus(item.RecId));
+        Assert.IsType<RedirectToActionResult>(await controller.ToggleStatus(item.RecId));
         app.ChangeTracker.Clear();
         item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
         Assert.False(item.IsActive);
         Assert.Equal(DateTimeKind.Utc, item.ModifiedDateTime!.Value.Kind);
+        Assert.Equal(employee.RecId, item.ModifiedBy);
         var audit = await app.AuditLogs.SingleAsync(a => a.EntityType == "InventTable" && a.EntityId == item.RecId);
         Assert.Equal(DateTimeKind.Utc, audit.ChangeDate.Kind);
+        Assert.Equal(employee.RecId, audit.ChangedBy);
+        Assert.Equal(account.AccountId, audit.ChangedByAccountId);
         Assert.InRange(audit.ChangeDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+        // TSK-009: companies and memberships. DataAreaId is unique, a user has one membership row per company,
+        // membership is a logical reference to auth (no FK across schemas) and revocation keeps the row.
+        var company = new Company { DataAreaId = "TST1", CompanyName = "Test company", IsActive = true, CreatedDateTime = utc };
+        app.Companies.Add(company);
+        await app.SaveChangesAsync();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
+        await app.SaveChangesAsync();
+        app.Companies.Add(new Company { DataAreaId = "TST1", CompanyName = "Duplicate code", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = long.MaxValue, UserId = "orphan", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        var revoked = await app.CompanyMemberships.SingleAsync();
+        revoked.RevokedDateTime = DateTime.UtcNow;
+        await app.SaveChangesAsync();
+        app.ChangeTracker.Clear();
+        Assert.Equal(DateTimeKind.Utc, (await app.CompanyMemberships.SingleAsync()).RevokedDateTime!.Value.Kind);
+        Assert.Equal(0, await Count("SELECT count(*) FROM information_schema.table_constraints WHERE constraint_schema='erp' AND table_name='CompanyMembership' AND constraint_type='FOREIGN KEY' AND constraint_name <> 'FK_CompanyMembership_Company'"));
         // Rolling back auth must not remove or alter the business row.
         await auth.GetService<IMigrator>().MigrateAsync("0");
         Assert.Equal(1, await app.Employees.CountAsync());
         await auth.Database.MigrateAsync();
         Assert.Empty(await auth.Users.ToListAsync());
     }
+}
+
+/// <summary>Brak powiązań z pracownikami: wykonawca w testach jest podawany jawnie przez BeginScope.</summary>
+internal sealed class NoEmployeeLinks : IEmployeeLinkStore
+{
+    public Task<IReadOnlyList<long>> FindActiveEmployeeIdsAsync(string accountId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<long>>(Array.Empty<long>());
 }

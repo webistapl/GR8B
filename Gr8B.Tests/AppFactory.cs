@@ -22,10 +22,12 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     public CountingMenuService Menu { get; } = new();
 
     private readonly bool _withProbe;
+    private readonly Action<IServiceCollection>? _configure;
 
-    public AppFactory(bool withProbe = false)
+    public AppFactory(bool withProbe = false, Action<IServiceCollection>? configure = null)
     {
         _withProbe = withProbe;
+        _configure = configure;
         _authConnection.Open();
         _appConnection.Open();
     }
@@ -56,6 +58,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IMenuService>();
             services.AddSingleton<IMenuService>(Menu);
+            _configure?.Invoke(services);
         });
     }
 
@@ -75,6 +78,39 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.EnsureCreatedAsync();
+    }
+
+    /// <summary>
+    /// Tworzy na SQLite tylko tabele spółek z tych samych konfiguracji EF co produkcyjny AppDbContext
+    /// (pełny model ERP wymaga sekwencji PostgreSQL i nie powstaje na SQLite).
+    /// </summary>
+    public async Task InitializeCompaniesAsync()
+    {
+        var options = new DbContextOptionsBuilder<CompanyTablesContext>().UseSqlite(_appConnection).Options;
+        await using var tables = new CompanyTablesContext(options);
+        await tables.Database.EnsureCreatedAsync();
+    }
+
+    public async Task<long> SeedCompanyAsync(string dataAreaId, string name, bool active = true)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var company = new Company { DataAreaId = dataAreaId, CompanyName = name, IsActive = active, CreatedDateTime = DateTime.UtcNow };
+        db.Companies.Add(company);
+        await db.SaveChangesAsync();
+        return company.RecId;
+    }
+
+    public async Task SetMembershipAsync(string userId, long companyRecId, bool member)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var m = await db.CompanyMemberships.SingleOrDefaultAsync(x => x.UserId == userId && x.CompanyRecId == companyRecId);
+        if (m == null && member)
+            db.CompanyMemberships.Add(new CompanyMembership { UserId = userId, CompanyRecId = companyRecId, CreatedDateTime = DateTime.UtcNow });
+        else if (m != null)
+            m.RevokedDateTime = member ? null : DateTime.UtcNow;
+        await db.SaveChangesAsync();
     }
 
     public async Task<string> SeedUserAsync(string userName, string password, params string[] roles)

@@ -1,0 +1,6 @@
+@model Gr8B.Companies.CompanyContextResult?
+@if (Model is { Resolved: true })
+{
+    <meta name="company-context" content="@Model.Company!.DataAreaId" />
+    <script src="~/js/company-context.js"></script>
+}

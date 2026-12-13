@@ -36,7 +36,12 @@ namespace Gr8B.Mapping
                 .ForMember(dest => dest.RiskLevelName, opt => opt.Ignore());
 
             // Mapowanie odwrotne
-            CreateMap<ProjTableVM, ProjTable>();
+            // Autor i czas utworzenia/modyfikacji nigdy nie pochodzą z formularza; ustala je kontroler z kontraktu wykonawcy.
+            CreateMap<ProjTableVM, ProjTable>()
+                .ForMember(d => d.CreatedBy, o => o.Ignore())
+                .ForMember(d => d.CreatedDate, o => o.Ignore())
+                .ForMember(d => d.ModifiedBy, o => o.Ignore())
+                .ForMember(d => d.ModifiedDate, o => o.Ignore());
 
 
             CreateMap<SalesOrderLineVM, SalesOrderLine>();

@@ -75,6 +75,8 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         entity.Property(e => e.ChangeDescription).HasMaxLength(500);
         entity.Property(e => e.ChangeType).HasMaxLength(20);
         entity.Property(e => e.ChangedByName).HasMaxLength(100);
+        entity.Property(e => e.ChangedByAccountId).HasMaxLength(450);
+        entity.HasIndex(e => e.ChangedByAccountId, "IX_AuditLogs_ChangedByAccountId");
         entity.Property(e => e.EntityType).HasMaxLength(50);
         entity.Property(e => e.IpAddress).HasMaxLength(50);
         entity.Property(e => e.UserAgent).HasMaxLength(255);
@@ -186,6 +188,8 @@ internal sealed class CrmActivityTableConfiguration : IEntityTypeConfiguration<C
         entity.ToTable("CrmActivityTable");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        entity.Property(e => e.CreatedByAccountId).HasMaxLength(450);
+        entity.Property(e => e.ModifiedByAccountId).HasMaxLength(450);
         entity.Property(e => e.Subject).HasMaxLength(200);
 
         entity.HasOne(d => d.ActivityType).WithMany(p => p.CrmActivityTables)
