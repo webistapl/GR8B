@@ -7,12 +7,15 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Gr8B.Models;
 using Gr8B.Engine;
+using Gr8B.Companies;
 using Gr8B.Services;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Gr8B.ViewModels;
 
 namespace Gr8B.Controllers
 {
+    // Listy wyboru i zapisy ofert działają w zweryfikowanym kontekście spółki (TSK-010).
+    [RequireCompany]
     public class SalesQuotationTablesController : Controller
     {
         private readonly AppDbContext           _context;

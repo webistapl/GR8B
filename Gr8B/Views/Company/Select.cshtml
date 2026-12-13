@@ -1,0 +1,36 @@
+@model Gr8B.ViewModels.CompanySelectVM
+@{ ViewData["Title"] = "Wybierz spółkę"; }
+
+<div class="container mt-5" style="max-width: 640px;">
+    <h1 class="h3 mb-3">Wybierz spółkę</h1>
+    @if (Model.Error != null)
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+    @if (Model.Companies.Count == 0)
+    {
+        <div class="alert alert-warning">
+            Twoje konto nie ma członkostwa w żadnej aktywnej spółce. Skontaktuj się z administratorem.
+        </div>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var c in Model.Companies)
+            {
+                <form asp-controller="Company" asp-action="Select" method="post" data-no-company class="list-group-item d-flex justify-content-between align-items-center">
+                    <input type="hidden" name="company" value="@c.DataAreaId" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <span>
+                        <strong>@c.DataAreaId</strong> &mdash; @c.CompanyName
+                        @if (c.DataAreaId == Model.CurrentCode)
+                        {
+                            <span class="badge badge-success ml-2">aktywna</span>
+                        }
+                    </span>
+                    <button type="submit" class="btn btn-sm btn-primary">Pracuj w tej spółce</button>
+                </form>
+            }
+        </div>
+    }
+</div>

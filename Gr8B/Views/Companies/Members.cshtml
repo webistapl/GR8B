@@ -1,0 +1,36 @@
+@model Gr8B.ViewModels.CompanyMembersVM
+@{ ViewData["Title"] = "Członkowie spółki"; }
+
+<div class="container mt-5">
+    <h1 class="h3 mb-3">Członkowie: @Model.Company.DataAreaId &mdash; @Model.Company.CompanyName</h1>
+    <table class="table table-striped">
+        <thead><tr><th>Konto</th><th>E-mail</th><th>Członek</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var u in Model.Users)
+        {
+            <tr>
+                <td>@u.UserName</td>
+                <td>@u.Email</td>
+                <td>@(u.IsMember ? "tak" : "nie")</td>
+                <td>
+                    @if (u.IsMember)
+                    {
+                        <form asp-action="Revoke" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
+                            <input type="hidden" name="userId" value="@u.UserId" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Cofnij</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-action="Grant" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
+                            <input type="hidden" name="userId" value="@u.UserId" />
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Nadaj</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <a asp-action="Index" class="btn btn-link">Wróć</a>
+</div>

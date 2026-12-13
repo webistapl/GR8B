@@ -3,6 +3,7 @@ using Gr8B.Data;
 using Gr8B.Models.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Gr8B.Security;
 
@@ -12,7 +13,8 @@ public enum AdminOperationStatus
     NotFound,
     SelfProtected,
     LastAdminProtected,
-    Failed
+    Failed,
+    ConcurrencyConflict
 }
 
 public sealed record AdminOperationResult(AdminOperationStatus Status, string? Error = null)
@@ -24,10 +26,14 @@ public sealed record AdminOperationResult(AdminOperationStatus Status, string? E
 /// Operacje odbierające dostęp (usunięcie, blokada konta). Sprawdzenie warunków i zapis
 /// wykonywane są w jednej transakcji Serializable; konflikt wycofuje operację.
 /// Chroni własne konto oraz ostatniego aktywnego administratora.
-/// Poprawność przy współbieżności na docelowym PostgreSQL weryfikuje osobne TSK-063.
+/// Konflikt serializacji PostgreSQL (40001, 40P01) ponawia całą transakcję z ponownym sprawdzeniem
+/// warunków, najwyżej <see cref="MaxAttempts"/> razy; po wyczerpaniu zwraca ConcurrencyConflict bez zmian.
+/// Współbieżność na rzeczywistym PostgreSQL weryfikuje PostgreSqlAdminGuardConcurrencyTests (TSK-063).
 /// </summary>
 public class AdminAccessGuard
 {
+    public const int MaxAttempts = 3;
+
     private readonly AuthDbContext _db;
     private readonly UserManager<ApplicationUser> _users;
 
@@ -66,39 +72,78 @@ public class AdminAccessGuard
         if (string.IsNullOrWhiteSpace(targetId))
             return new AdminOperationResult(AdminOperationStatus.NotFound);
 
-        var strategy = _db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        for (var attempt = 1; ; attempt++)
         {
-            _db.ChangeTracker.Clear();
-            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-
-            var user = await _users.FindByIdAsync(targetId);
-            if (user == null)
-                return new AdminOperationResult(AdminOperationStatus.NotFound);
-
-            var revokes = revokesAccess(user);
-            if (revokes)
+            try
             {
-                if (string.Equals(user.Id, actingUserId, StringComparison.Ordinal))
-                    return new AdminOperationResult(AdminOperationStatus.SelfProtected,
-                        "Nie można usunąć ani zablokować własnego konta.");
-
-                var activeAdmins = await GetActiveAdminIdsAsync(ct);
-                if (activeAdmins.Contains(user.Id) && !activeAdmins.Any(id => id != user.Id))
-                    return new AdminOperationResult(AdminOperationStatus.LastAdminProtected,
-                        "Nie można usunąć ani zablokować ostatniego aktywnego administratora.");
+                return await _db.Database.CreateExecutionStrategy().ExecuteAsync(
+                    () => AttemptAsync(targetId, actingUserId, revokesAccess, operation, attempt, ct));
             }
-
-            var result = await operation(user, revokes);
-            if (!result.Succeeded)
-                return new AdminOperationResult(AdminOperationStatus.Failed,
-                    string.Join(", ", result.Errors.Select(e => e.Description)));
-
-            await tx.CommitAsync(ct);
-            return new AdminOperationResult(AdminOperationStatus.Succeeded);
-        });
+            catch (Exception ex) when (IsConcurrencyConflict(ex))
+            {
+                // Transakcja została wycofana; nic nie zostało zapisane.
+                if (attempt >= MaxAttempts)
+                    return new AdminOperationResult(AdminOperationStatus.ConcurrencyConflict,
+                        "Operacja została odrzucona z powodu równoległej zmiany. Odśwież listę i spróbuj ponownie.");
+            }
+        }
     }
 
+    /// <summary>
+    /// Punkt synchronizacji dla testów współbieżności: wywoływany po sprawdzeniu warunków,
+    /// a przed zapisem, w ramach otwartej transakcji. W produkcji nic nie robi.
+    /// </summary>
+    protected virtual Task AfterChecksAsync(int attempt, CancellationToken ct) => Task.CompletedTask;
+
+    private async Task<AdminOperationResult> AttemptAsync(
+        string targetId,
+        string? actingUserId,
+        Func<ApplicationUser, bool> revokesAccess,
+        Func<ApplicationUser, bool, Task<IdentityResult>> operation,
+        int attempt,
+        CancellationToken ct)
+    {
+        _db.ChangeTracker.Clear();
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        var user = await _users.FindByIdAsync(targetId);
+        if (user == null)
+            return new AdminOperationResult(AdminOperationStatus.NotFound);
+
+        var revokes = revokesAccess(user);
+        if (revokes)
+        {
+            if (string.Equals(user.Id, actingUserId, StringComparison.Ordinal))
+                return new AdminOperationResult(AdminOperationStatus.SelfProtected,
+                    "Nie można usunąć ani zablokować własnego konta.");
+
+            var activeAdmins = await GetActiveAdminIdsAsync(ct);
+            if (activeAdmins.Contains(user.Id) && !activeAdmins.Any(id => id != user.Id))
+                return new AdminOperationResult(AdminOperationStatus.LastAdminProtected,
+                    "Nie można usunąć ani zablokować ostatniego aktywnego administratora.");
+        }
+
+        await AfterChecksAsync(attempt, ct);
+
+        var result = await operation(user, revokes);
+        if (!result.Succeeded)
+            return new AdminOperationResult(AdminOperationStatus.Failed,
+                string.Join(", ", result.Errors.Select(e => e.Description)));
+
+        await tx.CommitAsync(ct);
+        return new AdminOperationResult(AdminOperationStatus.Succeeded);
+    }
+
+    private static bool IsConcurrencyConflict(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException!)
+        {
+            if (e is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
+                return true;
+            if (e.InnerException == null) break;
+        }
+        return false;
+    }
     private async Task<HashSet<string>> GetActiveAdminIdsAsync(CancellationToken ct)
     {
         var admins = await (

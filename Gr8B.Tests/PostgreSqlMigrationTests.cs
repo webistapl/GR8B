@@ -1,4 +1,4 @@
-using Gr8B.Controllers;
+﻿using Gr8B.Controllers;
 using Gr8B.Engine;
 using Microsoft.AspNetCore.Http;
 using Gr8B.Models;
@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(3, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(4, (await app.Database.GetAppliedMigrationsAsync()).Count());
         Assert.False(auth.Database.HasPendingModelChanges());
         Assert.False(app.Database.HasPendingModelChanges());
 
@@ -136,6 +136,28 @@ public class PostgreSqlMigrationTests
         Assert.Equal(employee.RecId, audit.ChangedBy);
         Assert.Equal(account.AccountId, audit.ChangedByAccountId);
         Assert.InRange(audit.ChangeDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+        // TSK-009: companies and memberships. DataAreaId is unique, a user has one membership row per company,
+        // membership is a logical reference to auth (no FK across schemas) and revocation keeps the row.
+        var company = new Company { DataAreaId = "TST1", CompanyName = "Test company", IsActive = true, CreatedDateTime = utc };
+        app.Companies.Add(company);
+        await app.SaveChangesAsync();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
+        await app.SaveChangesAsync();
+        app.Companies.Add(new Company { DataAreaId = "TST1", CompanyName = "Duplicate code", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = company.RecId, UserId = "not-an-existing-account", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        app.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = long.MaxValue, UserId = "orphan", CreatedDateTime = utc });
+        await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+        app.ChangeTracker.Clear();
+        var revoked = await app.CompanyMemberships.SingleAsync();
+        revoked.RevokedDateTime = DateTime.UtcNow;
+        await app.SaveChangesAsync();
+        app.ChangeTracker.Clear();
+        Assert.Equal(DateTimeKind.Utc, (await app.CompanyMemberships.SingleAsync()).RevokedDateTime!.Value.Kind);
+        Assert.Equal(0, await Count("SELECT count(*) FROM information_schema.table_constraints WHERE constraint_schema='erp' AND table_name='CompanyMembership' AND constraint_type='FOREIGN KEY' AND constraint_name <> 'FK_CompanyMembership_Company'"));
         // Rolling back auth must not remove or alter the business row.
         await auth.GetService<IMigrator>().MigrateAsync("0");
         Assert.Equal(1, await app.Employees.CountAsync());
