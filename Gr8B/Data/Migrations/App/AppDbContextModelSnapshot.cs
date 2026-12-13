@@ -638,6 +638,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long>("CustAccount")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<long?>("Department")
                         .HasColumnType("bigint");
 
@@ -683,12 +689,20 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("Position")
                         .HasColumnType("bigint");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("RecId")
                         .HasName("PK__CrmConta__360414DF60657B69");
 
                     b.HasIndex("Department");
 
                     b.HasIndex("Position");
+
+                    b.HasIndex("DataAreaId", "CustAccount");
 
                     b.HasIndex(new[] { "CustAccount" }, "IX_CrmContactPerson_CustAccount");
 
@@ -5851,12 +5865,13 @@ namespace Gr8B.Data.Migrations.App
 
             modelBuilder.Entity("Gr8B.Models.CrmContactPerson", b =>
                 {
-                    b.HasOne("Gr8B.Models.CustTable", "CustAccountNavigation")
-                        .WithMany("CrmContactPeople")
-                        .HasForeignKey("CustAccount")
-                        .OnDelete(DeleteBehavior.Cascade)
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("FK_CrmContactPerson_CustTable");
+                        .HasConstraintName("FK_CrmContactPerson_Company");
 
                     b.HasOne("Gr8B.Models.CrmDepartmentTable", "DepartmentNavigation")
                         .WithMany("CrmContactPeople")
@@ -5869,6 +5884,14 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("Position")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("FK_CrmContactPerson_Position");
+
+                    b.HasOne("Gr8B.Models.CustTable", "CustAccountNavigation")
+                        .WithMany("CrmContactPeople")
+                        .HasForeignKey("DataAreaId", "CustAccount")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmContactPerson_CustTable");
 
                     b.Navigation("CustAccountNavigation");
 

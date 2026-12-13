@@ -1,4 +1,4 @@
-# Spółki, członkostwo i kontekst (OP-01, TSK-009)
+﻿# Spółki, członkostwo i kontekst (OP-01, TSK-009)
 
 Zakres: [TSK-009 #60](https://github.com/webistapl/GR8B/issues/60), rodzic US-005. Pełny model praw i ekran przydziałów to US-035; propagacja kontekstu do odczytów, cache i zadań to TSK-010; spółkowe klucze i FK to TSK-011.
 
@@ -77,6 +77,13 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Pierwsze nadanie członkostwa (brak wiersza) pozostaje idempotentne i nie wymaga tokenu; równoległy duplikat (23505) kończy się sukcesem.
 - Test `Administrative_actions_require_the_version_of_the_page_and_refuse_stale_forms` wykonuje prawdziwe akcje kontrolera na PostgreSQL (brak tokenu, stara strona po nowszej operacji, aktualny token).
 
+## TSK-015 (wycinek): kontakty klienta w spółce i formularze bez ukrytych RecId
+
+- `CrmContactPerson` należy do spółki (`DataAreaId`, FK do `Company`) i do klienta tej samej spółki: złożony FK `(DataAreaId, CustAccount)` -> `CustTable(DataAreaId, RecId)` (migracja `CompanyOwnedContacts`; zakłada puste tabele kontaktów; usunięcie klienta z kontaktami jest zablokowane, `Restrict`). Token wersji `Version` (xmin).
+- `CrmContactPersonsController` ma `[RequireCompany]`: odczyty i zapisy tylko w bieżącej spółce; lista klientów pokazuje `alias - nazwa` wyłącznie klientów spółki (bez RecId); obcy `CustAccount` jest odrzucany walidacją przed zapisem. Formularz przyjmuje tylko pola edytowalne (spółka, autor i daty ustawia serwer), edycja używa tokenu wersji (konflikt = komunikat, bez nadpisania).
+- Wycofanie kontaktu to dezaktywacja (`DeleteConfirmed` ustawia `IsActive=false`), bez usunięcia wiersza: historia aktywności i szans pozostaje.
+- Formularz klienta nie podstawia już `Country = 1` i `CustomerTypeId = 1`; brak słownika (kraje, rodzaje odbiorców) pokazuje czytelne ostrzeżenie, a brak wyboru rodzaju odbiorcy jest odrzucany.
+- Poza zakresem tego wycinka (wymagają decyzji biznesowych lub kolejnych tasków): wykrywanie duplikatów klientów, przypisanie produktów/usług do spółki oraz rozdział typu towar/usługa od sposobu realizacji, spółkowość aktywności i szans odwołujących się do kontaktu (TSK-016..018). #66/US-008 pozostają otwarte.
 ## TSK-013: kontrakt numeracji dokumentów
 
 - Jedyny kontrakt: `INumberSequenceService.GetNextNumberAsync(code, dataAreaId, employeeRecId)`. Usunięto niezaimplementowane przeciążenie `GetNextNumberAsync(string)` i stałą spółkę `ESL`; spółka pochodzi z `ICompanyContext` (projekty, oferty, faktura z zamówienia). Akcja `CreateInvoice` ma `[RequireCompany]`, bo zamówienia nie są jeszcze spółkowe (US-007/US-008).
