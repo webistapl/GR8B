@@ -6,13 +6,19 @@ using Npgsql;
 namespace Gr8B.Engine
 {
     /// <summary>
-    /// Nadawanie numerów (TSK-013). Rezerwacja numeru jest niezależna od wywołującego: używa własnego połączenia i własnej,
-    /// krótkiej transakcji, poza ambient <see cref="TransactionScope"/> i bez udziału kontekstu EF wywołującego
-    /// (jego tracker, niezapisane zmiany ani transakcja nie są dotykane, a licznik jest zawsze świeży z bazy).
-    /// Numer zużyty przez dokument, którego zapis się nie uda, pozostaje zużyty (luka jest jawnie dopuszczona).
+    /// Nadawanie numerów (TSK-013/TSK-014). Rezerwacja numeru jest niezależna od wywołującego: własne połączenie i własna,
+    /// krótka transakcja, poza ambient <see cref="TransactionScope"/> i bez udziału kontekstu EF wywołującego (jego tracker,
+    /// niezapisane zmiany ani transakcja nie są dotykane, a licznik jest zawsze świeży z bazy). Jedna instrukcja
+    /// UPDATE ... RETURNING blokuje wiersz numeratora, więc równoległe żądania tej samej spółki i kodu ustawiają się w kolejkę
+    /// (bez konfliktów serializacji), a numeratory różnych spółek się nie blokują. Numer zużyty przez dokument, którego zapis
+    /// się nie uda, albo przez żądanie z utraconą odpowiedzią pozostaje zużyty: luka jest jawnie dopuszczona, a ponowienie
+    /// żądania dostaje kolejny numer.
     /// </summary>
     public class NumberSequenceService : INumberSequenceService
     {
+        /// <summary>Liczba prób przy chwilowych błędach PostgreSQL (serializacja 40001, zakleszczenie 40P01).</summary>
+        public const int MaxAttempts = 5;
+
         private readonly AppDbContext _context;
 
         public NumberSequenceService(AppDbContext context)
@@ -31,6 +37,31 @@ namespace Gr8B.Engine
             var entity = _context.Model.FindEntityType(typeof(NumberSequence))!;
             var table = $"\"{entity.GetSchema()}\".\"{entity.GetTableName()}\"";
 
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await ReserveAsync(connectionString, table, code, dataAreaId, employeeRecId, attempt, ct);
+                }
+                catch (Exception ex) when (IsTransient(ex) && attempt < MaxAttempts)
+                {
+                    // Cała rezerwacja (własna transakcja) jest bezpiecznie powtarzalna; stan wywołującego nie jest dotykany.
+                    await Task.Delay(Random.Shared.Next(5, 25) * attempt, ct);
+                }
+            }
+        }
+
+        public static bool IsTransient(Exception ex)
+        {
+            var pg = ex as PostgresException ?? ex.InnerException as PostgresException;
+            return pg is { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected };
+        }
+
+        /// <summary>Punkt wstrzykiwania błędów w testach: wywoływany po UPDATE, przed zatwierdzeniem transakcji numeru.</summary>
+        protected virtual Task BeforeCommitAsync(int attempt, CancellationToken ct) => Task.CompletedTask;
+
+        private async Task<string> ReserveAsync(string connectionString, string table, string code, string dataAreaId, long employeeRecId, int attempt, CancellationToken ct)
+        {
             // Suppress: połączenie numeratora nie dołącza do ambient transakcji dokumentu (np. TransactionScope serwisu faktury).
             using var suppress = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
             await using var connection = new NpgsqlConnection(connectionString);
@@ -64,6 +95,7 @@ RETURNING ""NextNumber"" - 1, ""Format"", ""ResetAnnually""", connection, transa
                 NumberSequenceFormat.Validate(format, reader.GetBoolean(2));
             }
 
+            await BeforeCommitAsync(attempt, ct);
             await transaction.CommitAsync(ct);
             return NumberSequenceFormat.Render(format, number, now);
         }

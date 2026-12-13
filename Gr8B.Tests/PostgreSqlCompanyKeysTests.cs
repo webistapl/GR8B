@@ -243,10 +243,12 @@ public class PostgreSqlCompanyKeysTests
 
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
-        public AppDbContext NewApp(IUserContextService? userContext = null)
+        public AppDbContext NewApp(IUserContextService? userContext = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
         {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseNpgsql(_connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", "erp")).Options;
+            var builder = new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(_connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", "erp"));
+            if (interceptor != null) builder.AddInterceptors(interceptor);
+            var options = builder.Options;
             return userContext == null ? new AppDbContext(options) : new AppDbContext(options, userContext);
         }
 
