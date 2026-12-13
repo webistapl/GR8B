@@ -118,6 +118,10 @@ jobs:
           docker compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select count(*) from information_schema.tables where table_schema='erp'" | tee erp.count
           test "$(cat auth.count)" -ge 7
           test "$(cat erp.count)" -gt 20
+      - name: Verify arm64 image manifest (macOS Apple Silicon handoff)
+        run: |
+          tools/arch-check.sh | tee arch.txt
+          grep -q 'linux/arm64' arch.txt
       - name: Remove project and volume
         if: always()
         run: docker compose down --volumes
