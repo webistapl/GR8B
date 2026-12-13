@@ -161,6 +161,118 @@ public class PostgreSqlActorTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task ProjTables_create_in_background_keeps_string_account_and_refuses_without_employee(string variable)
+    {
+        await using var db = await TemporaryDatabase.CreateAsync(variable);
+        var mapper = new AutoMapper.MapperConfiguration(
+            cfg => cfg.AddProfile<Gr8B.Mapping.MappingProfile>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        var employee = await db.AddEmployeeAsync("PRJ-1", "project@example.test");
+        long priorityId;
+        await using (var seed = db.NewApp())
+        {
+            var priority = new ProjectPrioryty { Code = "CR", Name = "Create test", IsActive = true };
+            seed.ProjectPrioryties.Add(priority);
+            if (!await seed.NumberSequences.AnyAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL"))
+                seed.NumberSequences.Add(new NumberSequence
+                {
+                    Code = "PRJ", CompanyId = "ESL", Format = "PRJ-{####}", NextNumber = 1,
+                    LastReset = DateTime.UtcNow, ResetAnnually = false, CreatedDateTime = DateTime.UtcNow
+                });
+            await seed.SaveChangesAsync();
+            priorityId = priority.RecId;
+        }
+
+        Gr8B.Controllers.ProjTablesController NewController(AppDbContext app) =>
+            new(app, new NumberSequenceService(app), mapper, userContext);
+        Gr8B.ViewModels.ProjTableVM NewModel(string name) => new() { ProjName = name, ProjPriority = priorityId, CreatedBy = "forged-author" };
+
+        // Zadanie w tle bez HttpContext: autor to konto (GUID jako tekst), numerator zapisuje pracownika.
+        await using (var app = db.NewApp(userContext))
+        {
+            using var scope = userContext.BeginScope(new Actor(AccountId, "job"), employee);
+            Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(await NewController(app).Create(NewModel("Created in background")));
+        }
+        await using (var read = db.NewApp())
+        {
+            var stored = await read.ProjTables.SingleAsync();
+            Assert.Equal(AccountId, stored.CreatedBy);
+            Assert.Equal(AccountId, stored.ModifiedBy);
+            Assert.InRange(stored.CreatedDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+            var sequence = await read.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL");
+            Assert.Equal(employee, sequence.ModifiedBy);
+            Assert.Equal(2, sequence.NextNumber);
+        }
+
+        // Konto bez pracownika i brak wykonawcy: odmowa, nic nie zostaje zapisane, numerator bez zmian.
+        await using (var app = db.NewApp(userContext))
+        {
+            using (userContext.BeginScope(new Actor("unlinked-account", "unlinked"), null))
+                await Assert.ThrowsAsync<ActorRequirementException>(() => NewController(app).Create(NewModel("Refused unlinked")));
+            await Assert.ThrowsAsync<ActorRequirementException>(() => NewController(app).Create(NewModel("Refused no actor")));
+        }
+        await using (var verify = db.NewApp())
+        {
+            Assert.Equal(1, await verify.ProjTables.CountAsync());
+            Assert.Equal(2, (await verify.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL")).NextNumber);
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task SalesQuotation_edit_keeps_creation_history_and_stamps_the_employee(string variable)
+    {
+        await using var db = await TemporaryDatabase.CreateAsync(variable);
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        var author = await db.AddEmployeeAsync("QT-1", "author@example.test");
+        var editor = await db.AddEmployeeAsync("QT-2", "quotation-editor@example.test");
+        var (custId, _) = await db.AddActivityFixturesAsync();
+        var createdAt = new DateTime(2024, 5, 2, 9, 0, 0, DateTimeKind.Utc);
+        long quotationId;
+        await using (var seed = db.NewApp())
+        {
+            var currency = new CurrencyTable { CurrencyCode = "QTE", CurrencyName = "Quotation test", IsActive = true };
+            var status = new SalesQuotationStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
+            seed.AddRange(currency, status);
+            await seed.SaveChangesAsync();
+            var quotation = new SalesQuotationTable
+            {
+                QuotationId = "QT-0001", QuotationDate = createdAt, ValidUntilDate = createdAt.AddDays(14), CustId = custId,
+                SalesQuotationStatus = status.RecId, CurrencyCode = currency.RecId,
+                CreatedBy = author, CreatedDateTime = createdAt
+            };
+            seed.SalesQuotationTables.Add(quotation);
+            await seed.SaveChangesAsync();
+            quotationId = quotation.RecId;
+        }
+
+        await using (var app = db.NewApp(userContext))
+        {
+            SalesQuotationTable posted;
+            await using (var load = db.NewApp())
+                posted = await load.SalesQuotationTables.AsNoTracking().SingleAsync(q => q.RecId == quotationId);
+            posted.Notes = "edited";
+            posted.CreatedBy = 999_999;
+            posted.CreatedDateTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            using var scope = userContext.BeginScope(new Actor("editor-account-id", "editor"), editor);
+            var controller = new Gr8B.Controllers.SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), null!);
+            Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(await controller.Edit(quotationId, posted));
+        }
+
+        await using var read = db.NewApp();
+        var stored = await read.SalesQuotationTables.SingleAsync(q => q.RecId == quotationId);
+        Assert.Equal("edited", stored.Notes);
+        Assert.Equal(author, stored.CreatedBy);
+        Assert.Equal(createdAt, stored.CreatedDateTime);
+        Assert.Equal(editor, stored.ModifiedBy);
+        Assert.InRange(stored.ModifiedDateTime!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Employee_link_is_unique_active_and_case_insensitive_otherwise_there_is_none(string variable)
     {
         await using var db = await TemporaryDatabase.CreateAsync(variable);

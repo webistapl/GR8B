@@ -41,3 +41,9 @@ Testy: `ActorContextTests` (konto jako tekst, brak konta, brak/niejednoznaczne p
 - Edycje (ProjTables, SalesQuotationTables, InventTables) ładują encję i kopiują tylko edytowalne pola; autor i data utworzenia nigdy nie pochodzą z formularza, a ModifiedBy/ModifiedDate ustawia serwer.
 - CrmActivityTable zapisuje obok pracownika (CreatedBy/ModifiedBy) także konto Identity (CreatedByAccountId/ModifiedByAccountId), więc dwa konta powiązane z tym samym pracownikiem są rozróżnialne (migracja AuditAccountSnapshot).
 - Poza zakresem (SEC-06): kontrolery CrmContactPersons, SalesInvoiceTables i CrmActivityTables nadal przyjmują CreatedBy w Bind.
+
+## Historia utworzenia - dowody (TSK-004)
+
+- Literały wykonawcy (0/11/555/666) zostały usunięte w TSK-003; w kodzie aplikacji nie ma ich już w ścieżkach zapisu.
+- Testy PostgreSQL na jednorazowej bazie: `ProjTables.Create` w zadaniu bez HttpContext (autor = konto GUID jako tekst, `CreatedDate` UTC, numerator zapisuje pracownika), odmowa dla konta bez pracownika i bez wykonawcy (nic nie zapisane, numerator bez zmian), `ProjTables.Edit` i `SalesQuotationTables.Edit` z podrobionymi polami utworzenia (autor i data utworzenia bez zmian, modyfikacja z kontekstu), audyt `CrmActivityTable` dla dwóch kont i jednego pracownika.
+- Poza zakresem: `SalesOrders` i `SalesInvoiceService` zapisują pracownika z kontraktu (bez literałów), ale nie mają osobnego pola konta; rozszerzenie audytu na dokumenty to osobne zadanie (US-002).
