@@ -306,6 +306,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("RecId");
 
                     b.HasIndex(new[] { "DataAreaId" }, "UQ_Company_DataAreaId")
@@ -437,6 +443,12 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("character varying(450)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("RecId");
 
@@ -4724,6 +4736,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4766,7 +4784,15 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long>("UnitId")
                         .HasColumnType("bigint");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "QuotationId");
 
                     b.HasIndex(new[] { "ItemId" }, "IX_SalesQuotationLine_ItemId");
 
@@ -4889,6 +4915,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnName("xmin");
 
                     b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_SalesQuotationTable_DataAreaId_RecId");
 
                     b.HasIndex("CreatedBy");
 
@@ -6560,24 +6589,33 @@ namespace Gr8B.Data.Migrations.App
 
             modelBuilder.Entity("Gr8B.Models.SalesQuotationLine", b =>
                 {
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationLine_Company");
+
                     b.HasOne("Gr8B.Models.InventTable", "Item")
                         .WithMany("SalesQuotationLines")
                         .HasForeignKey("ItemId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationLine_InventTable");
 
-                    b.HasOne("Gr8B.Models.SalesQuotationTable", "Quotation")
-                        .WithMany("SalesQuotationLines")
-                        .HasForeignKey("QuotationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("FK_SalesQuotationLine_SalesQuotation");
-
                     b.HasOne("Gr8B.Models.UnitTable", "Unit")
                         .WithMany("SalesQuotationLines")
                         .HasForeignKey("UnitId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationLine_UnitTable");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", "Quotation")
+                        .WithMany("SalesQuotationLines")
+                        .HasForeignKey("DataAreaId", "QuotationId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationLine_SalesQuotation");
 
                     b.Navigation("Item");
 

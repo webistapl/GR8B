@@ -18,5 +18,8 @@ public partial class CompanyMembership
 
     public DateTime? RevokedDateTime { get; set; }
 
+    /// <summary>Token współbieżności (xmin): równoległe nadanie i cofnięcie nie nadpisują się po cichu.</summary>
+    public uint Version { get; set; }
+
     public virtual Company Company { get; set; } = null!;
 }

@@ -10,6 +10,7 @@ public sealed class CompanyEntityConfiguration : IEntityTypeConfiguration<Compan
     {
         entity.HasKey(e => e.RecId);
         entity.ToTable("Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
 
         entity.HasIndex(e => e.DataAreaId, "UQ_Company_DataAreaId").IsUnique();
 
@@ -28,6 +29,7 @@ public sealed class CompanyMembershipEntityConfiguration : IEntityTypeConfigurat
     {
         entity.HasKey(e => e.RecId);
         entity.ToTable("CompanyMembership");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
 
         entity.HasIndex(e => new { e.CompanyRecId, e.UserId }, "UQ_CompanyMembership_Company_User").IsUnique();
         entity.HasIndex(e => e.UserId, "IX_CompanyMembership_UserId");

@@ -20,6 +20,9 @@ public sealed class CompanyTablesContext : DbContext
         modelBuilder.ApplyConfiguration(new CompanyEntityConfiguration());
         modelBuilder.ApplyConfiguration(new CompanyMembershipEntityConfiguration());
         modelBuilder.ApplyDefaultRecIdKey();
+        // SQLite nie ma xmin: kolumna rowversion dostaje tylko DDL-owy default (model aplikacji nadal traktuje ją jako generowaną).
+        modelBuilder.Entity<Company>().Property(e => e.Version).HasDefaultValueSql("1");
+        modelBuilder.Entity<CompanyMembership>().Property(e => e.Version).HasDefaultValueSql("1");
     }
 }
 

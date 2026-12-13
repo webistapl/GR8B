@@ -15,6 +15,9 @@ public partial class Company
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Token współbieżności (xmin): równoległe operacje administracyjne na spółce nie gubią zmian.</summary>
+    public uint Version { get; set; }
+
     public DateTime CreatedDateTime { get; set; }
 
     public virtual ICollection<CompanyMembership> Memberships { get; set; } = new List<CompanyMembership>();

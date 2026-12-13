@@ -99,8 +99,14 @@ namespace Gr8B.Controllers
             if (model == null || model.QuotationId <= 0)
                 return BadRequest("Niepoprawne dane");
 
+            // Pozycja należy do spółki nagłówka; nagłówek innej spółki jest niewidoczny.
+            var header = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == model.QuotationId);
+            if (header == null)
+                return NotFound();
+
             var newLine = new SalesQuotationLine
             {
+                DataAreaId = header.DataAreaId,
                 QuotationId = model.QuotationId,
                 LineNum = await _context.SalesQuotationLines
                     .Where(l => l.QuotationId == model.QuotationId)
@@ -119,6 +125,7 @@ namespace Gr8B.Controllers
             return Json(new
             {
                 id = newLine.RecId,
+                version = newLine.Version,
                 total = newLine.LineAmount.ToString("C"),
                 lineNumber = newLine.LineNum
             });
@@ -226,30 +233,42 @@ namespace Gr8B.Controllers
         }
 
         [Route("SalesQuotationTables")]
+        [RequireCompany]
         public class SalesQuotationTablesAjaxController : Controller
         {
             private readonly AppDbContext _context;
+            private readonly ICompanyContext _company;
 
-            public SalesQuotationTablesAjaxController(AppDbContext context)
+            public SalesQuotationTablesAjaxController(AppDbContext context, ICompanyContext company)
             {
                 _context = context;
+                _company = company;
             }
 
             [HttpPost("UpdateLineInline")]
-            public async Task<IActionResult> UpdateLineInline(long recId, decimal qty, decimal salesPrice, decimal discountPercentage)
+            public async Task<IActionResult> UpdateLineInline(long recId, decimal qty, decimal salesPrice, decimal discountPercentage, uint version)
             {
-                var line = await _context.SalesQuotationLines.FindAsync(recId);
+                // Pozycja jest widoczna tylko w spółce kontekstu; wersja z formularza jest wartością oryginalną (xmin).
+                var line = await _context.SalesQuotationLines.InCompany(await _company.CodeAsync()).FirstOrDefaultAsync(l => l.RecId == recId);
                 if (line == null) return NotFound();
+                _context.Entry(line).Property(l => l.Version).OriginalValue = version;
 
                 line.SalesQty = qty;
                 line.SalesPrice = salesPrice;
                 line.LineDiscountPercent = discountPercentage;
                 line.LineAmount = qty * salesPrice * (1 - discountPercentage / 100m);
 
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Conflict(new { message = "Pozycja została zmieniona przez inną osobę. Odśwież stronę." });
+                }
 
                 var formatted = line.LineAmount.ToString("C");
-                return Json(new { formattedTotal = formatted });
+                return Json(new { formattedTotal = formatted, version = line.Version });
             }
         }
 

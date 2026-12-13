@@ -3,8 +3,14 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Gr8B.Models;
 
-public partial class SalesQuotationLine
+public partial class SalesQuotationLine : Gr8B.Companies.ICompanyOwned
 {
+    /// <summary>Spółka pozycji = spółka nagłówka (złożony FK (DataAreaId, QuotationId), TSK-012).</summary>
+    public string DataAreaId { get; set; } = null!;
+
+    /// <summary>Token współbieżności (xmin PostgreSQL): inline-owa edycja nieaktualnej wersji kończy się konfliktem.</summary>
+    public uint Version { get; set; }
+
     [EntityAppField]
     [NotMapped]
     public string? AppNote { get; set; }

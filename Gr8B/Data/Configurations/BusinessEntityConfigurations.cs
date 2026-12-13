@@ -2219,6 +2219,11 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
 
         entity.ToTable("SalesQuotationLine");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationLine_Company");
+
         entity.HasIndex(e => e.ItemId, "IX_SalesQuotationLine_ItemId");
 
         entity.HasIndex(e => e.QuotationId, "IX_SalesQuotationLine_QuotationId");
@@ -2251,7 +2256,8 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
         entity.HasOne(d => d.ModifiedByNavigation).WithMany(p => p.SalesQuotationLineModifiedByNavigations).HasForeignKey(d => d.ModifiedBy);
 
         entity.HasOne(d => d.Quotation).WithMany(p => p.SalesQuotationLines)
-        .HasForeignKey(d => d.QuotationId)
+        .HasForeignKey(d => new { d.DataAreaId, d.QuotationId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationLine_SalesQuotation");
 
         entity.HasOne(d => d.Unit).WithMany(p => p.SalesQuotationLines)
@@ -2289,6 +2295,7 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesQuotationTable_DataAreaId_RecId");
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")

@@ -32,6 +32,29 @@ public class CompaniesController : Controller
         _logger = logger;
     }
 
+    private const string ConflictMessage = "Spółka lub członkostwo zostały zmienione przez inną osobę. Odśwież stronę i ponów operację.";
+
+    /// <summary>Zapis operacji administracyjnej: równoległa zmiana (xmin) to konflikt; równoległe nadanie tego samego członkostwa jest idempotentne.</summary>
+    private async Task<bool> TrySaveAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return false;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            // Drugie równoczesne nadanie członkostwa temu samemu kontu: wiersz już istnieje, efekt jest ten sam.
+            _db.ChangeTracker.Clear();
+            return true;
+        }
+    }
+
     [HttpGet]
     public async Task<IActionResult> Index()
     {
@@ -64,12 +87,16 @@ public class CompaniesController : Controller
 
     [HttpPost("{id:long}/SetActive")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetActive(long id, bool active)
+    public async Task<IActionResult> SetActive(long id, bool active, uint? version)
     {
         var company = await _db.Companies.FindAsync(id);
         if (company == null) return NotFound();
+        // Wersja z listy jest wartością oryginalną: zmiana spółki w międzyczasie kończy się konfliktem, nie cichym nadpisaniem.
+        if (version != null)
+            _db.Entry(company).Property(c => c.Version).OriginalValue = version.Value;
         company.IsActive = active;
-        await _db.SaveChangesAsync();
+        if (!await TrySaveAsync())
+            return Conflict(ConflictMessage);
         _logger.LogInformation("Spółka {Code}: aktywna={Active}", company.DataAreaId, active);
         return RedirectToAction(nameof(Index));
     }
@@ -105,7 +132,8 @@ public class CompaniesController : Controller
             _db.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = id, UserId = userId, CreatedDateTime = DateTime.UtcNow });
         else
             membership.RevokedDateTime = null;
-        await _db.SaveChangesAsync();
+        if (!await TrySaveAsync())
+            return Conflict(ConflictMessage);
         _logger.LogInformation("Nadano członkostwo konta {UserId} w spółce {Code}", userId, company.DataAreaId);
         return RedirectToAction(nameof(Members), new { id });
     }
@@ -119,7 +147,8 @@ public class CompaniesController : Controller
         if (membership.RevokedDateTime == null)
         {
             membership.RevokedDateTime = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
+            if (!await TrySaveAsync())
+                return Conflict(ConflictMessage);
             _logger.LogInformation("Cofnięto członkostwo konta {UserId} w spółce {CompanyId}", userId, id);
         }
         return RedirectToAction(nameof(Members), new { id });

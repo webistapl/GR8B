@@ -83,7 +83,7 @@
                 <tbody id="quotationLinesBody">
                     @foreach (var line in Model.Lines)
                     {
-                        <tr data-line-id="@line.RecId">
+                        <tr data-line-id="@line.RecId" data-version="@line.Version">
                             <td>@line.LineNum</td>
                             <td><input class="form-control form-control-sm line-desc" value="@line.ItemId" /></td>
                             <td><input class="form-control form-control-sm line-desc" value="@line.Description" /></td>

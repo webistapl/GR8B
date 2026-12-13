@@ -57,3 +57,11 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Migracja `CompanyOwnedDocuments` dodaje wymagane `DataAreaId`. Stosuj ją na pustych tabelach (baza od zera, bez danych biznesowych); tabele z wierszami muszą wcześniej dostać jawny kod spółki, inaczej klucz obcy odrzuci zmianę. Kolumna `xmin` nie jest tworzona migracją (kolumna systemowa).
 - Poza zakresem: unikalność numerów (ProjId, nazwa projektu, QuotationId) nadal jest globalna, a numeracja używa stałej spółki `ESL` (TSK-013/014); pozostałe tabele z `CustId`/`ProjId` (zamówienia, faktury, aktywności CRM itd.) czekają na kolejne taski US-006.
 - Dowody: `PostgreSqlCompanyKeysTests` (dwie spółki w jednej bazie: odrzucenie obcych i brakujących powiązań przez bazę, konflikt wersji na poziomie EF i kontrolera, zawężenie kontrolera do spółki i odmowa obcego klienta), uruchamiane w jobie CI PostgreSQL.
+
+## TSK-012: izolacja spółek w pozycjach i operacjach administracyjnych
+
+- `SalesQuotationLine` ma `DataAreaId` (FK do `Company`) oraz złożony klucz obcy `(DataAreaId, QuotationId)` do nagłówka (alternatywny klucz `(DataAreaId, RecId)`): baza odrzuca pozycję pod nagłówkiem innej spółki, brakującym nagłówkiem lub brakującą spółką.
+- `Version` (xmin) dla pozycji oferty, `Company` i `CompanyMembership`. `UpdateLineInline` wymaga wersji i zwraca 409 przy utracie aktualizacji; `AddLineAjax` i `UpdateLineInline` działają w zakresie bieżącej spółki (`404` dla cudzej pozycji).
+- `CompaniesController`: `SetActive` przyjmuje `version`; konflikt współbieżności daje 409, a duplikat członkostwa (23505) jest traktowany idempotentnie.
+- Migracja `CompanyLinesAndAdminTokens` zakłada puste tabele pozycji (jak migracja z TSK-011).
+- Testy `PostgreSqlCompanyIsolationTests` działają na rzeczywistym PostgreSQL (dwie spółki w jednej bazie, bez EF InMemory). Testy SQLite nie sprawdzają współbieżności: kolumna `Version` ma tam tylko DDL-owy default.
