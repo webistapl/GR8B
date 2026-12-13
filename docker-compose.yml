@@ -1,0 +1,58 @@
+# TSK-055 / US-028: lokalne środowisko deweloperskie PostgreSQL (bez MSSQL, LocalDB i IIS).
+# Obrazy postgres:17 są wieloarchitekturowe (amd64 i arm64); nie ustawiamy `platform:`.
+# Hasło pochodzi z pliku .env (poza Git). Kopiuj .env.example do .env.
+name: gr8b-dev
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: gr8b
+      POSTGRES_PASSWORD: ${GR8B_DEV_DB_PASSWORD:?Skopiuj .env.example do .env i ustaw GR8B_DEV_DB_PASSWORD}
+      POSTGRES_DB: gr8b_dev
+    ports:
+      - "127.0.0.1:${GR8B_DEV_DB_PORT:-54320}:5432"
+    volumes:
+      - gr8b-dev-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gr8b -d gr8b_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Dwie jednorazowe instancje do testów Category=PostgreSQL (profil `tests`), dane tylko w pamięci.
+  postgres-test-a:
+    profiles: ["tests"]
+    image: postgres:17
+    environment:
+      POSTGRES_DB: gr8b_tests
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gr8b_tests"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postgres-test-b:
+    profiles: ["tests"]
+    image: postgres:17
+    environment:
+      POSTGRES_DB: gr8b_tests
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gr8b_tests"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  gr8b-dev-pgdata:
+    name: gr8b-dev-pgdata

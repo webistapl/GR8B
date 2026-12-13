@@ -95,3 +95,37 @@ jobs:
       - run: dotnet build Gr8B.sln --no-restore -c Release
       - name: Recreate, verify ownership, FK and round trips
         run: dotnet test Gr8B.Tests/Gr8B.Tests.csproj --no-build -c Release --filter Category=PostgreSQL --logger "console;verbosity=normal"
+
+  compose-smoke:
+    name: compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: dev-db scripts on CLI stubs (pinned scope, fail-fast; bash and pwsh)
+        run: tools/tests/dev-db-tests.sh
+      - name: Validate and start Compose PostgreSQL
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose up -d --wait postgres
+      - name: Apply migrations through the dev script
+        run: tools/dev-db.sh migrate
+      - name: Seed demo companies explicitly and verify idempotency
+        run: |
+          tools/dev-db.sh seed
+          tools/dev-db.sh seed
+          docker compose -p gr8b-dev -f docker-compose.yml exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select string_agg(\"DataAreaId\", ',' order by \"DataAreaId\") from erp.\"Company\"" | tee companies.txt
+          test "$(cat companies.txt)" = "DEV1,DEV2"
+      - name: Verify schemas and tables
+        run: |
+          docker compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select count(*) from information_schema.tables where table_schema='auth'" | tee auth.count
+          docker compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select count(*) from information_schema.tables where table_schema='erp'" | tee erp.count
+          test "$(cat auth.count)" -ge 7
+          test "$(cat erp.count)" -gt 20
+      - name: Remove project and volume
+        if: always()
+        run: docker compose down --volumes
