@@ -1,6 +1,6 @@
 # Środowisko deweloperskie: Docker Compose i PostgreSQL (TSK-055)
 
-Zakres: US-028. Środowisko nie zależy od MSSQL, LocalDB ani IIS i nie zawiera danych produkcyjnych. Dane startowe dwóch spółek pojawią się dopiero po scaleniu TSK-009 (spółki) i zatwierdzeniu zestawu danych; ten dokument nie tworzy kont ani spółek.
+Zakres: US-028. Środowisko nie zależy od MSSQL, LocalDB ani IIS i nie zawiera danych produkcyjnych. Dane deweloperskie dwóch spółek demonstracyjnych (DEV1, DEV2) ładuje się jawnie komendą `seed`; nie ma ich przy starcie HTTP ani w migracjach, a skrypt nie tworzy administratora, kont ani członkostw. To nie są rzeczywiste spółki.
 
 ## Wymagania
 
@@ -14,9 +14,10 @@ Z katalogu głównego repozytorium (obok Gr8B.sln):
 copy .env.example .env      # ustaw własne hasło w .env (plik jest w .gitignore)
 pwsh tools/dev-db.ps1 up
 pwsh tools/dev-db.ps1 migrate
+pwsh tools/dev-db.ps1 seed      # opcjonalnie: dwie spółki demonstracyjne
 ```
 
-Na Linuxie i macOS: `cp .env.example .env`, `tools/dev-db.sh up`, `tools/dev-db.sh migrate`. Skrypt `migrate` stosuje jawnie `AuthDbContext`, a potem `AppDbContext` na bazie `gr8b_dev` pod `127.0.0.1` i usuwa zmienne po zakończeniu. Aplikacja używa tego samego connection stringa przez `ConnectionStrings__DefaultConnection` i `ConnectionStrings__AuthConnection` (poza Git). Pierwszego administratora tworzy osobno `--bootstrap-admin`, patrz [postgresql.md](postgresql.md).
+Na Linuxie i macOS: `cp .env.example .env`, `tools/dev-db.sh up`, `tools/dev-db.sh migrate`, opcjonalnie `tools/dev-db.sh seed`. Skrypty przerywają po pierwszym nieudanym poleceniu i zwracają kod różny od 0. Skrypt `migrate` stosuje jawnie `AuthDbContext`, a potem `AppDbContext` na bazie `gr8b_dev` pod `127.0.0.1` i usuwa zmienne po zakończeniu. Aplikacja używa tego samego connection stringa przez `ConnectionStrings__DefaultConnection` i `ConnectionStrings__AuthConnection` (poza Git). Pierwszego administratora tworzy osobno `--bootstrap-admin`, patrz [postgresql.md](postgresql.md).
 
 ## Testy PostgreSQL
 
@@ -32,8 +33,8 @@ Instancje testowe działają tylko na pętli zwrotnej, bez trwałego wolumenu i 
 
 ## Reset bazy deweloperskiej
 
-`tools/dev-db.ps1 reset -ConfirmReset` (albo `tools/dev-db.sh reset --confirm-reset`) usuwa wyłącznie projekt Compose `gr8b-dev` i wolumen `gr8b-dev-pgdata`, po czym tworzy pustą bazę. Skrypt wypisuje zakres przed wykonaniem i odmawia bez jawnego potwierdzenia. Nie łączy się z innymi hostami ani bazami. Po resecie uruchom ponownie `migrate`.
+`tools/dev-db.ps1 reset -ConfirmReset` (albo `tools/dev-db.sh reset --confirm-reset`) usuwa wyłącznie projekt Compose `gr8b-dev` i wolumen `gr8b-dev-pgdata`, po czym tworzy pustą bazę. Każde wywołanie Compose ma jawne `-p gr8b-dev -f <repo>/docker-compose.yml`, więc zmienne `COMPOSE_PROJECT_NAME` i `COMPOSE_FILE` nie zmieniają zakresu. Skrypt wypisuje plik, projekt, wolumen i kontekst Dockera przed wykonaniem, odmawia bez jawnego potwierdzenia i odrzuca zdalny `DOCKER_HOST`. Nie łączy się z innymi hostami ani bazami. Po resecie uruchom ponownie `migrate`.
 
 ## Weryfikacja
 
-Job CI `compose smoke` kopiuje `.env.example`, waliduje `docker-compose.yml`, uruchamia PostgreSQL z Compose, stosuje migracje obu kontekstów oraz sprawdza obecność tabel w schematach `auth` i `erp`, a na końcu usuwa projekt wraz z wolumenem.
+Testy `tools/tests/dev-db-tests.sh` sprawdzają skrypty (bash i pwsh) na atrapach CLI: stały zakres resetu przy nadpisanych `COMPOSE_*`, przerwanie po błędzie `dotnet`/`docker` z niezerowym kodem oraz odmowę na zdalnym silniku. Job CI `compose smoke` uruchamia je, a następnie kopiuje `.env.example`, waliduje `docker-compose.yml`, uruchamia PostgreSQL z Compose, stosuje migracje obu kontekstów ładuje dane demonstracyjne dwukrotnie (idempotencja, dokładnie DEV1 i DEV2) i sprawdza obecność tabel w schematach `auth` i `erp`, a na końcu usuwa projekt wraz z wolumenem.
