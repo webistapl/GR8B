@@ -2471,11 +2471,6 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<string>("CompanyId")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
-
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint");
 
@@ -2483,6 +2478,13 @@ namespace Gr8B.Data.Migrations.App
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("DataAreaId");
 
                     b.Property<string>("Format")
                         .IsRequired()
@@ -2509,7 +2511,15 @@ namespace Gr8B.Data.Migrations.App
                     b.HasKey("RecId")
                         .HasName("PK__NumberSe__360414DF53227BF2");
 
-                    b.ToTable("NumberSequence", "erp");
+                    b.HasIndex(new[] { "DataAreaId", "Code" }, "UQ_NumberSequence_Company_Code")
+                        .IsUnique();
+
+                    b.ToTable("NumberSequence", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_NumberSequence_Format", "length(btrim(\"Format\")) > 0 AND \"Format\" ~ '\\{#{3,9}\\}'");
+
+                            t.HasCheckConstraint("CK_NumberSequence_NextNumber", "\"NextNumber\" >= 1");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.OrderTypeTable", b =>
@@ -6051,6 +6061,17 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_MenuItems_MenuItems");
 
                     b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.NumberSequence", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_NumberSequence_Company");
                 });
 
             modelBuilder.Entity("Gr8B.Models.ProdOrderLine", b =>

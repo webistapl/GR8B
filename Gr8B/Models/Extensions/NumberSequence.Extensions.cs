@@ -2,7 +2,7 @@
 
 namespace Gr8B.Models;
 
-public partial class NumberSequence
+public partial class NumberSequence : Gr8B.Companies.ICompanyOwned
 {
     [EntityAppField]
     public string? AppNote { get; set; }
