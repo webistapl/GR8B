@@ -264,17 +264,36 @@ public class CompanyContextTests
             c = (await db.Companies.SingleAsync(x => x.DataAreaId == "CCC1")).RecId;
         }
 
-        // Nadanie, powtórne nadanie (idempotentne), cofnięcie i ponowne nadanie.
+        // Token wersji (xmin) wiersza z bazy testowej; w SQLite ma stałą wartość, więc to tylko kontrakt formularza.
+        async Task<string> MemberVersion()
+        {
+            using var s = e.Factory.Services.CreateScope();
+            var d = s.ServiceProvider.GetRequiredService<Gr8B.Models.AppDbContext>();
+            return (await d.CompanyMemberships.AsNoTracking().SingleAsync(m => m.CompanyRecId == c && m.UserId == e.UserId)).Version.ToString();
+        }
+        async Task<string> CompanyVersion()
+        {
+            using var s = e.Factory.Services.CreateScope();
+            var d = s.ServiceProvider.GetRequiredService<Gr8B.Models.AppDbContext>();
+            return (await d.Companies.AsNoTracking().SingleAsync(x => x.RecId == c)).Version.ToString();
+        }
+
+        // Nadanie (nowy wiersz bez tokenu), ponowne nadanie z tokenem (idempotentne), cofnięcie i ponowne nadanie.
         Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId })).StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId })).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId, ["version"] = await MemberVersion() })).StatusCode);
         Assert.Equal("wrote:CCC1", await (await PostProbeAsync(e, "CCC1")).Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Revoke", new() { ["userId"] = e.UserId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post($"/Admin/Companies/{c}/Revoke", new() { ["userId"] = e.UserId })).StatusCode);
+        Assert.Equal("wrote:CCC1", await (await PostProbeAsync(e, "CCC1")).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Revoke", new() { ["userId"] = e.UserId, ["version"] = await MemberVersion() })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostProbeAsync(e, "CCC1")).StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId })).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/Grant", new() { ["userId"] = e.UserId, ["version"] = await MemberVersion() })).StatusCode);
         Assert.Equal("wrote:CCC1", await (await PostProbeAsync(e, "CCC1")).Content.ReadAsStringAsync());
 
-        // Dezaktywacja spółki zamyka dostęp mimo członkostwa.
-        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/SetActive", new() { ["active"] = "false" })).StatusCode);
+        // Dezaktywacja spółki wymaga tokenu i zamyka dostęp mimo członkostwa.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post($"/Admin/Companies/{c}/SetActive", new() { ["active"] = "false" })).StatusCode);
+        Assert.Equal("wrote:CCC1", await (await PostProbeAsync(e, "CCC1")).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await Post($"/Admin/Companies/{c}/SetActive", new() { ["active"] = "false", ["version"] = await CompanyVersion() })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostProbeAsync(e, "CCC1")).StatusCode);
 
         using var verify = e.Factory.Services.CreateScope();

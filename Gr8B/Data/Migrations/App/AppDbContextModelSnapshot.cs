@@ -3237,6 +3237,8 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("ProjType");
 
+                    b.HasIndex("DataAreaId", "CustId");
+
                     b.HasIndex(new[] { "CustId" }, "IX_ProjTable_CustId");
 
                     b.HasIndex(new[] { "ManagerId" }, "IX_ProjTable_ManagerId");
@@ -6079,11 +6081,6 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("CurrencyCode")
                         .HasConstraintName("FK_ProjTable_Currency");
 
-                    b.HasOne("Gr8B.Models.CustTable", "Cust")
-                        .WithMany("ProjTables")
-                        .HasForeignKey("CustId")
-                        .HasConstraintName("FK_ProjTable_CustTable");
-
                     b.HasOne("Gr8B.Models.Company", null)
                         .WithMany()
                         .HasForeignKey("DataAreaId")
@@ -6136,6 +6133,12 @@ namespace Gr8B.Data.Migrations.App
                         .WithMany("ProjTables")
                         .HasForeignKey("VendId")
                         .HasConstraintName("FK_ProjTable_VendTable");
+
+                    b.HasOne("Gr8B.Models.CustTable", "Cust")
+                        .WithMany("ProjTables")
+                        .HasForeignKey("DataAreaId", "CustId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .HasConstraintName("FK_ProjTable_CustTable");
 
                     b.Navigation("CurrencyCodeNavigation");
 

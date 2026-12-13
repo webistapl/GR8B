@@ -17,6 +17,7 @@
                     {
                         <form asp-action="Revoke" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
                             <input type="hidden" name="userId" value="@u.UserId" />
+                            <input type="hidden" name="version" value="@u.Version" />
                             <button type="submit" class="btn btn-sm btn-outline-danger">Cofnij</button>
                         </form>
                     }
@@ -24,6 +25,10 @@
                     {
                         <form asp-action="Grant" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
                             <input type="hidden" name="userId" value="@u.UserId" />
+                            @if (u.Version != null)
+                            {
+                                <input type="hidden" name="version" value="@u.Version" />
+                            }
                             <button type="submit" class="btn btn-sm btn-outline-primary">Nadaj</button>
                         </form>
                     }
