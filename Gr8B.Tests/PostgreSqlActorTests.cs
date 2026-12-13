@@ -123,10 +123,14 @@ public class PostgreSqlActorTests
             Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
         var createdAt = new DateTime(2024, 3, 1, 8, 0, 0, DateTimeKind.Utc);
-        long recId;
+        long recId, priorityId;
         await using (var seed = db.NewApp())
         {
-            var project = new ProjTable { ProjId = "ED-1", ProjName = "Original", CreatedDate = createdAt, CreatedBy = AccountId };
+            var priority = new ProjectPrioryty { Code = "ED", Name = "Edit test", IsActive = true };
+            seed.ProjectPrioryties.Add(priority);
+            await seed.SaveChangesAsync();
+            priorityId = priority.RecId;
+            var project = new ProjTable { ProjId = "ED-1", ProjName = "Original", CreatedDate = createdAt, CreatedBy = AccountId, ProjPriority = priorityId };
             seed.ProjTables.Add(project);
             await seed.SaveChangesAsync();
             recId = project.RecId;
@@ -138,7 +142,7 @@ public class PostgreSqlActorTests
             var controller = new Gr8B.Controllers.ProjTablesController(app, null!, mapper, userContext);
             var result = await controller.Edit(recId, new Gr8B.ViewModels.ProjTableVM
             {
-                RecId = recId, ProjId = "ED-1", ProjName = "Renamed",
+                RecId = recId, ProjId = "ED-1", ProjName = "Renamed", ProjPriority = priorityId,
                 CreatedBy = "forged-author", CreatedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 ModifiedBy = "forged-editor", ModifiedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
