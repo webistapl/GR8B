@@ -22,13 +22,21 @@ function Invoke-Compose { param([string[]]$Arguments) Invoke-Native 'docker' (@(
 # Efektywny silnik Dockera: DOCKER_HOST ma pierwszeństwo, w przeciwnym razie endpoint bieżącego kontekstu (także z DOCKER_CONTEXT).
 # Operacje na kontenerach i woluminach są dozwolone tylko lokalnie; zdalny lub nieustalony silnik kończy się odmową.
 function Assert-LocalEngine {
-  if ($env:DOCKER_HOST) { $dockerHost = $env:DOCKER_HOST }
+  # Kolejność jak w Docker CLI: DOCKER_CONTEXT ma pierwszeństwo przed DOCKER_HOST, potem bieżący kontekst.
+  if ($env:DOCKER_CONTEXT) {
+    $out = & docker context inspect --format '{{.Endpoints.docker.Host}}' $env:DOCKER_CONTEXT
+    if ($LASTEXITCODE -ne 0) { throw 'Nie można ustalić silnika Dockera (docker context inspect).' }
+    $dockerHost = [string]($out | Select-Object -First 1)
+  } elseif ($env:DOCKER_HOST) { $dockerHost = $env:DOCKER_HOST }
   else {
     $out = & docker context inspect --format '{{.Endpoints.docker.Host}}'
     if ($LASTEXITCODE -ne 0) { throw 'Nie można ustalić silnika Dockera (docker context inspect).' }
     $dockerHost = [string]($out | Select-Object -First 1)
   }
-  if ($dockerHost -and $dockerHost -notmatch '^(unix|npipe)://' -and $dockerHost -notmatch '^tcp://(localhost|127\.0\.0\.1|\[::1\])') {
+  $dockerHost = ([string]$dockerHost).Trim()
+  # Pusty lub nieustalony endpoint jest odrzucany; tcp:// tylko dla dokładnego hosta localhost/127.0.0.1/[::1].
+  if (-not $dockerHost) { throw 'Nie można ustalić silnika Dockera (pusty endpoint).' }
+  if ($dockerHost -notmatch '^(unix|npipe)://' -and $dockerHost -notmatch '^tcp://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?/?$') {
     throw "Silnik Dockera jest zdalny ($dockerHost). Operacje dev-db są tylko lokalne."
   }
 }

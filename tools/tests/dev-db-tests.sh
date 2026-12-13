@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+﻿#!/usr/bin/env bash
 # Testy skryptów dev-db na atrapach CLI (bez Dockera, bazy i sieci). Sprawdzają:
 #  - stały zakres resetu mimo COMPOSE_PROJECT_NAME / COMPOSE_FILE,
 #  - przerwanie po pierwszym błędzie polecenia natywnego i niezerowy kod wyjścia,
@@ -78,9 +78,19 @@ for s in "${shells[@]}"; do
   FAKE_CONTEXT_FAIL=1 run $s reset --confirm-reset
   { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] reset przy nieustalonym silniku nie został odrzucony"
   # 9. Lokalne endpointy (gniazdo, npipe, localhost) są dozwolone; migrate nie wymaga Dockera.
-  for host in unix:///var/run/docker.sock npipe:////./pipe/docker_engine tcp://localhost:2375 ""; do
+  for host in unix:///var/run/docker.sock npipe:////./pipe/docker_engine tcp://localhost:2375 tcp://127.0.0.1 "tcp://[::1]:2375"; do
     FAKE_CONTEXT_HOST="$host" run $s up
     [ $code -eq 0 ] || fail "[$s] lokalny silnik '$host' został odrzucony (kod $code)"
+  done
+  # 10. Sprzeczne zmienne: DOCKER_CONTEXT (zdalny) ma pierwszeństwo przed lokalnym DOCKER_HOST.
+  FAKE_CONTEXT_HOST=ssh://prod.invalid DOCKER_CONTEXT=remote-prod DOCKER_HOST=unix:///var/run/docker.sock run $s reset --confirm-reset
+  { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] sprzeczne DOCKER_CONTEXT/DOCKER_HOST nie zostały odrzucone"
+  # 11. Pusty wynik inspect (kod 0) oraz hosty tylko z prefiksem localhost/127.0.0.1 są odrzucane.
+  for host in "" tcp://localhost.example.invalid:2375 tcp://127.0.0.1.example.invalid:2375 tcp://localhostx tcp://127.0.0.10:2375; do
+    for cmd in "up" "reset --confirm-reset"; do
+      FAKE_CONTEXT_HOST="$host" run $s $cmd
+      { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] '$cmd' przy endpointcie '$host' nie został odrzucony: $(cat "$FAKE_LOG")"
+    done
   done
   FAKE_CONTEXT_HOST=ssh://prod.invalid run $s migrate
   [ $code -eq 0 ] || fail "[$s] migrate nie powinno zależeć od silnika Dockera (kod $code)"
