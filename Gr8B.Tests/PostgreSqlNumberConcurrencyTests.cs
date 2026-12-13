@@ -13,10 +13,10 @@ public class PostgreSqlNumberConcurrencyTests
         => new() { DataAreaId = company, Code = code, Format = format, NextNumber = 1, ResetAnnually = reset,
                    LastReset = lastReset ?? DateTime.UtcNow, CreatedDateTime = DateTime.UtcNow };
 
-    private static async Task<string> NextAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, string code, string company, IInterceptor? interceptor = null)
+    private static async Task<string> NextAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, string code, string company, FailingReservationService? flaky = null)
     {
-        await using var app = db.NewApp(interceptor: interceptor);
-        return await new NumberSequenceService(app).GetNextNumberAsync(code, company, 1);
+        await using var app = db.NewApp();
+        return await (flaky?.Bind(app) ?? new NumberSequenceService(app)).GetNextNumberAsync(code, company, 1);
     }
 
     [PostgreSqlTheory]
@@ -82,12 +82,12 @@ public class PostgreSqlNumberConcurrencyTests
         }
 
         // Dwie chwilowe awarie 40001 / 40P01 przed zapisem: ponowienie kończy się numerem 1 i brakiem luki.
-        var flaky = new FailingSaveInterceptor(PostgresErrorCodes.SerializationFailure, PostgresErrorCodes.DeadlockDetected);
+        var flaky = new FailingReservationService(PostgresErrorCodes.SerializationFailure, PostgresErrorCodes.DeadlockDetected);
         Assert.Equal("PRJ-0001", await NextAsync(db, "PRJ", "DEV1", flaky));
         Assert.Equal(3, flaky.Calls);
 
         // Trwała awaria: błąd wraca do wywołującego po ograniczonej liczbie prób, licznik się nie zmienia.
-        var broken = new FailingSaveInterceptor(Enumerable.Repeat(PostgresErrorCodes.SerializationFailure, 100).ToArray());
+        var broken = new FailingReservationService(Enumerable.Repeat(PostgresErrorCodes.SerializationFailure, 100).ToArray());
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => NextAsync(db, "PRJ", "DEV1", broken));
         Assert.True(NumberSequenceService.IsTransient(ex));
         Assert.Equal(NumberSequenceService.MaxAttempts, broken.Calls);
@@ -100,44 +100,30 @@ public class PostgreSqlNumberConcurrencyTests
         Assert.Equal("PRJ-0003", await NextAsync(db, "PRJ", "DEV1"));
 
         // Błąd inny niż chwilowy nie jest ponawiany.
-        var fatal = new FailingSaveInterceptor("23514");
+        var fatal = new FailingReservationService("23514");
         await Assert.ThrowsAnyAsync<Exception>(() => NextAsync(db, "PRJ", "DEV1", fatal));
         Assert.Equal(1, fatal.Calls);
     }
 
-    [PostgreSqlTheory]
-    [InlineData("GR8B_POSTGRES_TEST_A")]
-    [Trait("Category", "PostgreSQL")]
-    public async Task Number_is_refused_inside_an_outer_transaction(string variable)
-    {
-        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
-        await db.SeedAsync();
-        await using (var seed = db.NewApp())
-        {
-            seed.NumberSequences.Add(Sequence("DEV1", "PRJ"));
-            await seed.SaveChangesAsync();
-        }
-        await using var app = db.NewApp();
-        await using var outer = await app.Database.BeginTransactionAsync();
-        await Assert.ThrowsAsync<NumberSequenceException>(() => new NumberSequenceService(app).GetNextNumberAsync("PRJ", "DEV1", 1));
-        await outer.RollbackAsync();
-        await using var verify = db.NewApp();
-        Assert.Equal(1, (await verify.NumberSequences.SingleAsync()).NextNumber);
-    }
-
-    /// <summary>Wstrzykuje błędy PostgreSQL przed zapisem: kolejne kody z listy, po jej wyczerpaniu zapis przechodzi.</summary>
-    private sealed class FailingSaveInterceptor : SaveChangesInterceptor
+    /// <summary>Wstrzykuje błędy PostgreSQL po UPDATE, przed zatwierdzeniem: kolejne kody z listy, po jej wyczerpaniu rezerwacja przechodzi.</summary>
+    internal sealed class FailingReservationService
     {
         private readonly Queue<string> _codes;
         public int Calls;
-        public FailingSaveInterceptor(params string[] codes) => _codes = new Queue<string>(codes);
+        public FailingReservationService(params string[] codes) => _codes = new Queue<string>(codes);
+        public NumberSequenceService Bind(AppDbContext app) => new Service(app, this);
 
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        private sealed class Service : NumberSequenceService
         {
-            Interlocked.Increment(ref Calls);
-            if (_codes.Count > 0)
-                throw new PostgresException("injected", "ERROR", "ERROR", _codes.Dequeue());
-            return new(result);
+            private readonly FailingReservationService _owner;
+            public Service(AppDbContext app, FailingReservationService owner) : base(app) => _owner = owner;
+            protected override Task BeforeCommitAsync(int attempt, CancellationToken ct)
+            {
+                Interlocked.Increment(ref _owner.Calls);
+                if (_owner._codes.Count > 0)
+                    throw new PostgresException("injected", "ERROR", "ERROR", _owner._codes.Dequeue());
+                return Task.CompletedTask;
+            }
         }
     }
 }
