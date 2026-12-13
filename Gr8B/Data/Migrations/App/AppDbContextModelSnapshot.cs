@@ -168,8 +168,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<long>("ChangedBy")
+                    b.Property<long?>("ChangedBy")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ChangedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
 
                     b.Property<string>("ChangedByName")
                         .HasMaxLength(100)
@@ -203,6 +207,8 @@ namespace Gr8B.Data.Migrations.App
                         .IsDescending();
 
                     b.HasIndex(new[] { "ChangedBy" }, "IX_AuditLogs_ChangedBy");
+
+                    b.HasIndex(new[] { "ChangedByAccountId" }, "IX_AuditLogs_ChangedByAccountId");
 
                     b.HasIndex(new[] { "EntityType", "EntityId" }, "IX_AuditLogs_Entity");
 
@@ -505,6 +511,10 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("CreatedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<DateTime?>("CreatedDateTime")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -521,6 +531,10 @@ namespace Gr8B.Data.Migrations.App
 
                     b.Property<long?>("ModifiedBy")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("ModifiedByAccountId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
 
                     b.Property<DateTime?>("ModifiedDateTime")
                         .HasColumnType("timestamp with time zone");

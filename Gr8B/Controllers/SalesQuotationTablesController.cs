@@ -159,11 +159,12 @@ namespace Gr8B.Controllers
                 return View(salesQuotationTable);
             }
 
-            salesQuotationTable.CreatedBy = await _userContextService.GetEmployeeRecIdAsync();
-            salesQuotationTable.ModifiedBy = salesQuotationTable.CreatedBy;
+            var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+            salesQuotationTable.CreatedBy = employeeRecId;
+            salesQuotationTable.ModifiedBy = employeeRecId;
 
             // 🔢 Wygenerowanie numeru QuotationId
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", (long)salesQuotationTable.CreatedBy);
+            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", "ESL", employeeRecId);
 
             bool alreadyExists = await _context.SalesQuotationTables
                 .AnyAsync(sq => sq.QuotationId == quotationId);
@@ -252,7 +253,7 @@ namespace Gr8B.Controllers
         // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, [Bind("RecId,QuotationId,QuotationDate,CustId,SalesQuotationStatus,ValidUntilDate,PaymentTerms,DeliveryTermsId,CurrencyCode,SalesOrderId,CreatedBy,CreatedDateTime,ModifiedBy,ModifiedDateTime,Notes,ProjectId")] SalesQuotationTable salesQuotationTable)
+        public async Task<IActionResult> Edit(long id, [Bind("RecId,QuotationId,QuotationDate,CustId,SalesQuotationStatus,ValidUntilDate,PaymentTerms,DeliveryTermsId,CurrencyCode,SalesOrderId,Notes,ProjectId")] SalesQuotationTable salesQuotationTable)
         {
             if (id != salesQuotationTable.RecId)
             {
@@ -268,7 +269,24 @@ namespace Gr8B.Controllers
             {
                 try
                 {
-                    _context.Update(salesQuotationTable);
+                    // Pola autorstwa nie pochodzą z formularza: encja jest ładowana, a utworzenie zostaje bez zmian.
+                    var entity = await _context.SalesQuotationTables.FirstOrDefaultAsync(q => q.RecId == id);
+                    if (entity == null)
+                        return NotFound();
+                    var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+
+                    entity.QuotationDate = salesQuotationTable.QuotationDate;
+                    entity.CustId = salesQuotationTable.CustId;
+                    entity.SalesQuotationStatus = salesQuotationTable.SalesQuotationStatus;
+                    entity.ValidUntilDate = salesQuotationTable.ValidUntilDate;
+                    entity.PaymentTerms = salesQuotationTable.PaymentTerms;
+                    entity.DeliveryTermsId = salesQuotationTable.DeliveryTermsId;
+                    entity.CurrencyCode = salesQuotationTable.CurrencyCode;
+                    entity.SalesOrderId = salesQuotationTable.SalesOrderId;
+                    entity.Notes = salesQuotationTable.Notes;
+                    entity.ProjectId = salesQuotationTable.ProjectId;
+                    entity.ModifiedBy = employeeRecId;
+                    entity.ModifiedDateTime = DateTime.UtcNow;
                     await _context.SaveChangesAsync();
                 }
                 catch (DbUpdateConcurrencyException)
