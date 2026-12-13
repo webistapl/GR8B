@@ -170,8 +170,13 @@ public class LineCalculatorTests
     {
         Assert.False(P.IsApproved);
         Assert.Throws<CalculationException>(() => P.RequireApprovedForIssuing());
-        Assert.Equal(90m, QuotationLineCalculatorProbe());
+
     }
 
-    private static decimal QuotationLineCalculatorProbe() => Gr8B.Engine.QuotationLineCalculator.Amount(2m, 50m, 10m);
+    [Fact]
+    public void Draft_quotation_adapter_does_not_apply_the_test_profile_to_persisted_amounts()
+    {
+        Assert.Equal(1.005m, Gr8B.Engine.QuotationLineCalculator.Amount(3m, 0.335m, 0m));
+        Assert.Equal(1.01m, LineCalculator.Calculate(Line(qty: 3m, price: 0.335m, pct: 0m), P).Net);
+    }
 }

@@ -87,6 +87,9 @@ public class PostgreSqlQuotationLineTests
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(0)));
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(long.MaxValue)));
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, qty: 0m)));
+            Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, qty: 1.0000001m)));
+            Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, price: 1.0000001m)));
+            Assert.IsType<BadRequestObjectResult>(await c.Update(second, lineId, Input(item, qty: 1.0000001m, version: version)));
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, discount: 101m)));
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, price: -1m)));
             Assert.IsType<BadRequestObjectResult>(await c.Add(second, Input(item, desc: new string('x', 101))));
