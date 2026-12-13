@@ -95,3 +95,29 @@ jobs:
       - run: dotnet build Gr8B.sln --no-restore -c Release
       - name: Recreate, verify ownership, FK and round trips
         run: dotnet test Gr8B.Tests/Gr8B.Tests.csproj --no-build -c Release --filter Category=PostgreSQL --logger "console;verbosity=normal"
+
+  compose-smoke:
+    name: compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Validate and start Compose PostgreSQL
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose up -d --wait postgres
+      - name: Apply migrations through the dev script
+        run: tools/dev-db.sh migrate
+      - name: Verify schemas and tables
+        run: |
+          docker compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select count(*) from information_schema.tables where table_schema='auth'" | tee auth.count
+          docker compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 -tA -c "select count(*) from information_schema.tables where table_schema='erp'" | tee erp.count
+          test "$(cat auth.count)" -ge 7
+          test "$(cat erp.count)" -gt 20
+      - name: Remove project and volume
+        if: always()
+        run: docker compose down --volumes
