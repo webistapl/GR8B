@@ -84,3 +84,12 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Format: dokładnie jeden znacznik licznika `{###}`–`{#########}` (szerokość z zerami) oraz opcjonalne znaczniki okresu `{yyyy}`, `{yy}`, `{MM}`, `{dd}`, `{MMdd}`, `{yyyyMMdd}`. Numerator z rocznym resetem musi mieć rok w formacie (inaczej po resecie powstają duplikaty); naruszenie to `NumberSequenceException`, bez zmiany licznika.
 - Brak numeratora dla spółki lub pusty kod spółki to `NumberSequenceException`: bez numeratora zastępczego. Reset i formatowanie używają jednej chwili (granica roku).
 - Poza zakresem (TSK-014): ponowienia po konflikcie serializacji i test równoległego nadawania numerów. Konfiguracja numeratorów nadal wymaga zasilenia danymi (brak ekranu administracyjnego); decyzja o danych początkowych należy do właściciela.
+
+## TSK-014: współbieżność numeracji
+
+- Numer jest nadawany we własnej krótkiej transakcji `READ COMMITTED`: wiersz numeratora jest blokowany `SELECT ... FOR UPDATE`, więc równoległe żądania tej samej spółki i kodu ustawiają się w kolejkę (bez konfliktów serializacji), a numeratory różnych spółek się nie blokują. Zmieniono to względem `SERIALIZABLE` z TSK-013, bo przy jednym wierszu serializacja kończyła się lawiną konfliktów.
+- Chwilowe błędy PostgreSQL (`40001` serializacja, `40P01` zakleszczenie) są ponawiane do `MaxAttempts` = 5 prób z krótkim, rosnącym opóźnieniem; po wyczerpaniu błąd wraca do wywołującego, a licznik się nie zmienia. Inne błędy nie są ponawiane.
+- Numer nie może być nadany wewnątrz cudzej transakcji (`NumberSequenceException`): ponowienie powtarza całą transakcję numeru.
+- **Luki są jawnie dopuszczone.** Numer zużyty przez żądanie, którego dokument się nie zapisał albo którego odpowiedź zginęła, pozostaje zużyty; ponowienie żądania dostaje kolejny numer (nie ma idempotencji po stronie numeratora). Unikanie zdublowanych dokumentów przy ponowieniu formularza to osobna kwestia dokumentu.
+- Reset roczny pod obciążeniem następuje jeden raz (pierwsze żądanie po zmianie roku), bez duplikatów `001`.
+- Testy `PostgreSqlNumberConcurrencyTests`: 40 równoległych wywołań dla dwóch spółek (unikalne numery 1..20 w każdej, bez luk), reset roczny pod obciążeniem, wstrzyknięte błędy 40001/40P01 (ponowienie, wyczerpanie prób, brak ponowienia innych błędów), odmowa w cudzej transakcji.
