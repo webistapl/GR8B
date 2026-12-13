@@ -19,7 +19,22 @@ function Invoke-Native {
 }
 function Invoke-Compose { param([string[]]$Arguments) Invoke-Native 'docker' (@('compose', '-p', $project, '-f', $composeFile) + $Arguments) }
 
+# Efektywny silnik Dockera: DOCKER_HOST ma pierwszeństwo, w przeciwnym razie endpoint bieżącego kontekstu (także z DOCKER_CONTEXT).
+# Operacje na kontenerach i woluminach są dozwolone tylko lokalnie; zdalny lub nieustalony silnik kończy się odmową.
+function Assert-LocalEngine {
+  if ($env:DOCKER_HOST) { $dockerHost = $env:DOCKER_HOST }
+  else {
+    $out = & docker context inspect --format '{{.Endpoints.docker.Host}}'
+    if ($LASTEXITCODE -ne 0) { throw 'Nie można ustalić silnika Dockera (docker context inspect).' }
+    $dockerHost = [string]($out | Select-Object -First 1)
+  }
+  if ($dockerHost -and $dockerHost -notmatch '^(unix|npipe)://' -and $dockerHost -notmatch '^tcp://(localhost|127\.0\.0\.1|\[::1\])') {
+    throw "Silnik Dockera jest zdalny ($dockerHost). Operacje dev-db są tylko lokalne."
+  }
+}
+
 try {
+  if ($Command -ne 'migrate') { Assert-LocalEngine }
   if (-not (Test-Path (Join-Path $root '.env'))) { throw 'Brak pliku .env. Skopiuj .env.example do .env i ustaw hasło.' }
   $cfg = @{}
   Get-Content (Join-Path $root '.env') | Where-Object { $_ -match '^\s*[^#=\s]+=' } | ForEach-Object { $k, $v = $_.Split('=', 2); $cfg[$k.Trim()] = $v.Trim() }
@@ -46,7 +61,6 @@ try {
       if ($LASTEXITCODE -ne 0) { throw "Seed nie powiódł się (kod $LASTEXITCODE)." }
     }
     'reset' {
-      if ($env:DOCKER_HOST -and $env:DOCKER_HOST -notmatch '^(unix|npipe)://') { throw "DOCKER_HOST wskazuje zdalny silnik ($env:DOCKER_HOST). Reset jest tylko lokalny." }
       $ctx = (& docker context show) | Select-Object -First 1
       if ($LASTEXITCODE -ne 0) { throw 'Nie można ustalić kontekstu Dockera.' }
       Write-Host "Reset usunie WYŁĄCZNIE projekt Compose '$project' (plik $composeFile) i wolumen 'gr8b-dev-pgdata'; baza gr8b_dev na 127.0.0.1:$port; kontekst Dockera: $ctx."

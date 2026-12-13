@@ -12,7 +12,13 @@ mkdir -p "$work/bin"
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$FAKE_LOG"
-[ "${1:-}" = "context" ] && { echo default; exit 0; }
+if [ "${1:-}" = "context" ]; then
+  if [ "${2:-}" = "inspect" ]; then
+    [ -n "${FAKE_CONTEXT_FAIL:-}" ] && exit 1
+    echo "${FAKE_CONTEXT_HOST-unix:///var/run/docker.sock}"; exit 0
+  fi
+  echo default; exit 0
+fi
 if [ -n "${FAKE_FAIL_MATCH:-}" ] && [[ "$*" == *"$FAKE_FAIL_MATCH"* ]]; then exit 17; fi
 exit 0
 EOF
@@ -63,5 +69,20 @@ for s in "${shells[@]}"; do
   # 6. Zdalny silnik Dockera: odmowa i brak wywołań Compose.
   DOCKER_HOST=tcp://example.invalid:2375 run $s reset --confirm-reset
   { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] reset na zdalnym DOCKER_HOST nie został odrzucony"
+  # 7. Zdalny zapisany kontekst (DOCKER_CONTEXT) przy pustym DOCKER_HOST: odmowa każdej operacji na kontenerach i woluminach.
+  for cmd in "reset --confirm-reset" "up" "down" "seed"; do
+    FAKE_CONTEXT_HOST=ssh://prod.invalid DOCKER_CONTEXT=remote-prod run $s $cmd
+    { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] '$cmd' na zdalnym kontekście nie został odrzucony: $(cat "$FAKE_LOG")"
+  done
+  # 8. Nieustalony silnik (docker context inspect kończy się błędem): odmowa.
+  FAKE_CONTEXT_FAIL=1 run $s reset --confirm-reset
+  { [ $code -ne 0 ] && ! grep -q '^docker compose' "$FAKE_LOG"; } || fail "[$s] reset przy nieustalonym silniku nie został odrzucony"
+  # 9. Lokalne endpointy (gniazdo, npipe, localhost) są dozwolone; migrate nie wymaga Dockera.
+  for host in unix:///var/run/docker.sock npipe:////./pipe/docker_engine tcp://localhost:2375 ""; do
+    FAKE_CONTEXT_HOST="$host" run $s up
+    [ $code -eq 0 ] || fail "[$s] lokalny silnik '$host' został odrzucony (kod $code)"
+  done
+  FAKE_CONTEXT_HOST=ssh://prod.invalid run $s migrate
+  [ $code -eq 0 ] || fail "[$s] migrate nie powinno zależeć od silnika Dockera (kod $code)"
 done
 [ $failures -eq 0 ] && echo "dev-db: wszystkie testy zaliczone (${shells[*]})" || { echo "dev-db: błędy: $failures" >&2; exit 1; }
