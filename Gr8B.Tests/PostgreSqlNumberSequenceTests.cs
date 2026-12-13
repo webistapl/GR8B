@@ -156,8 +156,13 @@ public class PostgreSqlNumberSequenceTests
             seed.NumberSequences.Add(Sequence("DEV1", "SO", "SO-{####}"));
             var status = new SalesOrderStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
             var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
-            seed.AddRange(status, type);
+            // Serwis faktury używa stałych identyfikatorów enumów (Draft/Unpaid/NotProcessed = 1): słowniki muszą mieć RecId 1.
+            var invoiceStatus = new InvoiceStatus { StatusCode = "DRAFT", StatusName = "Draft", IsActive = true, CreatedDateTime = DateTime.UtcNow };
+            var paymentStatus = new PaymentStatus { StatusCode = "UNPAID", StatusName = "Unpaid", IsActive = true, IsDefault = true, CreatedDateTime = DateTime.UtcNow };
+            var compliance = new TaxCompliance { ComplianceCode = "NONE", ComplianceName = "Not processed", IsActive = true, CreatedDateTime = DateTime.UtcNow };
+            seed.AddRange(status, type, invoiceStatus, paymentStatus, compliance);
             await seed.SaveChangesAsync();
+            Assert.Equal(new long[] { 1, 1, 1 }, new[] { invoiceStatus.RecId, paymentStatus.RecId, compliance.RecId });
             SalesOrder Order(string id, long? currency) => new()
             {
                 SalesOrderId = id, CustId = f.Cust1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
