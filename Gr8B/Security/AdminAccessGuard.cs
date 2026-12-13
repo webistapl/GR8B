@@ -85,6 +85,10 @@ public class AdminAccessGuard
                 if (attempt >= MaxAttempts)
                     return new AdminOperationResult(AdminOperationStatus.ConcurrencyConflict,
                         "Operacja została odrzucona z powodu równoległej zmiany. Odśwież listę i spróbuj ponownie.");
+
+                // Losowe opóźnienie rosnące z numerem próby rozbija synchroniczne ponowienia dwóch sesji,
+                // które inaczej mogłyby ponownie wejść w ten sam konflikt serializacji.
+                await Task.Delay(Random.Shared.Next(15, 60) * attempt, ct);
             }
         }
     }
