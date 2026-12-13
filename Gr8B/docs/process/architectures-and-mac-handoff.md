@@ -1,4 +1,4 @@
-# Architektury i przekazanie na macOS Apple Silicon (TSK-056)
+﻿# Architektury i przekazanie na macOS Apple Silicon (TSK-056)
 
 Zakres: US-028. Dokument rozdziela to, co sprawdzono, od tego, czego nie sprawdzono. **Nie deklaruje testu na macOS ARM64: nie ma dowodu z Maca.**
 
@@ -49,7 +49,7 @@ Zmienne środowiskowe: PowerShell `$env:ConnectionStrings__DefaultConnection = '
 
 ## Logiczny backup i odtworzenie (wyłącznie lokalna baza deweloperska)
 
-Cel jest stały: kontener projektu `gr8b-dev`, baza `gr8b_dev`; odtworzenie trafia do osobnej bazy `gr8b_restore_check` w tej samej instancji i nie nadpisuje `gr8b_dev`. **Warunek lokalności (obowiązkowy):** sama nazwa projektu (-p gr8b-dev) ani nazwa kontekstu nie gwarantuje, że polecenia trafią do lokalnego silnika (zapisany kontekst zdalny lub DOCKER_CONTEXT mogą wskazywać inny host). Najpierw uruchom `tools/dev-db.sh up` (albo `tools/dev-db.ps1 up`): skrypt ustala efektywny silnik (`DOCKER_HOST`, a bez niego endpoint bieżącego kontekstu) i odmawia kodem różnym od 0, gdy nie jest lokalny. Po odmowie nie wykonuj poniższych poleceń. Z katalogu głównego repozytorium (bash; w PowerShell użyj tych samych argumentów `docker compose`):
+Cel jest stały: kontener projektu `gr8b-dev`, baza `gr8b_dev`; odtworzenie trafia do osobnej bazy `gr8b_restore_check` w tej samej instancji i nie nadpisuje `gr8b_dev`. **Warunek lokalności (obowiązkowy):** sama nazwa projektu (-p gr8b-dev) ani nazwa kontekstu nie gwarantuje, że polecenia trafią do lokalnego silnika (zapisany kontekst zdalny lub DOCKER_CONTEXT mogą wskazywać inny host). Najpierw uruchom `tools/dev-db.sh up` (albo `tools/dev-db.ps1 up`): skrypt ustala efektywny silnik (`DOCKER_CONTEXT`, następnie `DOCKER_HOST`, następnie bieżący kontekst) i odmawia kodem różnym od 0, gdy nie jest lokalny. Po odmowie nie wykonuj poniższych poleceń. Z katalogu głównego repozytorium (bash; w PowerShell użyj tych samych argumentów `docker compose`):
 
 ```text
 docker compose -p gr8b-dev -f docker-compose.yml exec -T postgres pg_dump -U gr8b -d gr8b_dev -Fc > gr8b_dev.dump
@@ -58,7 +58,7 @@ docker compose -p gr8b-dev -f docker-compose.yml exec -T postgres pg_restore -U 
 docker compose -p gr8b-dev -f docker-compose.yml exec -T postgres dropdb -U gr8b gr8b_restore_check
 ```
 
-W PowerShell 5.1 przekierowanie `>` i `<` zmienia kodowanie lub nie działa dla danych binarnych; użyj WSL/Git Bash albo `pwsh` 7 z `--output`. Ograniczenia: plik dump zawiera dane bazy, więc nie commituj go i nie przenoś katalogu danych PostgreSQL między systemami. To nie jest backup produkcji (TSK-061). Job CI `compose smoke` wykonuje ten scenariusz (dump, odtworzenie do osobnej bazy, porównanie liczby spółek, usunięcie) na Linuxie x64; na Windows i macOS nie został wykonany.
+W PowerShell 5.1 przekierowanie `>` i `<` zmienia kodowanie lub nie działa dla danych binarnych; dla pokazanych poleceń użyj WSL/Git Bash (nie podmieniaj ich bezpośrednio na potoki interaktywnego PowerShell). Ograniczenia: plik dump zawiera dane bazy, więc nie commituj go i nie przenoś katalogu danych PostgreSQL między systemami. To nie jest backup produkcji (TSK-061). Job CI `compose smoke` wykonuje ten scenariusz (dump, odtworzenie do osobnej bazy, porównanie liczby spółek, usunięcie) na Linuxie x64; na Windows i macOS nie został wykonany.
 ## Ograniczenia
 
 Dowód z Maca zbierze osoba z dostępem do tego sprzętu. Raport `arch-check` jest tylko odczytem środowiska i nie zastępuje wyniku testów. Zależności i obrazy mogą się zmienić; kolejne zmiany pakietów natywnych wymagają ponownej oceny.
