@@ -54,7 +54,8 @@ public class PostgreSqlOrderTests
         await db.EnsureOrderFixturesAsync();
 
         SalesOrdersController In(AppDbContext app, string company) =>
-            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext(company));
+            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext(company))
+            { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
         SalesOrderVM Vm(string number, long? cust, long? proj) => new()
         {
             SalesOrderId = number, CustId = cust, ProjId = proj, SalesOrderStatus = db.OrderStatus, OrderTypeId = db.OrderType, SalesRepId = rep,
