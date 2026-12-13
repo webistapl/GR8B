@@ -1,80 +1,63 @@
-﻿@model Gr8B.Models.CrmContactPerson
+@model Gr8B.Models.CrmContactPerson
 
 @{
-    ViewData["Title"] = "Create";
+    ViewData["Title"] = "Nowy kontakt";
 }
 
-<h1>Create</h1>
-
-<h4>CrmContactPerson</h4>
+<h1>Nowy kontakt</h1>
 <hr />
 <div class="row">
     <div class="col-md-4">
         <form asp-action="Create">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div asp-validation-summary="All" class="text-danger"></div>
+            @if (ViewBag.MissingCustomers == true)
+            {
+                <div class="alert alert-warning">Brak klientów w tej spółce. Najpierw dodaj klienta.</div>
+            }
             <div class="form-group">
-                <label asp-for="CustAccount" class="control-label"></label>
-                <select asp-for="CustAccount" class ="form-control" asp-items="ViewBag.CustAccount"></select>
+                <label asp-for="CustAccount" class="control-label">Klient</label>
+                <select asp-for="CustAccount" class="form-control" asp-items="ViewBag.CustAccount"><option value="">Wybierz klienta...</option></select>
+                <span asp-validation-for="CustAccount" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="FirstName" class="control-label"></label>
+                <label asp-for="FirstName" class="control-label">Imię</label>
                 <input asp-for="FirstName" class="form-control" />
                 <span asp-validation-for="FirstName" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="LastName" class="control-label"></label>
+                <label asp-for="LastName" class="control-label">Nazwisko</label>
                 <input asp-for="LastName" class="form-control" />
                 <span asp-validation-for="LastName" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="Email" class="control-label"></label>
+                <label asp-for="Email" class="control-label">E-mail</label>
                 <input asp-for="Email" class="form-control" />
                 <span asp-validation-for="Email" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="Phone" class="control-label"></label>
+                <label asp-for="Phone" class="control-label">Telefon</label>
                 <input asp-for="Phone" class="form-control" />
                 <span asp-validation-for="Phone" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="Position" class="control-label"></label>
-                <select asp-for="Position" class ="form-control" asp-items="ViewBag.Position"></select>
+                <label asp-for="Position" class="control-label">Stanowisko</label>
+                <select asp-for="Position" class="form-control" asp-items="ViewBag.Position"><option value="">(brak)</option></select>
+                <span asp-validation-for="Position" class="text-danger"></span>
             </div>
             <div class="form-group">
-                <label asp-for="Department" class="control-label"></label>
-                <select asp-for="Department" class ="form-control" asp-items="ViewBag.Department"></select>
+                <label asp-for="Department" class="control-label">Dział</label>
+                <select asp-for="Department" class="form-control" asp-items="ViewBag.Department"><option value="">(brak)</option></select>
+                <span asp-validation-for="Department" class="text-danger"></span>
             </div>
             <div class="form-group form-check">
-                <label class="form-check-label">
-                    <input class="form-check-input" asp-for="IsMainContact" /> @Html.DisplayNameFor(model => model.IsMainContact)
-                </label>
-            </div>
-            <div class="form-group">
-                <label asp-for="CreatedBy" class="control-label"></label>
-                <input asp-for="CreatedBy" class="form-control" />
-                <span asp-validation-for="CreatedBy" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="ModifiedDateTime" class="control-label"></label>
-                <input asp-for="ModifiedDateTime" class="form-control" />
-                <span asp-validation-for="ModifiedDateTime" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="ModifiedBy" class="control-label"></label>
-                <input asp-for="ModifiedBy" class="form-control" />
-                <span asp-validation-for="ModifiedBy" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <input type="submit" value="Create" class="btn btn-primary" />
+                <label class="form-check-label"><input class="form-check-input" asp-for="IsMainContact" /> Główny kontakt</label>
+            </div>            <div class="form-group">
+                <input type="submit" value="Zapisz" class="btn btn-primary" />
             </div>
         </form>
     </div>
 </div>
-
-<div>
-    <a asp-action="Index">Back to List</a>
-</div>
-
+<div><a asp-action="Index">Wróć do listy</a></div>
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
 }

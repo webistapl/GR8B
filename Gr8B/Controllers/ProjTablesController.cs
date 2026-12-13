@@ -10,28 +10,35 @@ using Gr8B.Engine;
 using AutoMapper;
 using Gr8B.ViewModels;
 using AutoMapper.QueryableExtensions;
+using Gr8B.Companies;
 
 namespace Gr8B.Controllers
 {
+    // Projekty należą do spółki (TSK-011): odczyty i zapisy działają w zweryfikowanym kontekście spółki.
+    [RequireCompany]
     public class ProjTablesController : Controller
     {
         private readonly AppDbContext _context;
         private readonly NumberSequenceService _numberSequenceService;
         private readonly IMapper _mapper;
         private readonly IUserContextService _userContextService;
+        private readonly ICompanyContext _company;
 
-        public ProjTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContextService)
+        public ProjTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContextService, ICompanyContext company)
         {
+            _company = company;
             _context = context;
             _numberSequenceService = numberSequenceService;
             _mapper = mapper;
             _userContextService = userContextService;
         }
 
+        private async Task<IQueryable<ProjTable>> OwnAsync() => _context.ProjTables.InCompany(await _company.CodeAsync());
+
         // GET: ProjTables
         public async Task<IActionResult> Index(int? statusFilter, long? customerFilter, long? managerFilter)
         {
-            var query = _context.ProjTables
+            var query = (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -69,7 +76,7 @@ namespace Gr8B.Controllers
                     Selected = (statusFilter.HasValue && c.RecId == statusFilter.Value)
                 }).ToListAsync();
 
-            ViewBag.CustomerList = await _context.CustTables
+            ViewBag.CustomerList = await (await OwnCustomersAsync())
                 .Select(c => new SelectListItem
                 {
                     Value = c.RecId.ToString(),
@@ -93,7 +100,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Details/5
         public async Task<IActionResult> Details(long id)
         {
-            var entity = await _context.ProjTables
+            var entity = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -130,7 +137,7 @@ namespace Gr8B.Controllers
         {
             var vm = new ProjTableVM
             {
-                CustomerOptions = await _context.CustTables
+                CustomerOptions = await (await OwnCustomersAsync())
                     .OrderBy(c => c.CustName)
                     .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                     .ToListAsync(),
@@ -179,7 +186,7 @@ namespace Gr8B.Controllers
 
         public async Task<IActionResult> GetCustomers(string term)
         {
-            var customers = await _context.CustTables
+            var customers = await (await OwnCustomersAsync())
                 .Where(c => c.IsActive && (c.CustName.Contains(term) || c.CustAlias.Contains(term)))
                 .Select(c => new {
                     recId = c.RecId,
@@ -225,6 +232,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ProjTableVM model)
         {
+            await CustomerBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
@@ -249,7 +257,7 @@ namespace Gr8B.Controllers
             
 
             // 🔢 Wygenerowanie ProjId
-            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", "ESL", employeeRecId);
+            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", await _company.CodeAsync(), employeeRecId);
 
             // ✅ Sprawdzenie unikalności wygenerowanego numeru (na wypadek kolizji)
             bool idExists = await _context.ProjTables
@@ -265,6 +273,7 @@ namespace Gr8B.Controllers
 
             var entity = _mapper.Map<ProjTable>(model);
             entity.ProjId = projId;
+            entity.DataAreaId = await _company.CodeAsync();
 
             entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
             entity.ModifiedBy = entity.CreatedBy;
@@ -284,9 +293,21 @@ namespace Gr8B.Controllers
             return Json(!exists); // true = dostępna
         }
 
+        /// <summary>Klienci bieżącej spółki: jedyne źródło list wyboru i walidacji CustId.</summary>
+        private async Task<IQueryable<CustTable>> OwnCustomersAsync() => _context.CustTables.InCompany(await _company.CodeAsync());
+
+        /// <summary>Klient wskazany w formularzu musi należeć do bieżącej spółki (baza egzekwuje to złożonym FK).</summary>
+        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model)
+        {
+            if (!model.CustId.HasValue) return true;
+            if (await (await OwnCustomersAsync()).AnyAsync(c => c.RecId == model.CustId.Value)) return true;
+            ModelState.AddModelError(nameof(ProjTableVM.CustId), "Wybrany klient nie istnieje w bieżącej spółce.");
+            return false;
+        }
+
         private async Task PrepareDropdownsAsync(ProjTableVM vm)
         {
-            vm.CustomerOptions = await _context.CustTables
+            vm.CustomerOptions = await (await OwnCustomersAsync())
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                 .ToListAsync();
 
@@ -323,7 +344,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Edit/5
         public async Task<IActionResult> Edit(long id)
         {
-            var entity = await _context.ProjTables
+            var entity = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -353,13 +374,14 @@ namespace Gr8B.Controllers
             if (id != model.RecId)
                 return NotFound();
 
+            await CustomerBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
                 return View(model);
             }
 
-            var entity = await _context.ProjTables.FirstOrDefaultAsync(p => p.RecId == id);
+            var entity = await (await OwnAsync()).FirstOrDefaultAsync(p => p.RecId == id);
             if (entity == null)
                 return NotFound();
 
@@ -378,7 +400,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Delete/5
         public async Task<IActionResult> Delete(long id)
         {
-            var project = await _context.ProjTables
+            var project = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .FirstOrDefaultAsync(p => p.RecId == id);
@@ -396,7 +418,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var project = await _context.ProjTables
+            var project = await (await OwnAsync())
                 .Include(p => p.SalesOrders)// jeśli istnieje analogiczna relacja
                 .FirstOrDefaultAsync(p => p.RecId == id);
 

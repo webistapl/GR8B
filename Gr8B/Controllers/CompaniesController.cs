@@ -32,6 +32,31 @@ public class CompaniesController : Controller
         _logger = logger;
     }
 
+    private const string MissingVersionMessage = "Brak tokenu wersji (version). Odśwież stronę i ponów operację.";
+
+    private const string ConflictMessage = "Spółka lub członkostwo zostały zmienione przez inną osobę. Odśwież stronę i ponów operację.";
+
+    /// <summary>Zapis operacji administracyjnej: równoległa zmiana (xmin) to konflikt; równoległe nadanie tego samego członkostwa jest idempotentne.</summary>
+    private async Task<bool> TrySaveAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return false;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            // Drugie równoczesne nadanie członkostwa temu samemu kontu: wiersz już istnieje, efekt jest ten sam.
+            _db.ChangeTracker.Clear();
+            return true;
+        }
+    }
+
     [HttpGet]
     public async Task<IActionResult> Index()
     {
@@ -64,12 +89,18 @@ public class CompaniesController : Controller
 
     [HttpPost("{id:long}/SetActive")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetActive(long id, bool active)
+    public async Task<IActionResult> SetActive(long id, bool active, uint? version)
     {
+        // Zapis istniejącej spółki wymaga tokenu strony, na której zapadła decyzja; brak tokenu to 400 bez zapisu.
+        if (version == null) return BadRequest(MissingVersionMessage);
         var company = await _db.Companies.FindAsync(id);
         if (company == null) return NotFound();
+        if (company.Version != version.Value) return Conflict(ConflictMessage);
+        // Wersja ze strony jest też wartością oryginalną: zmiana w trakcie operacji kończy się konfliktem, nie cichym nadpisaniem.
+        _db.Entry(company).Property(c => c.Version).OriginalValue = version.Value;
         company.IsActive = active;
-        await _db.SaveChangesAsync();
+        if (!await TrySaveAsync())
+            return Conflict(ConflictMessage);
         _logger.LogInformation("Spółka {Code}: aktywna={Active}", company.DataAreaId, active);
         return RedirectToAction(nameof(Index));
     }
@@ -79,22 +110,26 @@ public class CompaniesController : Controller
     {
         var company = await _db.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.RecId == id);
         if (company == null) return NotFound();
-        var members = (await _db.CompanyMemberships.AsNoTracking()
-            .Where(m => m.CompanyRecId == id && m.RevokedDateTime == null).Select(m => m.UserId).ToListAsync()).ToHashSet();
+        // Wiersze członkostwa (także cofnięte) z tokenem wersji, który formularze Nadaj/Cofnij odsyłają przy zapisie.
+        var memberships = (await _db.CompanyMemberships.AsNoTracking()
+            .Where(m => m.CompanyRecId == id).Select(m => new { m.UserId, m.Version, Active = m.RevokedDateTime == null }).ToListAsync())
+            .ToDictionary(m => m.UserId);
         var users = await _users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
         return View(new CompanyMembersVM
         {
             Company = company,
             Users = users.Select(u => new CompanyMemberRowVM
             {
-                UserId = u.Id, UserName = u.UserName ?? u.Id, Email = u.Email, IsMember = members.Contains(u.Id)
+                UserId = u.Id, UserName = u.UserName ?? u.Id, Email = u.Email,
+                IsMember = memberships.TryGetValue(u.Id, out var m) && m.Active,
+                Version = memberships.TryGetValue(u.Id, out var mv) ? mv.Version : null
             }).ToList()
         });
     }
 
     [HttpPost("{id:long}/Grant")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Grant(long id, string userId)
+    public async Task<IActionResult> Grant(long id, string userId, uint? version)
     {
         var company = await _db.Companies.FindAsync(id);
         if (company == null) return NotFound();
@@ -102,24 +137,36 @@ public class CompaniesController : Controller
 
         var membership = await _db.CompanyMemberships.SingleOrDefaultAsync(m => m.CompanyRecId == id && m.UserId == userId);
         if (membership == null)
+            // Nowe członkostwo nie ma jeszcze wersji; równoległe nadanie jest idempotentne (23505 w TrySaveAsync).
             _db.CompanyMemberships.Add(new CompanyMembership { CompanyRecId = id, UserId = userId, CreatedDateTime = DateTime.UtcNow });
         else
+        {
+            // Istniejący wiersz (także cofnięty) wymaga tokenu strony, na której zapadła decyzja.
+            if (version == null) return BadRequest(MissingVersionMessage);
+            if (membership.Version != version.Value) return Conflict(ConflictMessage);
+            _db.Entry(membership).Property(m => m.Version).OriginalValue = version.Value;
             membership.RevokedDateTime = null;
-        await _db.SaveChangesAsync();
+        }
+        if (!await TrySaveAsync())
+            return Conflict(ConflictMessage);
         _logger.LogInformation("Nadano członkostwo konta {UserId} w spółce {Code}", userId, company.DataAreaId);
         return RedirectToAction(nameof(Members), new { id });
     }
 
     [HttpPost("{id:long}/Revoke")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Revoke(long id, string userId)
+    public async Task<IActionResult> Revoke(long id, string userId, uint? version)
     {
+        if (version == null) return BadRequest(MissingVersionMessage);
         var membership = await _db.CompanyMemberships.SingleOrDefaultAsync(m => m.CompanyRecId == id && m.UserId == userId);
         if (membership == null) return NotFound();
+        if (membership.Version != version.Value) return Conflict(ConflictMessage);
+        _db.Entry(membership).Property(m => m.Version).OriginalValue = version.Value;
         if (membership.RevokedDateTime == null)
         {
             membership.RevokedDateTime = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
+            if (!await TrySaveAsync())
+                return Conflict(ConflictMessage);
             _logger.LogInformation("Cofnięto członkostwo konta {UserId} w spółce {CompanyId}", userId, id);
         }
         return RedirectToAction(nameof(Members), new { id });

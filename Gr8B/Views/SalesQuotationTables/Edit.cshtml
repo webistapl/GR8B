@@ -19,6 +19,7 @@
         <form asp-action="Edit">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="RecId" />
+        <input type="hidden" asp-for="Version" />
             <input type="hidden" asp-for="QuotationId" />
             <input type="hidden" asp-for="CreatedBy" />
             <input type="hidden" asp-for="CreatedDateTime" />

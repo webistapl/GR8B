@@ -30,6 +30,7 @@
                         <td>
                             <a asp-action="Members" asp-route-id="@item.Company.RecId" class="btn btn-sm btn-outline-primary">Członkowie</a>
                             <form asp-action="SetActive" asp-route-id="@item.Company.RecId" method="post" class="d-inline">
+                                <input type="hidden" name="version" value="@item.Company.Version" />
                                 <input type="hidden" name="active" value="@((!item.Company.IsActive).ToString().ToLowerInvariant())" />
                                 <button type="submit" class="btn btn-sm btn-outline-secondary">@(item.Company.IsActive ? "Dezaktywuj" : "Aktywuj")</button>
                             </form>

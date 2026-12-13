@@ -26,11 +26,13 @@ namespace Gr8B.Services
 
         private readonly AppDbContext _context;
         private readonly ICompanyCache _cache;
+        private readonly ICompanyContext _company;
 
-        public DropdownProvider(AppDbContext context, ICompanyCache cache)
+        public DropdownProvider(AppDbContext context, ICompanyCache cache, ICompanyContext company)
         {
             _context = context;
             _cache = cache;
+            _company = company;
         }
 
         public async Task<SelectList> GetCurrencyListAsync(long? selected = null) =>
@@ -38,8 +40,8 @@ namespace Gr8B.Services
                 _context.CurrencyTables.AsNoTracking().OrderBy(x => x.CurrencyName).ToListAsync()), "RecId", "CurrencyName", selected);
 
         public async Task<SelectList> GetCustomerListAsync(long? selected = null) =>
-            new SelectList(await GetCachedAsync("customers", () =>
-                _context.CustTables.AsNoTracking().OrderBy(x => x.CustAlias).ToListAsync()), "RecId", "CustAlias", selected);
+            new SelectList(await GetCachedAsync("customers", async () =>
+                await _context.CustTables.AsNoTracking().InCompany(await _company.CodeAsync()).OrderBy(x => x.CustAlias).ToListAsync()), "RecId", "CustAlias", selected);
 
         public async Task<SelectList> GetPaymentTermsListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("paymentTerms", () =>
@@ -50,8 +52,8 @@ namespace Gr8B.Services
                 _context.DeliveryTerms.AsNoTracking().OrderBy(x => x.Name).ToListAsync()), "RecId", "Name", selected);
 
         public async Task<SelectList> GetProjectListAsync(long? selected = null) =>
-            new SelectList(await GetCachedAsync("projects", () =>
-                _context.ProjTables.AsNoTracking().OrderBy(x => x.ProjName).ToListAsync()), "RecId", "ProjName", selected);
+            new SelectList(await GetCachedAsync("projects", async () =>
+                await _context.ProjTables.AsNoTracking().InCompany(await _company.CodeAsync()).OrderBy(x => x.ProjName).ToListAsync()), "RecId", "ProjName", selected);
 
         public async Task<SelectList> GetSalesOrderListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("salesOrders", () =>

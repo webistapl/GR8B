@@ -130,7 +130,8 @@ public class PostgreSqlActorTests
             seed.ProjectPrioryties.Add(priority);
             await seed.SaveChangesAsync();
             priorityId = priority.RecId;
-            var project = new ProjTable { ProjId = "ED-1", ProjName = "Original", CreatedDate = createdAt, CreatedBy = AccountId, ProjPriority = priorityId };
+            await seed.EnsureCompanyAsync("DEV1");
+            var project = new ProjTable { DataAreaId = "DEV1", ProjId = "ED-1", ProjName = "Original", CreatedDate = createdAt, CreatedBy = AccountId, ProjPriority = priorityId };
             seed.ProjTables.Add(project);
             await seed.SaveChangesAsync();
             recId = project.RecId;
@@ -139,7 +140,7 @@ public class PostgreSqlActorTests
         await using (var app = db.NewApp(userContext))
         {
             using var scope = userContext.BeginScope(new Actor("editor-account-id", "editor"), null);
-            var controller = new Gr8B.Controllers.ProjTablesController(app, null!, mapper, userContext);
+            var controller = new Gr8B.Controllers.ProjTablesController(app, null!, mapper, userContext, new FixedCompanyContext("DEV1"));
             var result = await controller.Edit(recId, new Gr8B.ViewModels.ProjTableVM
             {
                 RecId = recId, ProjId = "ED-1", ProjName = "Renamed", ProjPriority = priorityId,
@@ -172,12 +173,13 @@ public class PostgreSqlActorTests
         long priorityId;
         await using (var seed = db.NewApp())
         {
+            await seed.EnsureCompanyAsync("DEV1");
             var priority = new ProjectPrioryty { Code = "CR", Name = "Create test", IsActive = true };
             seed.ProjectPrioryties.Add(priority);
-            if (!await seed.NumberSequences.AnyAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL"))
+            if (!await seed.NumberSequences.AnyAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1"))
                 seed.NumberSequences.Add(new NumberSequence
                 {
-                    Code = "PRJ", CompanyId = "ESL", Format = "PRJ-{####}", NextNumber = 1,
+                    Code = "PRJ", DataAreaId = "DEV1", Format = "PRJ-{####}", NextNumber = 1,
                     LastReset = DateTime.UtcNow, ResetAnnually = false, CreatedDateTime = DateTime.UtcNow
                 });
             await seed.SaveChangesAsync();
@@ -185,7 +187,7 @@ public class PostgreSqlActorTests
         }
 
         Gr8B.Controllers.ProjTablesController NewController(AppDbContext app) =>
-            new(app, new NumberSequenceService(app), mapper, userContext);
+            new(app, new NumberSequenceService(app), mapper, userContext, new FixedCompanyContext("DEV1"));
         Gr8B.ViewModels.ProjTableVM NewModel(string name) => new() { ProjName = name, ProjPriority = priorityId, CreatedBy = "forged-author" };
 
         // Zadanie w tle bez HttpContext: autor to konto (GUID jako tekst), numerator zapisuje pracownika.
@@ -197,10 +199,11 @@ public class PostgreSqlActorTests
         await using (var read = db.NewApp())
         {
             var stored = await read.ProjTables.SingleAsync();
+            Assert.Equal("DEV1", stored.DataAreaId);
             Assert.Equal(AccountId, stored.CreatedBy);
             Assert.Equal(AccountId, stored.ModifiedBy);
             Assert.InRange(stored.CreatedDate, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
-            var sequence = await read.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL");
+            var sequence = await read.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1");
             Assert.Equal(employee, sequence.ModifiedBy);
             Assert.Equal(2, sequence.NextNumber);
         }
@@ -215,7 +218,7 @@ public class PostgreSqlActorTests
         await using (var verify = db.NewApp())
         {
             Assert.Equal(1, await verify.ProjTables.CountAsync());
-            Assert.Equal(2, (await verify.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.CompanyId == "ESL")).NextNumber);
+            Assert.Equal(2, (await verify.NumberSequences.SingleAsync(n => n.Code == "PRJ" && n.DataAreaId == "DEV1")).NextNumber);
         }
     }
 
@@ -239,7 +242,7 @@ public class PostgreSqlActorTests
             await seed.SaveChangesAsync();
             var quotation = new SalesQuotationTable
             {
-                QuotationId = "QT-0001", QuotationDate = createdAt, ValidUntilDate = createdAt.AddDays(14), CustId = custId,
+                DataAreaId = "DEV1", QuotationId = "QT-0001", QuotationDate = createdAt, ValidUntilDate = createdAt.AddDays(14), CustId = custId,
                 SalesQuotationStatus = status.RecId, CurrencyCode = currency.RecId,
                 CreatedBy = author, CreatedDateTime = createdAt
             };
@@ -257,7 +260,7 @@ public class PostgreSqlActorTests
             posted.CreatedBy = 999_999;
             posted.CreatedDateTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             using var scope = userContext.BeginScope(new Actor("editor-account-id", "editor"), editor);
-            var controller = new Gr8B.Controllers.SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), null!);
+            var controller = new Gr8B.Controllers.SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), null!, new FixedCompanyContext("DEV1"));
             Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(await controller.Edit(quotationId, posted));
         }
 
@@ -359,6 +362,12 @@ public class PostgreSqlActorTests
         public AppDbContext NewApp(IUserContextService? userContext = null)
             => userContext == null ? new AppDbContext(AppOptions) : new AppDbContext(AppOptions, userContext);
 
+        public async Task EnsureCompanyAsync(string code)
+        {
+            await using var app = NewApp();
+            await app.EnsureCompanyAsync(code);
+        }
+
         public async Task<long> AddEmployeeAsync(string code, string email, bool active = true)
         {
             await using var app = NewApp();
@@ -376,7 +385,8 @@ public class PostgreSqlActorTests
             var activityType = new CrmActivityTypeTable { Name = "Audit", IsActive = true };
             app.AddRange(type, activityType);
             await app.SaveChangesAsync();
-            var cust = new CustTable { CustAlias = "AUD", CustName = "Audit customer", IsActive = true, CustomerTypeId = type.RecId };
+            await EnsureCompanyAsync("DEV1");
+            var cust = new CustTable { DataAreaId = "DEV1", CustAlias = "AUD", CustName = "Audit customer", IsActive = true, CustomerTypeId = type.RecId };
             app.Add(cust);
             await app.SaveChangesAsync();
             return (cust.RecId, activityType.RecId);

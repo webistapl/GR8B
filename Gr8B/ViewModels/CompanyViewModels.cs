@@ -35,6 +35,8 @@ public class CompanyMemberRowVM
     public string UserName { get; set; } = null!;
     public string? Email { get; set; }
     public bool IsMember { get; set; }
+    /// <summary>Token wersji wiersza członkostwa (xmin); null, gdy konto nigdy nie miało członkostwa w tej spółce.</summary>
+    public uint? Version { get; set; }
 }
 
 public class CompanyMembersVM
