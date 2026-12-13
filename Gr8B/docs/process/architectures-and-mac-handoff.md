@@ -6,7 +6,7 @@ Zakres: US-028. Dokument rozdziela to, co sprawdzono, od tego, czego nie sprawdz
 
 | Środowisko | Status | Dowód |
 |---|---|---|
-| Windows x64 (.NET SDK 10.0.405) | sprawdzone | `tools/arch-check.ps1` oraz `dotnet test Gr8B.Tests` na tym środowisku: 125 zaliczonych, 3 pominięte (testy PostgreSQL wymagają instancji; na tej gałęzi brak spółek i kontraktu wykonawcy z innych PR) |
+| Windows x64 (.NET SDK 10.0.405) | testy .NET sprawdzone; Docker i backup/restore na Windows niewykonane | Pełna lokalna regresja po integracji #147: 166 zaliczonych, 26 jawnie pominiętych PostgreSQL ([review z dowodami](https://github.com/webistapl/GR8B/pull/147#pullrequestreview-6320047377)). Wynik autora 125/3 dotyczył wcześniejszego stanu gałęzi, nie obecnego master. Testy skryptu dev-db na Windows PowerShell 5.1 wykonano wyłącznie na atrapach CLI; nie są testem silnika Docker. |
 | Linux x64 | sprawdzone w CI | workflow `CI`: build, testy, testy PostgreSQL, job `compose smoke` |
 | Obraz `postgres:17` linux/arm64 | sprawdzone w CI | job `compose smoke` kończy się błędem, jeśli manifest obrazu nie zawiera `linux/arm64` |
 | Natywne zależności testów | sprawdzone statycznie | wynik budowy `Gr8B.Tests` zawiera `runtimes/osx-arm64` (SQLite); aplikacja nie ma własnych bibliotek natywnych, Npgsql jest zarządzany |
