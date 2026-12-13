@@ -191,7 +191,7 @@ public class PostgreSqlCompanyKeysTests
         Assert.Equal(f.Cust2, (await verify.ProjTables.SingleAsync(p => p.RecId == own2)).CustId);
         Assert.False(await verify.ProjTables.AnyAsync(p => p.ProjName == "Podstawiony"));
     }
-    private sealed class EmptyDropdowns : Gr8B.Services.IDropdownProvider
+    internal sealed class EmptyDropdowns : Gr8B.Services.IDropdownProvider
     {
         private static Microsoft.AspNetCore.Mvc.Rendering.SelectList Empty() => new(Array.Empty<object>());
         public Task<Microsoft.AspNetCore.Mvc.Rendering.SelectList> GetCurrencyListAsync(long? selected = null) => Task.FromResult(Empty());
@@ -203,9 +203,9 @@ public class PostgreSqlCompanyKeysTests
         public Task<Microsoft.AspNetCore.Mvc.Rendering.SelectList> GetQuotationStatusListAsync(long? selected = null) => Task.FromResult(Empty());
     }
 
-    private sealed record Fixtures(long Cust1, long Cust2, long Proj1);
+    internal sealed record Fixtures(long Cust1, long Cust2, long Proj1);
 
-    private sealed class TemporaryDb : IAsyncDisposable
+    internal sealed class TemporaryDb : IAsyncDisposable
     {
         private readonly NpgsqlConnectionStringBuilder _server;
         private readonly string _name;
@@ -238,6 +238,8 @@ public class PostgreSqlCompanyKeysTests
             await app.Database.MigrateAsync();
             return db;
         }
+
+        public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
         public AppDbContext NewApp(IUserContextService? userContext = null)
         {
@@ -301,6 +303,36 @@ public class PostgreSqlCompanyKeysTests
             return q.RecId;
         }
 
+        private (long Item, long Unit)? _itemFixtures;
+
+        /// <summary>Pozycja oferty wskazuje towar i jednostkę; tworzone raz na bazę.</summary>
+        public async Task<long> AddLineAsync(string dataAreaId, long quotationId, int lineNum)
+        {
+            await using var app = NewApp();
+            if (_itemFixtures == null)
+            {
+                var currency = new CurrencyTable { CurrencyCode = "LNE", CurrencyName = "Lines", IsActive = true };
+                var unit = new UnitTable { UnitId = "LNE", UnitName = "Lines", IsActive = true };
+                var vendor = new VendTable { VendAlias = "LNE", VendName = "Lines vendor" };
+                var group = new InventGroupTable { InventGroupAlias = "LNE", InventGroupName = "Lines group", IsActive = true };
+                var type = new InventTypeTable { TypeCode = "LNE", TypeName = "Lines type", IsActive = true };
+                app.AddRange(currency, unit, vendor, group, type);
+                await app.SaveChangesAsync();
+                var item = new InventTable { ItemId = "LNE-1", ItemName = "Line item", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
+                    VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1m };
+                app.Add(item);
+                await app.SaveChangesAsync();
+                _itemFixtures = (item.RecId, unit.RecId);
+            }
+            var line = new SalesQuotationLine
+            {
+                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = _itemFixtures.Value.Item, UnitId = _itemFixtures.Value.Unit,
+                Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
+            };
+            app.SalesQuotationLines.Add(line);
+            await app.SaveChangesAsync();
+            return line.RecId;
+        }
         public async Task<long> AddEmployeeAsync()
         {
             await using var app = NewApp();

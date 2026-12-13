@@ -58,8 +58,21 @@ Zakres pierwszego, pionowego wycinka: oferta sprzedaży (`SalesQuotationTable`) 
 - Poza zakresem: unikalność numerów (ProjId, nazwa projektu, QuotationId) nadal jest globalna, a numeracja używa stałej spółki `ESL` (TSK-013/014); pozostałe tabele z `CustId`/`ProjId` (zamówienia, faktury, aktywności CRM itd.) czekają na kolejne taski US-006.
 - Dowody: `PostgreSqlCompanyKeysTests` (dwie spółki w jednej bazie: odrzucenie obcych i brakujących powiązań przez bazę, konflikt wersji na poziomie EF i kontrolera, zawężenie kontrolera do spółki i odmowa obcego klienta), uruchamiane w jobie CI PostgreSQL.
 
-### Poprawka review #143: projekt i klient w jednej spółce
 
 - `FK_ProjTable_CustTable` jest złożony `(DataAreaId, CustId)` -> `CustTable(DataAreaId, RecId)`; baza odrzuca projekt wskazujący klienta innej spółki (migracja `ProjectCustomerSameCompany`).
 - `ProjTablesController`: listy klientów (formularz, filtr, wyszukiwarka `GetCustomers`) pochodzą wyłącznie z bieżącej spółki; `Create`/`Edit` odrzucają obcy `CustId` błędem walidacji przed zapisem.
 - Test PostgreSQL `Project_customer_must_belong_to_the_same_company_in_lookup_application_and_database` (dwie spółki w jednej bazie).
+
+## TSK-012: izolacja spółek w pozycjach i operacjach administracyjnych
+
+- `SalesQuotationLine` ma `DataAreaId` (FK do `Company`) oraz złożony klucz obcy `(DataAreaId, QuotationId)` do nagłówka (alternatywny klucz `(DataAreaId, RecId)`): baza odrzuca pozycję pod nagłówkiem innej spółki, brakującym nagłówkiem lub brakującą spółką.
+- `Version` (xmin) dla pozycji oferty, `Company` i `CompanyMembership`. `UpdateLineInline` wymaga wersji i zwraca 409 przy utracie aktualizacji; `AddLineAjax` i `UpdateLineInline` działają w zakresie bieżącej spółki (`404` dla cudzej pozycji).
+- `CompaniesController`: `SetActive` przyjmuje `version`; konflikt współbieżności daje 409, a duplikat członkostwa (23505) jest traktowany idempotentnie.
+- Migracja `CompanyLinesAndAdminTokens` zakłada puste tabele pozycji (jak migracja z TSK-011).
+- Testy `PostgreSqlCompanyIsolationTests` działają na rzeczywistym PostgreSQL (dwie spółki w jednej bazie, bez EF InMemory). Testy SQLite nie sprawdzają współbieżności: kolumna `Version` ma tam tylko DDL-owy default.
+
+### Poprawka review #144: token wersji wymagany w operacjach administracyjnych
+
+- `SetActive`, `Grant` (istniejący wiersz) i `Revoke` wymagają `version` ze strony: brak tokenu = 400 bez zapisu, nieaktualny token = 409 (porównanie w kodzie i jako `OriginalValue`). Formularze listy spółek i członków odsyłają token wiersza (także cofniętego).
+- Pierwsze nadanie członkostwa (brak wiersza) pozostaje idempotentne i nie wymaga tokenu; równoległy duplikat (23505) kończy się sukcesem.
+- Test `Administrative_actions_require_the_version_of_the_page_and_refuse_stale_forms` wykonuje prawdziwe akcje kontrolera na PostgreSQL (brak tokenu, stara strona po nowszej operacji, aktualny token).

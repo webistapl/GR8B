@@ -42,6 +42,7 @@
 
             const data = {
                 RecId: lineId,
+                Version: row.data('version') || 0,
                 Qty: row.find('.line-qty').val(),
                 SalesPrice: row.find('.line-price').val(),
                 DiscountPercentage: row.find('.line-discount').val()
