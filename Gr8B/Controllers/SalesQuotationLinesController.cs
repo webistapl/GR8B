@@ -1,0 +1,140 @@
+using Gr8B.Companies;
+using Gr8B.Engine;
+using Gr8B.Models;
+using Gr8B.Services;
+using Gr8B.ViewModels;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Gr8B.Controllers
+{
+    /// <summary>
+    /// Zapis pozycji oferty (TSK-019): jawne trasy na własnym kontrolerze, oferta z trasy (nie stała),
+    /// towar i jednostka z kartoteki, spółka i autor po stronie serwera, jedna kalkulacja kwoty.
+    /// </summary>
+    [RequireCompany]
+    [Route("SalesQuotationLines")]
+    public class SalesQuotationLinesController : Controller
+    {
+        public const string EditableStatusCode = "ROB";
+
+        private readonly AppDbContext _context;
+        private readonly ICompanyContext _company;
+        private readonly IUserContextService _userContext;
+
+        public SalesQuotationLinesController(AppDbContext context, ICompanyContext company, IUserContextService userContext)
+        {
+            _context = context;
+            _company = company;
+            _userContext = userContext;
+        }
+
+        [HttpPost("{quotationId:long}/Add")]
+        public async Task<IActionResult> Add(long quotationId, [FromBody] SalesQuotationLineInput input)
+        {
+            var (header, error) = await LoadEditableHeaderAsync(quotationId);
+            if (error != null) return error;
+            var (item, invalid) = await ValidateAsync(input);
+            if (invalid != null) return invalid;
+
+            var employee = await _userContext.RequireEmployeeRecIdAsync();
+            var lineNum = (await _context.SalesQuotationLines
+                .Where(l => l.QuotationId == quotationId)
+                .Select(l => (int?)l.LineNum).MaxAsync() ?? 0) + 1;
+            var line = new SalesQuotationLine
+            {
+                DataAreaId = header!.DataAreaId,
+                QuotationId = quotationId,
+                LineNum = lineNum,
+                ItemId = item!.RecId,
+                UnitId = item.UnitId,
+                Description = DescriptionOf(input, item),
+                SalesQty = input.Qty,
+                SalesPrice = input.SalesPrice,
+                LineDiscountPercent = input.DiscountPercentage,
+                LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage),
+                CreatedBy = employee,
+                CreatedDateTime = DateTime.UtcNow
+            };
+            _context.SalesQuotationLines.Add(line);
+            await _context.SaveChangesAsync();
+            return Json(Result(line));
+        }
+
+        [HttpPost("{quotationId:long}/Update/{lineId:long}")]
+        public async Task<IActionResult> Update(long quotationId, long lineId, [FromBody] SalesQuotationLineInput input)
+        {
+            var (header, error) = await LoadEditableHeaderAsync(quotationId);
+            if (error != null) return error;
+            if (input?.Version == null)
+                return BadRequest(new { message = "Brak tokenu wersji pozycji. Odśwież stronę." });
+            var (item, invalid) = await ValidateAsync(input);
+            if (invalid != null) return invalid;
+
+            // Pozycja musi należeć do oferty z trasy i do spółki kontekstu.
+            var line = await _context.SalesQuotationLines.InCompany(header!.DataAreaId)
+                .FirstOrDefaultAsync(l => l.RecId == lineId && l.QuotationId == quotationId);
+            if (line == null) return NotFound();
+            _context.Entry(line).Property(l => l.Version).OriginalValue = input.Version.Value;
+
+            line.ItemId = item!.RecId;
+            line.UnitId = item.UnitId;
+            line.Description = DescriptionOf(input, item);
+            line.SalesQty = input.Qty;
+            line.SalesPrice = input.SalesPrice;
+            line.LineDiscountPercent = input.DiscountPercentage;
+            line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage);
+            line.ModifiedDateTime = DateTime.UtcNow;
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new { message = "Pozycja została zmieniona przez inną osobę. Odśwież stronę." });
+            }
+            return Json(Result(line));
+        }
+
+        private static object Result(SalesQuotationLine line) => new
+        {
+            id = line.RecId,
+            version = line.Version,
+            lineNumber = line.LineNum,
+            amount = line.LineAmount,
+            total = line.LineAmount.ToString("C")
+        };
+
+        private static string DescriptionOf(SalesQuotationLineInput input, InventTable item)
+            => string.IsNullOrWhiteSpace(input.Description)
+                ? (item.ItemName ?? item.ItemId).Trim()[..Math.Min(100, (item.ItemName ?? item.ItemId).Trim().Length)]
+                : input.Description.Trim();
+
+        private async Task<(SalesQuotationTable? Header, IActionResult? Error)> LoadEditableHeaderAsync(long quotationId)
+        {
+            // Oferta innej spółki jest niewidoczna; pozycja nie może trafić do obcego dokumentu.
+            var code = await _company.CodeAsync();
+            var header = await _context.SalesQuotationTables.InCompany(code)
+                .Include(q => q.SalesQuotationStatusNavigation)
+                .FirstOrDefaultAsync(q => q.RecId == quotationId);
+            if (header == null) return (null, NotFound());
+            if (header.SalesQuotationStatusNavigation?.StatusCode != EditableStatusCode)
+                return (null, Conflict(new { message = "Oferta nie jest w statusie roboczym; pozycji nie można zmieniać." }));
+            return (header, null);
+        }
+
+        private async Task<(InventTable? Item, IActionResult? Error)> ValidateAsync(SalesQuotationLineInput? input)
+        {
+            if (input == null) return (null, BadRequest(new { message = "Niepoprawne dane." }));
+            if (input.Qty <= 0) return (null, BadRequest(new { message = "Ilość musi być większa niż 0." }));
+            if (input.SalesPrice < 0) return (null, BadRequest(new { message = "Cena nie może być ujemna." }));
+            if (input.DiscountPercentage < 0 || input.DiscountPercentage > 100)
+                return (null, BadRequest(new { message = "Rabat musi mieścić się w przedziale 0-100%." }));
+            if (input.Description?.Trim().Length > 100)
+                return (null, BadRequest(new { message = "Opis może mieć najwyżej 100 znaków." }));
+            var item = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == input.ItemId && i.IsActive);
+            if (item == null) return (null, BadRequest(new { message = "Wybierz towar z kartoteki." }));
+            return (item, null);
+        }
+    }
+}
