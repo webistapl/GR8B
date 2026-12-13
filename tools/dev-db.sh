@@ -12,6 +12,19 @@ compose() { docker compose -p "$project" -f "$composefile" "$@"; }
 [ -f .env ] || { echo "Brak pliku .env. Skopiuj .env.example do .env i ustaw hasło." >&2; exit 1; }
 set -a; . ./.env; set +a
 port="${GR8B_DEV_DB_PORT:-54320}"
+# Efektywny silnik Dockera: DOCKER_HOST ma pierwszeństwo, w przeciwnym razie endpoint bieżącego kontekstu (także z DOCKER_CONTEXT).
+# Operacje na kontenerach i woluminach są dozwolone tylko lokalnie; zdalny lub nieustalony silnik kończy się odmową.
+require_local_engine() {
+  local host
+  if [ -n "${DOCKER_HOST:-}" ]; then host="$DOCKER_HOST"
+  else host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)" || { echo "Nie można ustalić silnika Dockera (docker context inspect)." >&2; exit 1; }
+  fi
+  case "$host" in
+    ""|unix://*|npipe://*|tcp://localhost*|tcp://127.0.0.1*|"tcp://[::1]"*) ;;
+    *) echo "Silnik Dockera jest zdalny (${host}). Operacje dev-db są tylko lokalne." >&2; exit 1 ;;
+  esac
+}
+case "${1:-}" in up|down|seed|reset) require_local_engine ;; esac
 case "${1:-}" in
   up) compose up -d --wait postgres ;;
   down) compose down ;;
@@ -27,7 +40,6 @@ case "${1:-}" in
     # Jawne, idempotentne dane demonstracyjne dwóch spółek (DEV1, DEV2). Nie tworzy administratora ani członkostw.
     compose exec -T postgres psql -U gr8b -d gr8b_dev -v ON_ERROR_STOP=1 < tools/dev-seed-companies.sql ;;
   reset)
-    case "${DOCKER_HOST:-unix://}" in unix://*|npipe://*) ;; *) echo "DOCKER_HOST wskazuje zdalny silnik (${DOCKER_HOST}). Reset jest tylko lokalny." >&2; exit 1 ;; esac
     ctx="$(docker context show)"
     echo "Reset usunie WYŁĄCZNIE projekt Compose '${project}' (plik ${composefile}) i wolumen 'gr8b-dev-pgdata'; baza gr8b_dev na 127.0.0.1:${port}; kontekst Dockera: ${ctx}."
     [ "${2:-}" = "--confirm-reset" ] || { echo "Dodaj --confirm-reset, aby wykonać reset." >&2; exit 1; }
