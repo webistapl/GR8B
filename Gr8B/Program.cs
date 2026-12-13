@@ -40,6 +40,7 @@ builder.Services.AddAntiforgery(options => options.HeaderName = "RequestVerifica
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+options.Filters.Add<Gr8B.Infrastructure.CompanyContextExceptionFilter>();
 });
 builder.Services.AddRazorPages();
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
@@ -47,6 +48,7 @@ builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("B
 builder.Services.AddScoped<AdminAccessGuard>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyContext, Gr8B.Companies.HttpCompanyContext>();
+builder.Services.AddScoped<Gr8B.Companies.ICompanyCache, Gr8B.Companies.CompanyCache>();
 builder.Services.AddScoped<AdminBootstrapper>();
 builder.Services.AddScoped<IMenuService, MenuService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
