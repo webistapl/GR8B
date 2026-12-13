@@ -130,7 +130,7 @@ public class PostgreSqlCompanyIsolationTests
             var second = await b.CompanyMemberships.SingleAsync(m => m.RecId == membershipId);
             first.RevokedDateTime = DateTime.UtcNow;
             await a.SaveChangesAsync();
-            second.RevokedDateTime = null; // równoległe ponowne nadanie na nieaktualnym stanie
+            second.RevokedDateTime = DateTime.UtcNow.AddMinutes(1); // równoległa zmiana tego samego wiersza na nieaktualnym stanie
             await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
         }
         await using (var verify = db.NewApp())
