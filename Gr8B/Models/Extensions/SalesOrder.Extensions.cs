@@ -1,10 +1,15 @@
-﻿using Gr8B.Infrastructure.Attributes;
+using Gr8B.Infrastructure.Attributes;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Gr8B.Models;
 
-public partial class SalesOrder
+public partial class SalesOrder : Gr8B.Companies.ICompanyOwned
 {
+    /// <summary>Spółka zamówienia; klient i projekt muszą należeć do tej samej spółki (złożone FK, TSK-025).</summary>
+    public string DataAreaId { get; set; } = null!;
+
+    /// <summary>Token współbieżności (xmin PostgreSQL): edycja nieaktualnej wersji kończy się konfliktem.</summary>
+    public uint Version { get; set; }
 
 
     [EntityAppField]

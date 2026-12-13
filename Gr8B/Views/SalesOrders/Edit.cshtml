@@ -1,4 +1,4 @@
-﻿@model Gr8B.ViewModels.SalesOrderVM
+@model Gr8B.ViewModels.SalesOrderVM
 
 @{
     ViewBag.Title = "Edytuj zamówienie";
@@ -17,6 +17,7 @@
         <div class="card-body">
             <form asp-action="Edit">
                 <input type="hidden" asp-for="RecId" />
+            <input type="hidden" asp-for="Version" />
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
 
                 <div class="row">

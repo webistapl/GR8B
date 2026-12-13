@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,10 +12,13 @@ using Gr8B.ViewModels;
 using AutoMapper;
 using Gr8B.DTO;
 using Microsoft.AspNetCore.Authorization;
+using Gr8B.Companies;
 
 namespace Gr8B.Controllers
 {
+    // Zamówienia są dokumentami spółki (TSK-025): każdy odczyt i zapis działa w zweryfikowanym kontekście spółki.
     [Authorize(Roles = "Sprzedaż,Admin")]
+    [RequireCompany]
     public class SalesOrdersController : Controller
     {
         private readonly AppDbContext _context;
@@ -41,10 +44,28 @@ namespace Gr8B.Controllers
             _logger = logger;
         }
 
+        private async Task<IQueryable<SalesOrder>> OwnAsync() => _context.SalesOrders.InCompany(await _company.CodeAsync());
+
+        /// <summary>Klient i projekt należą do spółki zamówienia, a projekt klienta - do klienta zamówienia (D7.3: jeden klient rozliczeniowy).</summary>
+        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long? custId, long? projId)
+        {
+            if (custId != null && !await _context.CustTables.AnyAsync(c => c.RecId == custId && c.DataAreaId == dataAreaId))
+                return "Wybrany klient nie istnieje w tej spółce.";
+            if (projId != null)
+            {
+                var project = await _context.ProjTables.Where(p => p.RecId == projId && p.DataAreaId == dataAreaId).Select(p => new { p.CustId }).FirstOrDefaultAsync();
+                if (project == null)
+                    return "Wybrany projekt nie istnieje w tej spółce.";
+                if (project.CustId != null && project.CustId != custId)
+                    return "Projekt należy do innego klienta niż zamówienie.";
+            }
+            return null;
+        }
+
         // GET: SalesOrders
         public async Task<IActionResult> Index(long? salesRepId)
         {
-            var query = _context.SalesOrders
+            var query = (await OwnAsync())
                 .Include(o => o.Cust)
                 .Include(o => o.SalesRep)
                 .Include(o => o.OrderType)
@@ -64,7 +85,7 @@ namespace Gr8B.Controllers
         // GET: SalesOrders/Details/5
         public async Task<IActionResult> Details(long id)
         {
-            var header = await _context.SalesOrders
+            var header = await (await OwnAsync())
                 .Include(o => o.Cust)
                 //.Include(o => o.SalesRep)
                 .Include(o => o.CurrencyCodeNavigation)
@@ -101,8 +122,7 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<IActionResult> Create(long id)
         {
-            var order = await _context.SalesOrders.FindAsync(id);
-            //if (order == null) return NotFound();
+            var order = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             SalesOrderVM salesOrderVM = new SalesOrderVM();
 
             if(order != null)
@@ -111,7 +131,7 @@ namespace Gr8B.Controllers
             
 
             // Załaduj dropdowny
-            salesOrderVM.CustomerOptions = await _context.CustTables
+            salesOrderVM.CustomerOptions = await _context.CustTables.InCompany(await _company.CodeAsync())
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias })
                 .ToListAsync();
             /*
@@ -123,7 +143,7 @@ namespace Gr8B.Controllers
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName })
                 .ToListAsync();
 
-            salesOrderVM.ProjectOptions = await _context.ProjTables
+            salesOrderVM.ProjectOptions = await _context.ProjTables.InCompany(await _company.CodeAsync())
                 .Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName })
                 .ToListAsync();
 
@@ -149,6 +169,17 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(SalesOrderVM vm)
         {
+            // Spółka, wersja i autor nie pochodzą z formularza.
+            ModelState.Remove(nameof(SalesOrderVM.Version));
+            var dataAreaId = await _company.CodeAsync();
+            if (ModelState.IsValid)
+            {
+                var referenceError = await ValidateReferencesAsync(dataAreaId, vm.CustId, vm.ProjId);
+                if (referenceError != null)
+                    ModelState.AddModelError(string.Empty, referenceError);
+                else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == dataAreaId && o.SalesOrderId == vm.SalesOrderId))
+                    ModelState.AddModelError(nameof(SalesOrderVM.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
+            }
             if (!ModelState.IsValid)
             {
                 await LoadSelectListsAsync(vm);
@@ -159,6 +190,7 @@ namespace Gr8B.Controllers
 
             var entity = new SalesOrder
             {
+                DataAreaId = dataAreaId,
                 SalesOrderId = vm.SalesOrderId,
                 Description = vm.Description,
                 CustId = vm.CustId,
@@ -187,13 +219,13 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<IActionResult> Edit(long id)
         {
-            var order = await _context.SalesOrders.FindAsync(id);
+            var order = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             if (order == null) return NotFound();
 
             var vm = _mapper.Map<SalesOrderVM>(order);
 
             // Załaduj dropdowny
-            vm.CustomerOptions = await _context.CustTables
+            vm.CustomerOptions = await _context.CustTables.InCompany(await _company.CodeAsync())
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias })
                 .ToListAsync();
             /*
@@ -205,7 +237,7 @@ namespace Gr8B.Controllers
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName })
                 .ToListAsync();
 
-            vm.ProjectOptions = await _context.ProjTables
+            vm.ProjectOptions = await _context.ProjTables.InCompany(await _company.CodeAsync())
                 .Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName })
                 .ToListAsync();
 
@@ -232,16 +264,26 @@ namespace Gr8B.Controllers
         {
             if (id != vm.RecId) return BadRequest();
 
+            var entity = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
+            if (entity == null) return NotFound();
+
+            if (ModelState.IsValid)
+            {
+                var referenceError = await ValidateReferencesAsync(entity.DataAreaId, vm.CustId, vm.ProjId);
+                if (referenceError != null)
+                    ModelState.AddModelError(string.Empty, referenceError);
+                else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == entity.DataAreaId && o.SalesOrderId == vm.SalesOrderId && o.RecId != id))
+                    ModelState.AddModelError(nameof(SalesOrderVM.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
+            }
             if (!ModelState.IsValid)
             {
                 await LoadSelectListsAsync(vm);
                 return View(vm);
             }
 
-            var entity = await _context.SalesOrders.FindAsync(id);
-            if (entity == null) return NotFound();
-
             var userId = await GetCurrentEmployeeIdAsync();
+            // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie zamówienia kończy się konfliktem.
+            _context.Entry(entity).Property(e => e.Version).OriginalValue = vm.Version;
 
             entity.SalesOrderId = vm.SalesOrderId;
             entity.Description = vm.Description;
@@ -260,8 +302,21 @@ namespace Gr8B.Controllers
             entity.ModifiedDateTime = DateTime.UtcNow;
             entity.ModifiedBy = userId;
 
-            _context.Update(entity);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                var current = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
+                if (current == null) return NotFound();
+                var currentVm = _mapper.Map<SalesOrderVM>(current);
+                ModelState.Clear();
+                ModelState.AddModelError(string.Empty, "Zamówienie zostało zmienione przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
+                await LoadSelectListsAsync(currentVm);
+                return View(currentVm);
+            }
 
             return RedirectToAction(nameof(Index));
         }
@@ -269,10 +324,11 @@ namespace Gr8B.Controllers
 
         private async Task LoadSelectListsAsync(SalesOrderVM vm)
         {
-            vm.CustomerOptions = await _context.CustTables.Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias }).ToListAsync();
+            var code = await _company.CodeAsync();
+            vm.CustomerOptions = await _context.CustTables.InCompany(code).Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias }).ToListAsync();
             //vm.SalesRepOptions = await _context.Employees.Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.FullName }).ToListAsync();
             vm.CurrencyOptions = await _context.CurrencyTables.Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName }).ToListAsync();
-            vm.ProjectOptions = await _context.ProjTables.Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName }).ToListAsync();
+            vm.ProjectOptions = await _context.ProjTables.InCompany(code).Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName }).ToListAsync();
             vm.OrderTypeOptions = await _context.OrderTypeTables.Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName }).ToListAsync();
             vm.PaymentTermsOptions = await _context.PaymentTermsTables.Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.Name }).ToListAsync();
             vm.ShippingMethodOptions = await _context.ShippingMethodTables.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.Name }).ToListAsync();
@@ -290,7 +346,7 @@ namespace Gr8B.Controllers
                 return NotFound();
             }
 
-            var salesOrder = await _context.SalesOrders
+            var salesOrder = await (await OwnAsync())
                 .FirstOrDefaultAsync(m => m.RecId == id);
             if (salesOrder == null)
             {
@@ -305,7 +361,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var salesOrder = await _context.SalesOrders.FindAsync(id);
+            var salesOrder = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             if (salesOrder != null)
             {
                 _context.SalesOrders.Remove(salesOrder);
@@ -321,9 +377,9 @@ namespace Gr8B.Controllers
         }
 
         [HttpPost]
-        public JsonResult LoadData()
+        public async Task<JsonResult> LoadData()
         {
-            var salesOrders = _context.SalesOrders
+            var salesOrders = (await OwnAsync())
                 .Include(s => s.Cust)
                 .Include(s => s.SalesRep)
                 .Include(s => s.CurrencyCodeNavigation)
@@ -355,8 +411,10 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<PartialViewResult> EditLine(long id)
         {
+            var code = await _company.CodeAsync();
             var entity = await _context.SalesOrderLines
                 .Include(l => l.Item)
+                .Where(l => _context.SalesOrders.Any(o => o.RecId == l.SalesOrderId && o.DataAreaId == code))
                 .FirstOrDefaultAsync(l => l.RecId == id);
 
             if (entity == null) return PartialView("_LineEditError");
@@ -379,7 +437,10 @@ namespace Gr8B.Controllers
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
 
-            var entity = await _context.SalesOrderLines.FirstOrDefaultAsync(l => l.RecId == dto.RecId);
+            var code = await _company.CodeAsync();
+            var entity = await _context.SalesOrderLines
+                .Where(l => _context.SalesOrders.Any(o => o.RecId == l.SalesOrderId && o.DataAreaId == code))
+                .FirstOrDefaultAsync(l => l.RecId == dto.RecId);
             if (entity == null) return NotFound();
 
             entity.Qty = dto.Qty;
@@ -485,7 +546,6 @@ namespace Gr8B.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Gr8B.Companies.RequireCompany] // numeracja faktury wymaga jawnej spółki; zamówienia nie są jeszcze spółkowe (US-007/008)
         public async Task<IActionResult> CreateInvoice(long salesOrderId)
         {
             try
@@ -524,7 +584,7 @@ namespace Gr8B.Controllers
         private async Task<bool> CanCreateInvoiceAsync(long salesOrderId)
         {
             // Sprawdź czy zamówienie istnieje i nie jest anulowane
-            var order = await _context.SalesOrders
+            var order = await (await OwnAsync())
                 .Include(o => o.SalesOrderLines)
                 .FirstOrDefaultAsync(o => o.RecId == salesOrderId);
 

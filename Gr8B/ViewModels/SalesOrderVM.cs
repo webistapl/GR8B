@@ -1,4 +1,4 @@
-﻿using Gr8B.Models;
+using Gr8B.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace Gr8B.ViewModels
@@ -51,6 +51,9 @@ namespace Gr8B.ViewModels
         public long? ModifiedBy { get; set; }
 
         public long? CurrencyCode { get; set; }
+
+        /// <summary>Token współbieżności zamówienia (xmin); wymagany przy edycji.</summary>
+        public uint Version { get; set; }
 
         public long SalesRepId { get; set; }
 
