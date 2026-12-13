@@ -1,0 +1,43 @@
+@model IReadOnlyList<Gr8B.ViewModels.CompanyListItemVM>
+@{ ViewData["Title"] = "Spółki"; }
+
+<div class="container mt-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Spółki</h1>
+        <a asp-action="Create" class="btn btn-primary"><i class="fas fa-plus"></i> Nowa spółka</a>
+    </div>
+    <div class="alert alert-info">
+        Rola Admin zarządza listą spółek i członkami, ale nie daje dostępu do danych spółek.
+        Dostęp do danych wymaga aktywnego członkostwa konta.
+    </div>
+    <div class="card shadow-sm"><div class="card-body">
+        @if (Model.Count == 0)
+        {
+            <p class="mb-0">Brak spółek. Spółki nie są tworzone automatycznie; dodaj pierwszą spółkę.</p>
+        }
+        else
+        {
+            <table class="table table-striped">
+                <thead><tr><th>Kod</th><th>Nazwa</th><th>Aktywna</th><th>Członkowie</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td>@item.Company.DataAreaId</td>
+                        <td>@item.Company.CompanyName</td>
+                        <td>@(item.Company.IsActive ? "tak" : "nie")</td>
+                        <td>@item.ActiveMembers</td>
+                        <td>
+                            <a asp-action="Members" asp-route-id="@item.Company.RecId" class="btn btn-sm btn-outline-primary">Członkowie</a>
+                            <form asp-action="SetActive" asp-route-id="@item.Company.RecId" method="post" class="d-inline">
+                                <input type="hidden" name="active" value="@((!item.Company.IsActive).ToString().ToLowerInvariant())" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">@(item.Company.IsActive ? "Dezaktywuj" : "Aktywuj")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div></div>
+</div>
