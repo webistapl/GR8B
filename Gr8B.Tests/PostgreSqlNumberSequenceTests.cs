@@ -157,8 +157,8 @@ public class PostgreSqlNumberSequenceTests
             var status = new SalesOrderStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
             var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
             // Serwis faktury używa stałych identyfikatorów enumów (Draft/Unpaid/NotProcessed = 1): słowniki muszą mieć RecId 1.
-            var invoiceStatus = new InvoiceStatus { StatusCode = "DRAFT", StatusName = "Draft", IsActive = true, CreatedDateTime = DateTime.UtcNow };
-            var paymentStatus = new PaymentStatus { StatusCode = "UNPAID", StatusName = "Unpaid", IsActive = true, IsDefault = true, CreatedDateTime = DateTime.UtcNow };
+            var invoiceStatus = new Gr8B.Models.InvoiceStatus { StatusCode = "DRAFT", StatusName = "Draft", IsActive = true, CreatedDateTime = DateTime.UtcNow };
+            var paymentStatus = new Gr8B.Models.PaymentStatus { StatusCode = "UNPAID", StatusName = "Unpaid", IsActive = true, IsDefault = true, CreatedDateTime = DateTime.UtcNow };
             var compliance = new TaxCompliance { ComplianceCode = "NONE", ComplianceName = "Not processed", IsActive = true, CreatedDateTime = DateTime.UtcNow };
             seed.AddRange(status, type, invoiceStatus, paymentStatus, compliance);
             await seed.SaveChangesAsync();
