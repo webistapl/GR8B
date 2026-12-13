@@ -97,4 +97,96 @@ public class PostgreSqlNumberSequenceTests
         Assert.Equal("CK_NumberSequence_NextNumber", (await Insert(Sequence("DEV1", "ZERO", next: 0))).ConstraintName);
         Assert.Equal("CK_NumberSequence_Format", (await Insert(Sequence("DEV1", "NOCNT", "NOCOUNTER"))).ConstraintName);
     }
-}
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Reservation_is_independent_of_the_callers_tracker_unsaved_changes_and_ambient_transaction(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        await using (var seed = db.NewApp())
+        {
+            seed.NumberSequences.Add(Sequence("DEV1", "PRJ"));
+            await seed.SaveChangesAsync();
+        }
+
+        // Ten sam serwis i kontekst A, między wywołaniami zapis przez B: A nie widzi starego, śledzonego licznika (1,2,3, nie 1,2,2).
+        await using var a = db.NewApp();
+        var serviceA = new NumberSequenceService(a);
+        Assert.Equal("PRJ-0001", await serviceA.GetNextNumberAsync("PRJ", "DEV1", 1));
+        await using (var b = db.NewApp())
+            Assert.Equal("PRJ-0002", await new NumberSequenceService(b).GetNextNumberAsync("PRJ", "DEV1", 1));
+        _ = await a.NumberSequences.AsNoTracking().ToListAsync(); // dowolny odczyt w kontekście wywołującego
+        Assert.Equal("PRJ-0003", await serviceA.GetNextNumberAsync("PRJ", "DEV1", 1));
+
+        // Niezapisana zmiana dokumentu w kontekście wywołującego nie jest zatwierdzana ani gubiona przez nadanie numeru.
+        var project = new ProjTable { DataAreaId = "DEV1", ProjId = "UNSAVED", ProjName = "Niezapisany", CreatedDate = DateTime.UtcNow };
+        a.ProjTables.Add(project);
+        Assert.Equal("PRJ-0004", await serviceA.GetNextNumberAsync("PRJ", "DEV1", 1));
+        Assert.Equal(Microsoft.EntityFrameworkCore.EntityState.Added, a.Entry(project).State);
+        await using (var verify = db.NewApp())
+            Assert.False(await verify.ProjTables.AnyAsync(p => p.ProjId == "UNSAVED"));
+
+        // Ambient TransactionScope (jak w serwisie faktury): numer jest zatwierdzony niezależnie, wycofanie dokumentu zostawia lukę.
+        await using (var c = db.NewApp())
+        {
+            using (var scope = new System.Transactions.TransactionScope(System.Transactions.TransactionScopeAsyncFlowOption.Enabled))
+            {
+                _ = await c.Companies.AsNoTracking().CountAsync(); // połączenie kontekstu dołącza do ambient transakcji
+                Assert.Equal("PRJ-0005", await new NumberSequenceService(c).GetNextNumberAsync("PRJ", "DEV1", 1));
+                // brak scope.Complete(): dokument jest wycofywany
+            }
+        }
+        await using var after = db.NewApp();
+        Assert.Equal(6, (await after.NumberSequences.SingleAsync()).NextNumber);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Sales_invoice_service_gets_its_number_inside_its_transaction_scope_and_rollback_leaves_a_gap(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        long employee = await db.AddEmployeeAsync();
+        long order1, order2, order3;
+        await using (var seed = db.NewApp())
+        {
+            seed.NumberSequences.Add(Sequence("DEV1", "SO", "SO-{####}"));
+            var status = new SalesOrderStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
+            var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
+            seed.AddRange(status, type);
+            await seed.SaveChangesAsync();
+            SalesOrder Order(string id, long? currency) => new()
+            {
+                SalesOrderId = id, CustId = f.Cust1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
+                SalesRepId = employee, CreatedDate = DateTime.UtcNow
+            };
+            var o1 = Order("ORD-1", db.Currency); var o2 = Order("ORD-2", null); var o3 = Order("ORD-3", db.Currency);
+            seed.SalesOrders.AddRange(o1, o2, o3);
+            await seed.SaveChangesAsync();
+            (order1, order2, order3) = (o1.RecId, o2.RecId, o3.RecId);
+        }
+
+        async Task<Gr8B.Engine.ServiceResult<SalesInvoiceTable>> Create(long orderId)
+        {
+            await using var app = db.NewApp();
+            var service = new Gr8B.Engine.SalesInvoiceService(app, Microsoft.Extensions.Logging.Abstractions.NullLogger<Gr8B.Engine.SalesInvoiceService>.Instance, new NumberSequenceService(app));
+            return await service.CreateInvoiceFromSalesOrderAsync(orderId, employee, "DEV1");
+        }
+
+        var first = await Create(order1);
+        Assert.True(first.IsSuccess, first.ErrorMessage);
+        Assert.Equal("SO-0001", first.Data.InvoiceId);
+
+        // Dokument nie powstaje (błąd po nadaniu numeru, zapis w scope wycofany), numer 2 pozostaje zużyty.
+        var failed = await Create(order2);
+        Assert.False(failed.IsSuccess);
+        await using (var read = db.NewApp())
+            Assert.False(await read.SalesInvoiceTables.AnyAsync(i => i.SalesOrderId == order2));
+
+        var third = await Create(order3);
+        Assert.True(third.IsSuccess, third.ErrorMessage);
+        Assert.Equal("SO-0003", third.Data.InvoiceId);
+    }}

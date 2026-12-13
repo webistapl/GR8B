@@ -239,6 +239,8 @@ public class PostgreSqlCompanyKeysTests
             return db;
         }
 
+        public long Currency => _currency;
+
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
         public AppDbContext NewApp(IUserContextService? userContext = null)
