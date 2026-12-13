@@ -428,6 +428,11 @@ internal sealed class CustTableConfiguration : IEntityTypeConfiguration<CustTabl
 
         entity.ToTable("CustTable");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CustTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CustTable_Company");
+
         entity.Property(e => e.City).HasMaxLength(50);
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
@@ -1345,6 +1350,11 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         entity.HasKey(e => e.RecId);
 
         entity.ToTable("ProjTable", tb => tb.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach"));
+
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_ProjTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProjTable_Company");
 
         entity.HasIndex(e => e.CustId, "IX_ProjTable_CustId");
 
@@ -2275,6 +2285,11 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
 
         entity.ToTable("SalesQuotationTable");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
@@ -2296,7 +2311,8 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasConstraintName("FK_SalesQuotationTable_CurrencyTable");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.ClientSetNull)
         .HasConstraintName("FK_SalesQuotationTable_CustTable");
 
@@ -2311,7 +2327,8 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasConstraintName("FK_SalesQuotationTable_PaymentTermsTable");
 
         entity.HasOne(d => d.Project).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.ProjectId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationTable_ProjTable");
 
         entity.HasOne(d => d.SalesOrder).WithMany(p => p.SalesQuotationTables)

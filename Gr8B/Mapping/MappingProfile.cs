@@ -8,7 +8,7 @@ namespace Gr8B.Mapping
     {
         public MappingProfile()
         {
-            CreateMap<CustTableVM, CustTable>();
+            CreateMap<CustTableVM, CustTable>().ForMember(d => d.DataAreaId, o => o.Ignore());
                 //.ForMember(dest => dest.CustomerType, opt => opt.Ignore()); // Ignorowanie nawigacji
 
             CreateMap<CustTable, CustTableVM>()
@@ -38,6 +38,7 @@ namespace Gr8B.Mapping
             // Mapowanie odwrotne
             // Autor i czas utworzenia/modyfikacji nigdy nie pochodzą z formularza; ustala je kontroler z kontraktu wykonawcy.
             CreateMap<ProjTableVM, ProjTable>()
+            .ForMember(d => d.DataAreaId, o => o.Ignore())
                 .ForMember(d => d.CreatedBy, o => o.Ignore())
                 .ForMember(d => d.CreatedDate, o => o.Ignore())
                 .ForMember(d => d.ModifiedBy, o => o.Ignore())

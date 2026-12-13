@@ -10,28 +10,35 @@ using Gr8B.Engine;
 using AutoMapper;
 using Gr8B.ViewModels;
 using AutoMapper.QueryableExtensions;
+using Gr8B.Companies;
 
 namespace Gr8B.Controllers
 {
+    // Projekty należą do spółki (TSK-011): odczyty i zapisy działają w zweryfikowanym kontekście spółki.
+    [RequireCompany]
     public class ProjTablesController : Controller
     {
         private readonly AppDbContext _context;
         private readonly NumberSequenceService _numberSequenceService;
         private readonly IMapper _mapper;
         private readonly IUserContextService _userContextService;
+        private readonly ICompanyContext _company;
 
-        public ProjTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContextService)
+        public ProjTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContextService, ICompanyContext company)
         {
+            _company = company;
             _context = context;
             _numberSequenceService = numberSequenceService;
             _mapper = mapper;
             _userContextService = userContextService;
         }
 
+        private async Task<IQueryable<ProjTable>> OwnAsync() => _context.ProjTables.InCompany(await _company.CodeAsync());
+
         // GET: ProjTables
         public async Task<IActionResult> Index(int? statusFilter, long? customerFilter, long? managerFilter)
         {
-            var query = _context.ProjTables
+            var query = (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -93,7 +100,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Details/5
         public async Task<IActionResult> Details(long id)
         {
-            var entity = await _context.ProjTables
+            var entity = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -265,6 +272,7 @@ namespace Gr8B.Controllers
 
             var entity = _mapper.Map<ProjTable>(model);
             entity.ProjId = projId;
+            entity.DataAreaId = await _company.CodeAsync();
 
             entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
             entity.ModifiedBy = entity.CreatedBy;
@@ -323,7 +331,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Edit/5
         public async Task<IActionResult> Edit(long id)
         {
-            var entity = await _context.ProjTables
+            var entity = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .Include(p => p.Manager)
@@ -359,7 +367,7 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            var entity = await _context.ProjTables.FirstOrDefaultAsync(p => p.RecId == id);
+            var entity = await (await OwnAsync()).FirstOrDefaultAsync(p => p.RecId == id);
             if (entity == null)
                 return NotFound();
 
@@ -378,7 +386,7 @@ namespace Gr8B.Controllers
         // GET: ProjTables/Delete/5
         public async Task<IActionResult> Delete(long id)
         {
-            var project = await _context.ProjTables
+            var project = await (await OwnAsync())
                 .Include(p => p.Cust)
                 .Include(p => p.Vend)
                 .FirstOrDefaultAsync(p => p.RecId == id);
@@ -396,7 +404,7 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var project = await _context.ProjTables
+            var project = await (await OwnAsync())
                 .Include(p => p.SalesOrders)// jeśli istnieje analogiczna relacja
                 .FirstOrDefaultAsync(p => p.RecId == id);
 
