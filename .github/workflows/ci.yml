@@ -137,7 +137,8 @@ jobs:
           test "$restored" = "$original"
           test "$restored" = "2"
           $c exec -T postgres dropdb -U gr8b gr8b_restore_check
-          rm -f gr8b_dev.dump      - name: Verify arm64 image manifest (macOS Apple Silicon handoff)
+          rm -f gr8b_dev.dump
+      - name: Verify arm64 image manifest (macOS Apple Silicon handoff)
         run: |
           tools/arch-check.sh | tee arch.txt
           grep -q 'linux/arm64' arch.txt
