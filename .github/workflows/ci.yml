@@ -1,4 +1,4 @@
-# US-033 / TSK-064: minimalne CI. Bez sekretów i bez biznesowej bazy użytkownika.
+﻿# US-033 / TSK-064: minimalne CI. Bez sekretów i bez biznesowej bazy użytkownika.
 # Wymagany status w ruleset master ustawia się dopiero po rzeczywistym sukcesie tego workflow.
 name: CI
 
@@ -60,6 +60,14 @@ jobs:
             echo "::endgroup::"
             echo "- \`$p\`: $(grep -E 'Passed!|Failed!|Powodzenie!|Niepowodzenie!' test-output.txt | tail -n1)" >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-unit
+          path: '**/TestResults/*.trx'
+          if-no-files-found: warn
+
   postgresql:
     name: PostgreSQL migrations (two isolated instances)
     runs-on: ubuntu-latest
@@ -94,8 +102,49 @@ jobs:
       - run: dotnet restore Gr8B.sln
       - run: dotnet build Gr8B.sln --no-restore -c Release
       - name: Recreate, verify ownership, FK and round trips
-        run: dotnet test Gr8B.Tests/Gr8B.Tests.csproj --no-build -c Release --filter Category=PostgreSQL --logger "console;verbosity=normal"
+        run: dotnet test Gr8B.Tests/Gr8B.Tests.csproj --no-build -c Release --filter Category=PostgreSQL --logger "console;verbosity=normal" --logger "trx;LogFileName=postgresql.trx"
+      - name: Upload PostgreSQL test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-postgresql
+          path: '**/TestResults/postgresql.trx'
+          if-no-files-found: warn
 
+
+  migration-scripts:
+    name: migration scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Skrypt SQL powstaje wyłącznie z metadanych migracji; połączenie z bazą nie jest nawiązywane.
+      - name: Generate idempotent SQL for both contexts
+        working-directory: Gr8B
+        env:
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=1;Database=gr8b_script_generation;Timeout=1
+          ConnectionStrings__AuthConnection: Host=127.0.0.1;Port=1;Database=gr8b_script_generation;Timeout=1
+        run: |
+          dotnet tool restore
+          dotnet restore Gr8B.csproj
+          mkdir -p ../artifacts/migrations
+          dotnet ef migrations script --idempotent --context AuthDbContext --output ../artifacts/migrations/auth.sql
+          dotnet ef migrations script --idempotent --context AppDbContext --output ../artifacts/migrations/erp.sql
+          test -s ../artifacts/migrations/auth.sql
+          test -s ../artifacts/migrations/erp.sql
+          {
+            echo "### Skrypty migracji"
+            echo "- auth.sql: $(wc -l < ../artifacts/migrations/auth.sql) linii"
+            echo "- erp.sql: $(wc -l < ../artifacts/migrations/erp.sql) linii"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload migration scripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-scripts
+          path: artifacts/migrations/*.sql
   compose-smoke:
     name: compose smoke
     runs-on: ubuntu-latest
