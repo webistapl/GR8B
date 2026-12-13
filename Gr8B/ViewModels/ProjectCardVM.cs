@@ -6,6 +6,8 @@ public sealed record ProjectDocumentLink(string Kind, string Controller, long Id
 /// <summary>Karta projektu: nagłówek, dokumenty sprzedaży i historia (zakładki układu AX).</summary>
 public class ProjectCardVM
 {
+    public string DataAreaId { get; set; } = string.Empty;
+
     public ProjTableVM Project { get; set; } = null!;
 
     public List<ProjectDocumentLink> Quotations { get; set; } = new();

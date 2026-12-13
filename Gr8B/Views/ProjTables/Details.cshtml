@@ -112,7 +112,7 @@
                             <li class="list-group-item d-flex justify-content-between align-items-center">
                                 <span>
                                     <i class="fas fa-file-invoice-dollar mr-2"></i>
-                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id">@d.Number</a>
+                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id" asp-route-company="@Model.DataAreaId">@d.Number</a>
                                     <span class="badge badge-secondary ml-2">@d.Status</span>
                                     @if (d.CustomerMismatch) { <span class="badge badge-warning ml-1">inny klient</span> }
                                 </span>
@@ -135,7 +135,7 @@
                             <li class="list-group-item d-flex justify-content-between align-items-center">
                                 <span>
                                     <i class="fas fa-file-alt mr-2"></i>
-                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id">@d.Number</a>
+                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id" asp-route-company="@Model.DataAreaId">@d.Number</a>
                                     <span class="badge badge-secondary ml-2">@d.Status</span>
                                     @if (d.CustomerMismatch) { <span class="badge badge-warning ml-1">inny klient</span> }
                                 </span>

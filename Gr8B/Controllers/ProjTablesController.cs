@@ -142,7 +142,7 @@ namespace Gr8B.Controllers
                     o.SalesOrderStatusNavigation.StatusName, o.CreatedDate, o.CustId != entity.CustId))
                 .ToListAsync();
 
-            return View(new ProjectCardVM { Project = vm, Quotations = quotations, Orders = orders });
+            return View(new ProjectCardVM { DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders });
         }
 
 

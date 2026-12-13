@@ -30,7 +30,8 @@ public class PostgreSqlProjectCardTests
         var order1 = await db.AddOrderAsync("SO-CARD-1", f.Cust1, project, employee);
         var order2 = await db.AddOrderAsync("SO-CARD-2", f.Cust1, project, employee);
         await db.AddOrderAsync("SO-OTHER", f.Cust1, other, employee);
-        var foreignCustomer = await db.AddOrderAsync("SO-CARD-X", f.Cust2, project, employee);
+        var otherCustomer = await db.AddCustomerAsync("DEV1", "CARD-OTHER-CUSTOMER");
+        var foreignCustomer = await db.AddOrderAsync("SO-CARD-X", otherCustomer, project, employee);
         var quotation = await db.AddQuotationAsync("DEV1", "Q-CARD", f.Cust1, project);
         await db.AddQuotationAsync("DEV1", "Q-OTHER", f.Cust1, other);
 
@@ -41,6 +42,7 @@ public class PostgreSqlProjectCardTests
             var view = Assert.IsType<ViewResult>(await In(app, "DEV1").Details(project));
             var card = Assert.IsType<ProjectCardVM>(view.Model);
             Assert.Equal("P-CARD", card.Project.ProjId);
+            Assert.Equal("DEV1", card.DataAreaId);
             Assert.Equal(new[] { "SO-CARD-1", "SO-CARD-2", "SO-CARD-X" }, card.Orders.Select(o => o.Number).ToArray());
             Assert.All(card.Orders, o => Assert.Equal("SalesOrders", o.Controller));
             Assert.Equal(new[] { order1, order2, foreignCustomer }, card.Orders.Select(o => o.Id).ToArray());
