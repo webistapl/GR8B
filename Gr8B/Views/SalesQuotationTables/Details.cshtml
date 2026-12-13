@@ -94,6 +94,10 @@ else
                             <td class="line-no">@line.LineNum</td>
                             <td>
                                 <select class="form-select form-select-sm line-item" disabled="@(!Model.IsEditable)">
+                                    @if (!Model.Items.Any(i => i.Value == line.ItemId.ToString()))
+                                    {
+                                        <option value="@line.ItemId" selected>@line.Item.ItemId - @line.Item.ItemName (nieaktywny)</option>
+                                    }
                                     @foreach (var item in Model.Items)
                                     {
                                         <option value="@item.Value" selected="@(item.Value == line.ItemId.ToString())">@item.Text</option>

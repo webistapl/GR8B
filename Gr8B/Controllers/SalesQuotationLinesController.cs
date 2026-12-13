@@ -57,8 +57,7 @@ namespace Gr8B.Controllers
                 CreatedDateTime = DateTime.UtcNow
             };
             _context.SalesQuotationLines.Add(line);
-            await _context.SaveChangesAsync();
-            return Json(Result(line));
+            return await SaveLineAsync(line, header, employee);
         }
 
         [HttpPost("{quotationId:long}/Update/{lineId:long}")]
@@ -68,13 +67,13 @@ namespace Gr8B.Controllers
             if (error != null) return error;
             if (input?.Version == null)
                 return BadRequest(new { message = "Brak tokenu wersji pozycji. Odśwież stronę." });
-            var (item, invalid) = await ValidateAsync(input);
-            if (invalid != null) return invalid;
-
             // Pozycja musi należeć do oferty z trasy i do spółki kontekstu.
             var line = await _context.SalesQuotationLines.InCompany(header!.DataAreaId)
                 .FirstOrDefaultAsync(l => l.RecId == lineId && l.QuotationId == quotationId);
             if (line == null) return NotFound();
+            var (item, invalid) = await ValidateAsync(input, line.ItemId);
+            if (invalid != null) return invalid;
+            var employee = await _userContext.RequireEmployeeRecIdAsync();
             _context.Entry(line).Property(l => l.Version).OriginalValue = input.Version.Value;
 
             line.ItemId = item!.RecId;
@@ -85,15 +84,27 @@ namespace Gr8B.Controllers
             line.LineDiscountPercent = input.DiscountPercentage;
             line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage);
             line.ModifiedDateTime = DateTime.UtcNow;
+            line.ModifiedBy = employee;
+            return await SaveLineAsync(line, header, employee);
+        }
+
+        private async Task<IActionResult> SaveLineAsync(SalesQuotationLine line, SalesQuotationTable header, long employee)
+        {
+            // Aktualizacja nag??wka i pozycji w jednej transakcji SaveChanges sprawdza r?wnie? xmin nag??wka.
+            // R?wnoleg?e zamkni?cie lub edycja oferty wycofuje ca?y zapis pozycji.
+            header.ModifiedDateTime = DateTime.UtcNow;
+            header.ModifiedBy = employee;
+            _context.Entry(header).Property(q => q.ModifiedDateTime).IsModified = true;
             try
             {
                 await _context.SaveChangesAsync();
+                return Json(Result(line));
             }
             catch (DbUpdateConcurrencyException)
             {
-                return Conflict(new { message = "Pozycja została zmieniona przez inną osobę. Odśwież stronę." });
+                _context.ChangeTracker.Clear();
+                return Conflict(new { message = "Oferta lub pozycja zosta?a zmieniona. Od?wie? stron?." });
             }
-            return Json(Result(line));
         }
 
         private static object Result(SalesQuotationLine line) => new
@@ -123,16 +134,22 @@ namespace Gr8B.Controllers
             return (header, null);
         }
 
-        private async Task<(InventTable? Item, IActionResult? Error)> ValidateAsync(SalesQuotationLineInput? input)
+        private async Task<(InventTable? Item, IActionResult? Error)> ValidateAsync(SalesQuotationLineInput? input, long? existingItemId = null)
         {
             if (input == null) return (null, BadRequest(new { message = "Niepoprawne dane." }));
             if (input.Qty <= 0) return (null, BadRequest(new { message = "Ilość musi być większa niż 0." }));
             if (input.SalesPrice < 0) return (null, BadRequest(new { message = "Cena nie może być ujemna." }));
             if (input.DiscountPercentage < 0 || input.DiscountPercentage > 100)
                 return (null, BadRequest(new { message = "Rabat musi mieścić się w przedziale 0-100%." }));
+            const decimal maximum = 999999999999.999999m; // numeric(18,6) w modelu PostgreSQL
+            if (input.Qty > maximum || input.SalesPrice > maximum
+                || input.Qty != decimal.Round(input.Qty, 6) || input.SalesPrice != decimal.Round(input.SalesPrice, 6))
+                return (null, BadRequest(new { message = "Ilo?? i cena wymagaj? najwy?ej 6 miejsc po przecinku i zakresu numeric(18,6)." }));
+            if (QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage) > maximum)
+                return (null, BadRequest(new { message = "Kwota pozycji przekracza zakres numeric(18,6)." }));
             if (input.Description?.Trim().Length > 100)
                 return (null, BadRequest(new { message = "Opis może mieć najwyżej 100 znaków." }));
-            var item = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == input.ItemId && i.IsActive);
+            var item = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == input.ItemId && (i.IsActive || i.RecId == existingItemId));
             if (item == null) return (null, BadRequest(new { message = "Wybierz towar z kartoteki." }));
             return (item, null);
         }
