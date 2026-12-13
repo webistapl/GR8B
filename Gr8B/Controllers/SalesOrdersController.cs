@@ -446,7 +446,7 @@ namespace Gr8B.Controllers
             entity.Qty = dto.Qty;
             entity.SalesPrice = dto.SalesPrice;
             entity.DiscountPercentage = dto.DiscountPercentage;
-            entity.Description = dto.Description;
+            entity.Description = dto.Description ?? entity.Description;
             entity.TotalLineAmount = (dto.Qty * dto.SalesPrice) * (1 - dto.DiscountPercentage / 100);
 
             entity.ModifiedDateTime = DateTime.UtcNow;
@@ -457,6 +457,8 @@ namespace Gr8B.Controllers
             return Ok(new
             {
                 total = entity.TotalLineAmount?.ToString("C"),
+                formattedTotal = entity.TotalLineAmount?.ToString("C"),
+                formattedLineTotal = entity.TotalLineAmount?.ToString("C"),
                 qty = dto.Qty,
                 price = dto.SalesPrice,
                 discount = dto.DiscountPercentage
@@ -464,85 +466,13 @@ namespace Gr8B.Controllers
         }
 
 
+        // Starsze trasy korzystaj? z tej samej walidacji i filtra w?a?ciciela pozycji.
+        // DTO nie zawiera zam?wienia/towaru nowej pozycji, wi?c nie mo?e s?u?y? do jej tworzenia.
         [HttpPost]
-        public IActionResult UpdateLineInline(SalesOrderLineEditDto dto)
-        {
-            // walidacja + przeliczenie
-            var total = dto.Qty * dto.SalesPrice * (100 - dto.DiscountPercentage )/ 100;
-            var formatted = total.ToString("C");
-
-            // Zapis danych (pomiń w demie)
-            return Json(new { formattedTotal = formatted });
-        }
-
-        private int GenerateNextLineNumber(long salesOrderRecId)
-        {
-            var max = _context.SalesOrderLines
-                .Where(l => l.RecId == salesOrderRecId)
-                .Max(l => (int?)l.LineNumber) ?? 0;
-
-            return max + 1;
-        }
+        public Task<IActionResult> UpdateLineInline(SalesOrderLineEditDto dto) => EditLine(dto);
 
         [HttpPost]
-        public IActionResult SaveLine(SalesOrderLineEditDto dto)
-        {
-            if (!ModelState.IsValid)
-                return BadRequest("Nieprawidłowe dane wejściowe.");
-
-            var total = dto.Qty * dto.SalesPrice * (1 - dto.DiscountPercentage / 100m);
-
-            SalesOrderLine? line;
-            if (dto.RecId > 0)
-            {
-                // 🔄 Aktualizacja istniejącej linii
-                line = _context.SalesOrderLines.FirstOrDefault(l => l.RecId == dto.RecId);
-                if (line == null)
-                    return NotFound("Nie znaleziono pozycji zamówienia.");
-
-                line.Qty = dto.Qty;
-                line.SalesPrice = dto.SalesPrice;
-                line.DiscountPercentage = dto.DiscountPercentage;
-                line.TotalLineAmount = total;
-                line.Description = dto.Description;
-            }
-            else
-            {
-                // ➕ Dodanie nowej linii
-                line = new SalesOrderLine
-                {
-                    RecId = dto.RecId,
-                    Qty = dto.Qty,
-                    SalesPrice = dto.SalesPrice,
-                    DiscountPercentage = dto.DiscountPercentage,
-                    TotalLineAmount = total,
-                    Description = dto.Description ?? "",
-                    //ItemName = dto.ItemName ?? "Nowy produkt",
-                    //SalesLineStatus = _context.SalesOrderStatuses.FirstOrDefault().RecId,
-                    LineNumber = GenerateNextLineNumber(dto.RecId)
-                };
-
-                _context.SalesOrderLines.Add(line);
-            }
-
-            // 🔁 Aktualizacja kwoty brutto zamówienia
-            var order = _context.SalesOrders.FirstOrDefault(s => s.RecId == dto.RecId);
-            if (order != null)
-            {
-                order.TotalAmount = _context.SalesOrderLines
-                    .Where(l => l.RecId == dto.RecId)
-                    .Sum(l => l.TotalLineAmount ?? 0);
-            }
-
-            _context.SaveChanges();
-
-            return Json(new
-            {
-                formattedLineTotal = total.ToString("C"),
-                formattedOrderTotal = order?.TotalAmount?.ToString("C") ?? "0,00 zł"
-            });
-        }
-
+        public Task<IActionResult> SaveLine(SalesOrderLineEditDto dto) => EditLine(dto);
 
         [HttpPost]
         [ValidateAntiForgeryToken]

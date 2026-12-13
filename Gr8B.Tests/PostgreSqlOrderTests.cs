@@ -114,4 +114,46 @@ public class PostgreSqlOrderTests
         await using (var read = db.NewApp())
             Assert.Equal("pierwsza", (await read.SalesOrders.SingleAsync(o => o.RecId == orderId)).Description);
     }
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Every_line_write_route_rejects_another_company_and_persists_own_line(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var order = await db.AddOrderAsync("DEV2", "FOREIGN-LINE", f.Cust2, null, employee);
+        var quotation = await db.AddQuotationAsync("DEV2", "ITEM-FIXTURE", f.Cust2, null);
+        var quotationLine = await db.AddLineAsync("DEV2", quotation, 1);
+        long id;
+        await using (var seed = db.NewApp())
+        {
+            var item = await seed.SalesQuotationLines.SingleAsync(l => l.RecId == quotationLine);
+            var line = new SalesOrderLine { SalesOrderId = order, ItemId = item.ItemId, UnitId = item.UnitId,
+                Qty = 1m, SalesPrice = 10m, Description = "preserve", TotalLineAmount = 10m };
+            seed.Add(line);
+            await seed.SaveChangesAsync();
+            id = line.RecId;
+        }
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        foreach (var route in new[] { "EditLine", "SaveLine", "UpdateLineInline" })
+        {
+            async Task<IActionResult> Write(string company)
+            {
+                await using var app = db.NewApp(user);
+                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company));
+                var dto = new Gr8B.DTO.SalesOrderLineEditDto { RecId = id, Qty = 2m, SalesPrice = 10m };
+                return route switch { "EditLine" => await c.EditLine(dto), "SaveLine" => await c.SaveLine(dto), _ => await c.UpdateLineInline(dto) };
+            }
+            Assert.IsType<NotFoundResult>(await Write("DEV1"));
+            Assert.IsType<OkObjectResult>(await Write("DEV2"));
+        }
+        await using var verify = db.NewApp();
+        var stored = await verify.SalesOrderLines.SingleAsync(l => l.RecId == id);
+        Assert.Equal(2m, stored.Qty);
+        Assert.Equal(20m, stored.TotalLineAmount);
+        Assert.Equal("preserve", stored.Description);
+    }
+
 }
