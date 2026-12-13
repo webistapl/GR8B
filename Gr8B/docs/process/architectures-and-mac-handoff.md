@@ -49,7 +49,7 @@ Zmienne środowiskowe: PowerShell `$env:ConnectionStrings__DefaultConnection = '
 
 ## Logiczny backup i odtworzenie (wyłącznie lokalna baza deweloperska)
 
-Cel jest stały: kontener projektu `gr8b-dev`, baza `gr8b_dev`; odtworzenie trafia do osobnej bazy `gr8b_restore_check` w tej samej instancji i nie nadpisuje `gr8b_dev`. Z katalogu głównego repozytorium (bash; w PowerShell użyj tych samych argumentów `docker compose`):
+Cel jest stały: kontener projektu `gr8b-dev`, baza `gr8b_dev`; odtworzenie trafia do osobnej bazy `gr8b_restore_check` w tej samej instancji i nie nadpisuje `gr8b_dev`. **Warunek lokalności (obowiązkowy):** sama nazwa projektu (-p gr8b-dev) ani nazwa kontekstu nie gwarantuje, że polecenia trafią do lokalnego silnika (zapisany kontekst zdalny lub DOCKER_CONTEXT mogą wskazywać inny host). Najpierw uruchom `tools/dev-db.sh up` (albo `tools/dev-db.ps1 up`): skrypt ustala efektywny silnik (`DOCKER_HOST`, a bez niego endpoint bieżącego kontekstu) i odmawia kodem różnym od 0, gdy nie jest lokalny. Po odmowie nie wykonuj poniższych poleceń. Z katalogu głównego repozytorium (bash; w PowerShell użyj tych samych argumentów `docker compose`):
 
 ```text
 docker compose -p gr8b-dev -f docker-compose.yml exec -T postgres pg_dump -U gr8b -d gr8b_dev -Fc > gr8b_dev.dump
