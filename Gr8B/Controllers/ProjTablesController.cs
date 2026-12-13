@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -108,7 +108,6 @@ namespace Gr8B.Controllers
                 .Include(p => p.ProjStatusNavigation)
                 .Include(p => p.Phase)
                 .Include(p => p.RiskLevel)
-                .Include(p => p.SalesOrders)
                 .Include(p => p.ProjActivities)
                 //.Include(p => p.TimeRegistrations)
                 //.Include(p => p.ProjectCosts)
@@ -127,7 +126,23 @@ namespace Gr8B.Controllers
             vm.PhaseName = entity.Phase?.Name;
             vm.RiskLevelName = entity.RiskLevel?.Name;
 
-            return View(vm);
+            // Dokumenty sprzedaży projektu z odnośnikami (TSK-029): oferty tylko tej samej spółki, zamówienia po kluczu projektu.
+            var quotations = await _context.SalesQuotationTables.InCompany(entity.DataAreaId)
+                .Where(q => q.ProjectId == id)
+                .Include(q => q.SalesQuotationStatusNavigation)
+                .OrderBy(q => q.QuotationDate).ThenBy(q => q.RecId)
+                .Select(q => new ProjectDocumentLink("Oferta", "SalesQuotationTables", q.RecId, q.QuotationId ?? "",
+                    q.SalesQuotationStatusNavigation == null ? null : q.SalesQuotationStatusNavigation.StatusName, q.QuotationDate, q.CustId != entity.CustId))
+                .ToListAsync();
+            var orders = await _context.SalesOrders
+                .Where(o => o.ProjId == id)
+                .Include(o => o.SalesOrderStatusNavigation)
+                .OrderBy(o => o.CreatedDate).ThenBy(o => o.RecId)
+                .Select(o => new ProjectDocumentLink("Zamówienie", "SalesOrders", o.RecId, o.SalesOrderId,
+                    o.SalesOrderStatusNavigation.StatusName, o.CreatedDate, o.CustId != entity.CustId))
+                .ToListAsync();
+
+            return View(new ProjectCardVM { Project = vm, Quotations = quotations, Orders = orders });
         }
 
 

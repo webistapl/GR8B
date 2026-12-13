@@ -375,6 +375,30 @@ public class PostgreSqlCompanyKeysTests
                 _itemFixtures = (item.RecId, unit.RecId);
             }
         }
+        /// <summary>Zamówienie sprzedaży (jeszcze bez spółki) przypisane do projektu i klienta.</summary>
+        public async Task<long> AddOrderAsync(string number, long? custId, long? projectId, long salesRepId)
+        {
+            await using var app = NewApp();
+            var status = await app.SalesOrderStatuses.FirstOrDefaultAsync();
+            if (status == null)
+            {
+                status = new SalesOrderStatus { StatusId = 1, StatusCode = "OPEN", StatusName = "Otwarte", IsActive = true, IsDefault = true };
+                app.Add(status);
+            }
+            var type = await app.OrderTypeTables.FirstOrDefaultAsync();
+            if (type == null)
+            {
+                type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
+                app.Add(type);
+            }
+            await app.SaveChangesAsync();
+            var order = new SalesOrder { SalesOrderId = number, CustId = custId, ProjId = projectId, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
+                SalesRepId = salesRepId, CreatedDate = DateTime.UtcNow };
+            app.SalesOrders.Add(order);
+            await app.SaveChangesAsync();
+            return order.RecId;
+        }
+
         public async Task<long> AddEmployeeAsync()
         {
             await using var app = NewApp();
