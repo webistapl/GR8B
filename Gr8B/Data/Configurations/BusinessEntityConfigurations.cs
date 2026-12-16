@@ -2091,6 +2091,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasIndex(e => new { e.DataAreaId, e.SalesOrderId }, "UQ_SalesOrder_Company_SalesOrderId").IsUnique();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesOrder_DataAreaId_RecId");
 
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
 

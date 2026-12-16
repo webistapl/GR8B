@@ -40,6 +40,10 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<OperationRightAssignment> OperationRightAssignments { get; set; }
 
+    public virtual DbSet<SalesOrderConfirmation> SalesOrderConfirmations { get; set; }
+
+    public virtual DbSet<SalesOrderConfirmationLine> SalesOrderConfirmationLines { get; set; }
+
     public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }
 
     public virtual DbSet<OperationRightChangeLog> OperationRightChangeLogs { get; set; }

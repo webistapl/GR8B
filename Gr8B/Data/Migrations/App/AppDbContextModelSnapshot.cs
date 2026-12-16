@@ -4695,6 +4695,9 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasKey("RecId");
 
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_SalesOrder_DataAreaId_RecId");
+
                     b.HasIndex("CurrencyCode");
 
                     b.HasIndex("OrderTypeId");
@@ -4715,6 +4718,155 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("SalesOrder", "erp", t =>
                         {
                             t.HasComment("Zamówienia produktów");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderConfirmation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<DateOnly>("ConfirmationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ConfirmedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ConfirmedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ConfirmedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CurrencyCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CustId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("ProjectCreated")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SalesOrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "ProjectRecId");
+
+                    b.HasIndex("DataAreaId", "SalesOrderRecId");
+
+                    b.HasIndex(new[] { "SalesOrderRecId", "RequestKey" }, "UQ_SalesOrderConfirmation_Order_RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SalesOrderRecId", "VersionNo" }, "UQ_SalesOrderConfirmation_Order_Version")
+                        .IsUnique();
+
+                    b.ToTable("SalesOrderConfirmation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesOrderConfirmation_Total", "\"TotalAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_SalesOrderConfirmation_Version", "\"VersionNo\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderConfirmationLine", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("ConfirmationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<decimal>("DiscountPercentage")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<string>("ItemCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<long>("SalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("SalesPrice")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<decimal>("TotalLineAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("SalesOrderLineRecId");
+
+                    b.HasIndex(new[] { "ConfirmationRecId", "SalesOrderLineRecId" }, "UQ_SalesOrderConfirmationLine_Confirmation_Line")
+                        .IsUnique();
+
+                    b.ToTable("SalesOrderConfirmationLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesOrderConfirmationLine_Amounts", "\"SalesPrice\" >= 0 AND \"TotalLineAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_SalesOrderConfirmationLine_Qty", "\"Qty\" > 0");
                         });
                 });
 
@@ -6874,6 +7026,44 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesRep");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SalesOrderConfirmation", b =>
+                {
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderConfirmation_Project");
+
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderConfirmation_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderConfirmationLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesOrderConfirmation", "Confirmation")
+                        .WithMany("Lines")
+                        .HasForeignKey("ConfirmationRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderConfirmationLine_Confirmation");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderConfirmationLine_OrderLine");
+
+                    b.Navigation("Confirmation");
+                });
+
             modelBuilder.Entity("Gr8B.Models.SalesOrderLine", b =>
                 {
                     b.HasOne("Gr8B.Models.InventGroupTable", "InventGroup")
@@ -7496,6 +7686,11 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesOrderLines");
 
                     b.Navigation("SalesQuotationTables");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderConfirmation", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Gr8B.Models.SalesOrderLine", b =>

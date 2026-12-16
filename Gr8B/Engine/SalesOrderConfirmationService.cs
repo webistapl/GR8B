@@ -1,0 +1,220 @@
+using Gr8B.Companies;
+using Gr8B.Models;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Gr8B.Engine;
+
+public sealed record ProjectDraft(string? Name, long? ManagerId, DateTime? StartDate, DateTime? EndDate, long? PriorityId = null);
+
+/// <summary>Polecenie OP-02. Dokładnie jedno z <see cref="ExistingProjectId"/> i <see cref="NewProject"/> musi być podane.</summary>
+public sealed record ConfirmOrderCommand(
+    string DataAreaId, long OrderId, uint Version, Guid RequestKey, DateOnly ConfirmationDate, string? Notes,
+    long? ExistingProjectId, ProjectDraft? NewProject, long EmployeeId, string Account);
+
+public enum ConfirmOutcome { Confirmed, Repeated, Invalid, Conflict, NotFound, Blocked }
+
+public sealed record ConfirmOrderResult(ConfirmOutcome Outcome, long? ConfirmationId, long? ProjectId, IReadOnlyList<string> Errors)
+{
+    public bool Success => Outcome is ConfirmOutcome.Confirmed or ConfirmOutcome.Repeated;
+}
+
+public interface ISalesOrderConfirmationService
+{
+    Task<ConfirmOrderResult> ConfirmAsync(ConfirmOrderCommand command, CancellationToken ct = default);
+}
+
+/// <summary>
+/// OP-02: atomowe potwierdzenie zamówienia z projektem. W jednej transakcji powstają (opcjonalnie) projekt z numerem,
+/// powiązanie zamówienia z projektem, zmiana stanu i dziennik potwierdzenia z migawką pozycji. Wszystkie walidacje
+/// działają na serwerze; błąd nie zostawia projektu ani wpisu dziennika. Ponowienie z tym samym kluczem zwraca poprzedni wynik.
+/// </summary>
+public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationService
+{
+    public const string ConfirmedStatusCode = "CONFIRMED";
+    public const int CancelledLineStatus = 7;
+
+    private readonly AppDbContext _db;
+    private readonly INumberSequenceService _numbers;
+    private readonly IFinanceProfileGate _gate;
+
+    public SalesOrderConfirmationService(AppDbContext db, INumberSequenceService numbers, IFinanceProfileGate gate)
+    {
+        _db = db;
+        _numbers = numbers;
+        _gate = gate;
+    }
+
+    public static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage)
+        => decimal.Round(qty * price * (1 - discountPercentage / 100m), 2, MidpointRounding.AwayFromZero);
+
+    private static ConfirmOrderResult Fail(ConfirmOutcome outcome, params string[] errors)
+        => new(outcome, null, null, errors);
+
+    public async Task<ConfirmOrderResult> ConfirmAsync(ConfirmOrderCommand cmd, CancellationToken ct = default)
+    {
+        var order = await _db.SalesOrders.InCompany(cmd.DataAreaId).SingleOrDefaultAsync(o => o.RecId == cmd.OrderId, ct);
+        if (order == null)
+            return Fail(ConfirmOutcome.NotFound, "Zamówienie nie istnieje w tej spółce.");
+
+        var previous = await FindByKeyAsync(order.RecId, cmd.RequestKey, ct);
+        if (previous != null)
+            return new(ConfirmOutcome.Repeated, previous.RecId, previous.ProjectRecId, Array.Empty<string>());
+
+        var confirmed = await _db.SalesOrderStatuses.AsNoTracking()
+            .Where(s => s.StatusCode == ConfirmedStatusCode && s.IsActive).Select(s => (long?)s.RecId).FirstOrDefaultAsync(ct);
+        if (confirmed == null)
+            return Fail(ConfirmOutcome.Invalid, $"Brak aktywnego stanu zamówienia {ConfirmedStatusCode} w słowniku.");
+        if (order.SalesOrderStatus == confirmed)
+            return Fail(ConfirmOutcome.Conflict, "Zamówienie jest już potwierdzone. Zmiana warunków wymaga osobnej operacji nowej wersji.");
+        if (!await _db.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.IsDefault, ct))
+            return Fail(ConfirmOutcome.Invalid, "Potwierdzić można tylko zamówienie robocze.");
+
+        var gate = await _gate.RejectionAsync(cmd.DataAreaId, ct);
+        if (gate != null)
+            return Fail(ConfirmOutcome.Blocked, gate);
+
+        if (order.Version != cmd.Version)
+            return Fail(ConfirmOutcome.Conflict, "Zamówienie zostało zmienione po otwarciu formularza. Odśwież stronę i sprawdź podsumowanie.");
+
+        var errors = new List<string>();
+        var customerError = await MasterDataReferences.CustomerErrorAsync(_db, cmd.DataAreaId, order.CustId, ct: ct);
+        if (customerError != null) errors.Add(customerError);
+        if (order.CurrencyCode == null || !await _db.CurrencyTables.AnyAsync(c => c.RecId == order.CurrencyCode, ct))
+            errors.Add("Zamówienie wymaga waluty.");
+
+        var lines = await _db.SalesOrderLines.AsNoTracking()
+            .Where(l => l.SalesOrderId == order.RecId && l.SalesLineStatus != CancelledLineStatus)
+            .OrderBy(l => l.LineNumber).ToListAsync(ct);
+        var items = await _db.InventTables.AsNoTracking().Where(i => lines.Select(l => l.ItemId).Contains(i.RecId))
+            .Select(i => new { i.RecId, i.ItemId, i.ItemName, i.IsActive }).ToDictionaryAsync(i => i.RecId, ct);
+        var unitIds = lines.Where(l => l.UnitId != null).Select(l => l.UnitId!.Value).Distinct().ToList();
+        var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, ct);
+        if (lines.Count == 0)
+            errors.Add("Zamówienie wymaga co najmniej jednej aktywnej pozycji.");
+        foreach (var l in lines)
+        {
+            var label = $"Pozycja {l.LineNumber}: ";
+            if (!items.TryGetValue(l.ItemId, out var item) || !item.IsActive) errors.Add(label + "towar nie istnieje lub jest nieaktywny.");
+            if (l.UnitId == null || !units.TryGetValue(l.UnitId.Value, out var unit) || !unit.IsActive) errors.Add(label + "wymaga aktywnej jednostki.");
+            if (l.Qty <= 0) errors.Add(label + "ilość musi być dodatnia.");
+            if (l.SalesPrice < 0) errors.Add(label + "cena nie może być ujemna.");
+            if (l.DiscountPercentage is < 0 or > 100) errors.Add(label + "rabat procentowy musi mieścić się w 0–100.");
+            else if (l.TotalLineAmount != LineTotal(l.Qty, l.SalesPrice, l.DiscountPercentage))
+                errors.Add(label + "kwota nie zgadza się z ilością, ceną i rabatem. Zapisz pozycję ponownie.");
+        }
+
+        await ValidateProjectChoiceAsync(cmd, order, errors, ct);
+        if (errors.Count > 0)
+            return new(ConfirmOutcome.Invalid, null, null, errors);
+
+        // Numer projektu jest rezerwowany dopiero po walidacji; luki w numeracji są dopuszczalne (kontrakt numeracji).
+        string? newProjectNumber = null;
+        if (cmd.NewProject != null)
+        {
+            try
+            {
+                newProjectNumber = await _numbers.GetNextNumberAsync("PRJ", cmd.DataAreaId, cmd.EmployeeId, ct);
+            }
+            catch (NumberSequenceException ex)
+            {
+                return Fail(ConfirmOutcome.Invalid, ex.Message);
+            }
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            long projectId;
+            var created = cmd.NewProject != null;
+            if (created)
+            {
+                var draft = cmd.NewProject!;
+                var project = new ProjTable
+                {
+                    DataAreaId = cmd.DataAreaId, ProjId = newProjectNumber!, ProjName = draft.Name!.Trim(), CustId = order.CustId,
+                    ManagerId = draft.ManagerId ?? order.SalesRepId, ProjPriority = draft.PriorityId, StartDate = draft.StartDate, EndDate = draft.EndDate,
+                    CurrencyCode = order.CurrencyCode, IsActive = true, CreatedBy = cmd.Account, ModifiedBy = cmd.Account,
+                    CreatedDate = DateTime.UtcNow, ModifiedDate = DateTime.UtcNow
+                };
+                _db.ProjTables.Add(project);
+                await _db.SaveChangesAsync(ct);
+                projectId = project.RecId;
+            }
+            else
+                projectId = cmd.ExistingProjectId!.Value;
+
+            var now = DateTime.UtcNow;
+            var total = lines.Sum(l => l.TotalLineAmount ?? 0m);
+            var confirmation = new SalesOrderConfirmation
+            {
+                DataAreaId = cmd.DataAreaId, SalesOrderRecId = order.RecId, VersionNo = 1, RequestKey = cmd.RequestKey,
+                ConfirmationDate = cmd.ConfirmationDate, ConfirmedDateTime = now, ConfirmedByEmployeeId = cmd.EmployeeId,
+                ConfirmedByAccount = cmd.Account, ProjectRecId = projectId, ProjectCreated = created, CustId = order.CustId!.Value,
+                CurrencyCode = order.CurrencyCode!.Value, TotalAmount = total, SalesOrderNumber = order.SalesOrderId,
+                Notes = string.IsNullOrWhiteSpace(cmd.Notes) ? null : cmd.Notes.Trim(),
+                Lines = lines.Select(l => new SalesOrderConfirmationLine
+                {
+                    SalesOrderLineRecId = l.RecId, LineNumber = l.LineNumber, ItemId = l.ItemId,
+                    ItemCode = items[l.ItemId].ItemId, ItemName = items[l.ItemId].ItemName, UnitId = l.UnitId!.Value,
+                    UnitCode = units[l.UnitId.Value].UnitId, Qty = l.Qty, SalesPrice = l.SalesPrice,
+                    DiscountPercentage = l.DiscountPercentage, DiscountAmount = l.DiscountAmount, TotalLineAmount = l.TotalLineAmount ?? 0m
+                }).ToList()
+            };
+            _db.SalesOrderConfirmations.Add(confirmation);
+
+            // Wersja z formularza jest wartością oryginalną: równoległa zmiana lub potwierdzenie kończy się konfliktem.
+            _db.Entry(order).Property(o => o.Version).OriginalValue = cmd.Version;
+            order.ProjId = projectId;
+            order.SalesOrderStatus = confirmed.Value;
+            order.TotalAmount = total;
+            order.ModifiedDateTime = now;
+            order.ModifiedBy = cmd.EmployeeId;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new(ConfirmOutcome.Confirmed, confirmation.RecId, projectId, Array.Empty<string>());
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex is DbUpdateException { InnerException: PostgresException { SqlState: "23505" } })
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            _db.ChangeTracker.Clear();
+            // Równoległe powtórzenie z tym samym kluczem: zwracamy wynik zwycięzcy, bez drugiego wpisu.
+            var winner = await FindByKeyAsync(cmd.OrderId, cmd.RequestKey, ct);
+            if (winner != null)
+                return new(ConfirmOutcome.Repeated, winner.RecId, winner.ProjectRecId, Array.Empty<string>());
+            return Fail(ConfirmOutcome.Conflict, "Zamówienie zostało zmienione lub potwierdzone przez inną osobę. Odśwież stronę i sprawdź je ponownie.");
+        }
+    }
+
+    private Task<SalesOrderConfirmation?> FindByKeyAsync(long orderId, Guid key, CancellationToken ct)
+        => _db.SalesOrderConfirmations.AsNoTracking().FirstOrDefaultAsync(c => c.SalesOrderRecId == orderId && c.RequestKey == key, ct)!;
+
+    private async Task ValidateProjectChoiceAsync(ConfirmOrderCommand cmd, SalesOrder order, List<string> errors, CancellationToken ct)
+    {
+        if ((cmd.ExistingProjectId == null) == (cmd.NewProject == null))
+        {
+            errors.Add("Wybierz istniejący projekt albo utwórz nowy (dokładnie jedno).");
+            return;
+        }
+        if (cmd.ExistingProjectId != null)
+        {
+            var project = await _db.ProjTables.AsNoTracking().InCompany(cmd.DataAreaId)
+                .Where(p => p.RecId == cmd.ExistingProjectId).Select(p => new { p.CustId, p.IsActive }).FirstOrDefaultAsync(ct);
+            if (project == null) errors.Add("Wybrany projekt nie istnieje w tej spółce.");
+            else if (project.CustId != order.CustId) errors.Add("Projekt należy do innego klienta niż zamówienie.");
+            else if (!project.IsActive) errors.Add("Wybrany projekt jest nieaktywny i nie przyjmuje nowych zamówień.");
+            return;
+        }
+        var draft = cmd.NewProject!;
+        if (string.IsNullOrWhiteSpace(draft.Name)) errors.Add("Nowy projekt wymaga nazwy.");
+        else if (draft.Name.Trim().Length > 100) errors.Add("Nazwa projektu może mieć najwyżej 100 znaków.");
+        else if (await _db.ProjTables.InCompany(cmd.DataAreaId).AnyAsync(p => p.ProjName == draft.Name.Trim(), ct))
+            errors.Add("Projekt o takiej nazwie już istnieje w tej spółce.");
+        if (draft.StartDate != null && draft.EndDate != null && draft.EndDate < draft.StartDate)
+            errors.Add("Data zakończenia projektu nie może poprzedzać daty rozpoczęcia.");
+        if (draft.PriorityId == null || !await _db.ProjectPrioryties.AnyAsync(p => p.RecId == draft.PriorityId && p.IsActive, ct))
+            errors.Add("Nowy projekt wymaga aktywnego priorytetu ze słownika.");
+        if (draft.ManagerId != null && !await _db.Employees.AnyAsync(e => e.RecId == draft.ManagerId, ct))
+            errors.Add("Wskazany kierownik projektu nie istnieje.");
+    }
+}
