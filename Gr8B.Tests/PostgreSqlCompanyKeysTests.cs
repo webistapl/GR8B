@@ -241,6 +241,8 @@ public class PostgreSqlCompanyKeysTests
 
         public long Currency => _currency;
 
+        public long QuotationStatus => _status;
+
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
         public AppDbContext NewApp(IUserContextService? userContext = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)

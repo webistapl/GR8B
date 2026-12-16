@@ -12,6 +12,7 @@ using Gr8B.Mapping;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Gr8B.Companies;
+using Gr8B.Engine;
 
 namespace Gr8B.Controllers
 {
@@ -301,36 +302,45 @@ namespace Gr8B.Controllers
             return View(custTable);
         }
 
-        // POST: CustTables/Delete/5
+        /// <summary>
+        /// Wycofanie klienta (TSK-016): klient użyty w dokumentach, kontaktach lub aktywnościach jest tylko dezaktywowany,
+        /// więc historia pozostaje czytelna; usunięcie wiersza dotyczy wyłącznie klienta bez żadnych powiązań.
+        /// Wersja z formularza chroni przed działaniem na nieaktualnych danych.
+        /// </summary>
         [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]       
-        public async Task<IActionResult> DeleteConfirmed(long id)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(long id, uint version)
         {
-            var custTable = await (await OwnAsync())
-                .Include(c => c.SalesOrders)
-                .Include(c => c.CrmContactPeople)
-                //.Include(c => c.SalesInteractions)
-                .FirstOrDefaultAsync(c => c.RecId == id);
-
+            var custTable = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
             if (custTable == null)
-            {
                 return NotFound();
-            }
+            if (custTable.Version != version)
+                return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
 
-            // Sprawdzenie, czy istnieją powiązane rekordy
-            if (custTable.SalesOrders.Any() || custTable.CrmContactPeople.Any() /*|| custTable.SalesInteractions.Any()*/)
-            {
-                // Jeśli istnieją powiązane rekordy, oznacz `IsActive = false`
+            _context.Entry(custTable).Property(c => c.Version).OriginalValue = version;
+            if (await MasterDataReferences.CustomerIsUsedAsync(_context, custTable.DataAreaId, custTable.RecId))
                 custTable.IsActive = false;
-                _context.Update(custTable);
-            }
             else
-            {
-                // Jeśli brak powiązanych rekordów, usuń klienta
                 _context.CustTables.Remove(custTable);
-            }
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+            }
+            catch (DbUpdateException)
+            {
+                // Powiązanie powstało między sprawdzeniem a zapisem (FK): wycofanie zamiast usunięcia.
+                _context.ChangeTracker.Clear();
+                var again = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
+                if (again == null) return NotFound();
+                again.IsActive = false;
+                await _context.SaveChangesAsync();
+            }
             return RedirectToAction(nameof(Index));
         }
 
