@@ -113,6 +113,9 @@ namespace Gr8B.Controllers
 
             // Sprawdź czy można utworzyć fakturę
             ViewBag.CanCreateInvoice = await CanCreateInvoiceAsync(id);
+            ViewBag.CanEditLines = await IsEditableAsync(header);
+            ViewBag.Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemName)
+                .Select(i => new { i.RecId, Text = i.ItemId + " - " + i.ItemName }).ToListAsync();
 
             return View(vm);
         }
@@ -424,45 +427,169 @@ namespace Gr8B.Controllers
             return PartialView("_EditSalesLine", dto);
         }
 
+        private const string LineConflictMessage = "Pozycja została zmieniona przez inną osobę. Odśwież stronę i sprawdź ją przed ponowieniem zmiany.";
+
+        /// <summary>Pozycje można zmieniać tylko w zamówieniu roboczym (status domyślny); dalsze stany obsługują osobne zadania.</summary>
+        private async Task<bool> IsEditableAsync(SalesOrder order)
+            => await _context.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.IsDefault);
+
+        private static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage)
+            => decimal.Round(qty * price * (1 - discountPercentage / 100m), 2, MidpointRounding.AwayFromZero);
+
+        private async Task RecalculateTotalAsync(SalesOrder header, SalesOrderLine? pending)
+        {
+            // Suma zamówienia pochodzi z pozycji i jest zapisywana w tej samej transakcji co zmiana pozycji.
+            var others = await _context.SalesOrderLines
+                .Where(l => l.SalesOrderId == header.RecId && (pending == null || l.RecId != pending.RecId || pending.RecId == 0) && l.SalesLineStatus != CancelledLineStatus)
+                .SumAsync(l => l.TotalLineAmount ?? 0m);
+            var own = pending != null && pending.SalesLineStatus != CancelledLineStatus ? pending.TotalLineAmount ?? 0m : 0m;
+            header.TotalAmount = others + own;
+        }
+
+        private object LineResult(SalesOrderLine line, SalesOrder header) => new
+        {
+            id = line.RecId,
+            version = line.Version,
+            lineNumber = line.LineNumber,
+            total = line.TotalLineAmount?.ToString("N2"),
+            formattedTotal = line.TotalLineAmount?.ToString("N2"),
+            formattedLineTotal = line.TotalLineAmount?.ToString("N2"),
+            orderTotal = header.TotalAmount?.ToString("N2"),
+            qty = line.Qty,
+            price = line.SalesPrice,
+            discount = line.DiscountPercentage
+        };
+
+        private IActionResult? ValidateAmounts(decimal qty, decimal price, bool confirmZero, decimal discount)
+        {
+            if (decimal.Round(qty, 4) != qty) return BadRequest(new { error = "Ilość może mieć najwyżej 4 miejsca po przecinku." });
+            if (decimal.Round(price, 4) != price) return BadRequest(new { error = "Cena może mieć najwyżej 4 miejsca po przecinku." });
+            if (decimal.Round(discount, 2) != discount) return BadRequest(new { error = "Rabat może mieć najwyżej 2 miejsca po przecinku." });
+            if (price == 0m && !confirmZero) return BadRequest(new { error = "Cena zero wymaga potwierdzenia.", requiresZeroPriceConfirmation = true });
+            return null;
+        }
+
+        /// <summary>Dodanie pozycji do zamówienia roboczego bieżącej spółki: rodzic, jednostka, numer i suma po stronie serwera.</summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddLine(Gr8B.DTO.SalesOrderLineInput input)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(new { error = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)) });
+            var invalid = ValidateAmounts(input.Qty!.Value, input.SalesPrice!.Value, input.ConfirmZeroPrice, input.DiscountPercentage);
+            if (invalid != null) return invalid;
+
+            var header = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == input.SalesOrderId);
+            if (header == null) return NotFound();
+            if (!await IsEditableAsync(header))
+                return Conflict(new { error = "Pozycje można dodawać tylko do zamówienia roboczego." });
+            var item = await _context.InventTables.AsNoTracking().Where(i => i.RecId == input.ItemId && i.IsActive)
+                .Select(i => new { i.RecId, i.UnitId }).FirstOrDefaultAsync();
+            if (item == null)
+                return BadRequest(new { error = "Wybrany towar nie istnieje lub jest nieaktywny." });
+
+            var employee = await GetCurrentEmployeeIdAsync();
+            var nextNumber = (await _context.SalesOrderLines.Where(l => l.SalesOrderId == header.RecId).MaxAsync(l => (int?)l.LineNumber) ?? 0) + 1;
+            var line = new SalesOrderLine
+            {
+                SalesOrderId = header.RecId, ItemId = item.RecId, UnitId = item.UnitId, LineNumber = nextNumber,
+                Qty = input.Qty.Value, QtyOrdered = input.Qty.Value, SalesPrice = input.SalesPrice.Value,
+                DiscountPercentage = input.DiscountPercentage, Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
+                TotalLineAmount = LineTotal(input.Qty.Value, input.SalesPrice.Value, input.DiscountPercentage),
+                CreatedDateTime = DateTime.UtcNow, CreatedBy = employee
+            };
+            _context.SalesOrderLines.Add(line);
+            await RecalculateTotalAsync(header, line);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Równoległe dodanie pozycji (ten sam numer) albo zmiana zamówienia: bez cichego sukcesu.
+                _context.ChangeTracker.Clear();
+                return Conflict(new { error = "Nie udało się dodać pozycji. Odśwież stronę i ponów próbę." });
+            }
+            return Ok(LineResult(line, header));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditLine(SalesOrderLineEditDto dto)
         {
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
+            var invalid = ValidateAmounts(dto.Qty, dto.SalesPrice, dto.ConfirmZeroPrice, dto.DiscountPercentage);
+            if (invalid != null) return invalid;
 
             var code = await _company.CodeAsync();
             var entity = await _context.SalesOrderLines
                 .Where(l => _context.SalesOrders.Any(o => o.RecId == l.SalesOrderId && o.DataAreaId == code))
                 .FirstOrDefaultAsync(l => l.RecId == dto.RecId);
             if (entity == null) return NotFound();
+            var header = await _context.SalesOrders.FirstAsync(o => o.RecId == entity.SalesOrderId);
+            if (!await IsEditableAsync(header))
+                return Conflict(new { error = "Pozycje można zmieniać tylko w zamówieniu roboczym." });
+            if (entity.SalesLineStatus == CancelledLineStatus)
+                return Conflict(new { error = "Pozycja jest anulowana i nie można jej zmieniać." });
+            if (entity.Version != dto.Version)
+                return Conflict(new { error = LineConflictMessage });
 
+            _context.Entry(entity).Property(l => l.Version).OriginalValue = dto.Version;
             entity.Qty = dto.Qty;
+            entity.QtyOrdered = dto.Qty;
             entity.SalesPrice = dto.SalesPrice;
             entity.DiscountPercentage = dto.DiscountPercentage;
             entity.Description = dto.Description ?? entity.Description;
-            entity.TotalLineAmount = (dto.Qty * dto.SalesPrice) * (1 - dto.DiscountPercentage / 100);
-
+            entity.TotalLineAmount = LineTotal(dto.Qty, dto.SalesPrice, dto.DiscountPercentage);
             entity.ModifiedDateTime = DateTime.UtcNow;
             entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
-
-            // Suma zamówienia pochodzi z pozycji i jest zapisywana w tej samej transakcji co zmiana pozycji.
-            var header = await _context.SalesOrders.FirstAsync(o => o.RecId == entity.SalesOrderId);
-            var others = await _context.SalesOrderLines
-                .Where(l => l.SalesOrderId == entity.SalesOrderId && l.RecId != entity.RecId && l.SalesLineStatus != CancelledLineStatus)
-                .SumAsync(l => l.TotalLineAmount ?? 0m);
-            header.TotalAmount = others + (entity.SalesLineStatus != CancelledLineStatus ? entity.TotalLineAmount ?? 0m : 0m);
-
-            await _context.SaveChangesAsync();
-
-            return Ok(new
+            await RecalculateTotalAsync(header, entity);
+            try
             {
-                total = entity.TotalLineAmount?.ToString("C"),
-                formattedTotal = entity.TotalLineAmount?.ToString("C"),
-                formattedLineTotal = entity.TotalLineAmount?.ToString("C"),
-                qty = dto.Qty,
-                price = dto.SalesPrice,
-                discount = dto.DiscountPercentage
-            });
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict(new { error = LineConflictMessage });
+            }
+            return Ok(LineResult(entity, header));
+        }
+
+        /// <summary>Anulowanie pozycji zamiast usunięcia: wiersz zostaje, nie wlicza się do sumy.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelLine(long id, uint version)
+        {
+            var code = await _company.CodeAsync();
+            var entity = await _context.SalesOrderLines
+                .Where(l => _context.SalesOrders.Any(o => o.RecId == l.SalesOrderId && o.DataAreaId == code))
+                .FirstOrDefaultAsync(l => l.RecId == id);
+            if (entity == null) return NotFound();
+            var header = await _context.SalesOrders.FirstAsync(o => o.RecId == entity.SalesOrderId);
+            if (!await IsEditableAsync(header))
+                return Conflict(new { error = "Pozycje można anulować tylko w zamówieniu roboczym." });
+            if (entity.SalesLineStatus == CancelledLineStatus)
+                return Conflict(new { error = "Pozycja jest już anulowana." });
+            if (entity.Version != version)
+                return Conflict(new { error = LineConflictMessage });
+
+            _context.Entry(entity).Property(l => l.Version).OriginalValue = version;
+            entity.SalesLineStatus = CancelledLineStatus;
+            entity.ModifiedDateTime = DateTime.UtcNow;
+            entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
+            await RecalculateTotalAsync(header, entity);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict(new { error = LineConflictMessage });
+            }
+            return Ok(LineResult(entity, header));
         }
 
 

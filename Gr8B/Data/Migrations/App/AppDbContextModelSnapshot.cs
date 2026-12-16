@@ -4824,6 +4824,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("UnitId")
                         .HasColumnType("bigint");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<long?>("WarehouseId")
                         .HasColumnType("bigint");
 
@@ -4835,11 +4841,12 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("SalesCategoryId");
 
-                    b.HasIndex("SalesOrderId");
-
                     b.HasIndex("UnitId");
 
                     b.HasIndex(new[] { "ItemId" }, "IX_SalesOrderLine_ItemId");
+
+                    b.HasIndex(new[] { "SalesOrderId", "LineNumber" }, "UQ_SalesOrderLine_Order_LineNumber")
+                        .IsUnique();
 
                     b.ToTable("SalesOrderLine", "erp");
                 });
