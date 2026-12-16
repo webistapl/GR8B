@@ -324,6 +324,43 @@ public class PostgreSqlCompanyKeysTests
         public async Task<long> AddLineAsync(string dataAreaId, long quotationId, int lineNum)
         {
             await using var app = NewApp();
+            await EnsureItemAsync(app);
+            var line = new SalesQuotationLine
+            {
+                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = _itemFixtures!.Value.Item, UnitId = _itemFixtures.Value.Unit,
+                Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
+            };
+            app.SalesQuotationLines.Add(line);
+            await app.SaveChangesAsync();
+            return line.RecId;
+        }
+
+        /// <summary>RecId towaru testowego (tworzonego raz na bazę).</summary>
+        public async Task<long> ItemAsync()
+        {
+            await using var app = NewApp();
+            await EnsureItemAsync(app);
+            return _itemFixtures!.Value.Item;
+        }
+
+        /// <summary>Przestawia ofertę w status roboczy ROB, w którym wolno zmieniać pozycje.</summary>
+        public async Task MakeEditableAsync(long quotationId)
+        {
+            await using var app = NewApp();
+            var status = await app.SalesQuotationStatuses.FirstOrDefaultAsync(s => s.StatusCode == "ROB");
+            if (status == null)
+            {
+                status = new SalesQuotationStatus { StatusId = 2, StatusCode = "ROB", StatusName = "Robocza", IsActive = true };
+                app.Add(status);
+                await app.SaveChangesAsync();
+            }
+            var q = await app.SalesQuotationTables.SingleAsync(x => x.RecId == quotationId);
+            q.SalesQuotationStatus = status.RecId;
+            await app.SaveChangesAsync();
+        }
+
+        private async Task EnsureItemAsync(AppDbContext app)
+        {
             if (_itemFixtures == null)
             {
                 var currency = new CurrencyTable { CurrencyCode = "LNE", CurrencyName = "Lines", IsActive = true };
@@ -339,14 +376,6 @@ public class PostgreSqlCompanyKeysTests
                 await app.SaveChangesAsync();
                 _itemFixtures = (item.RecId, unit.RecId);
             }
-            var line = new SalesQuotationLine
-            {
-                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = _itemFixtures.Value.Item, UnitId = _itemFixtures.Value.Unit,
-                Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
-            };
-            app.SalesQuotationLines.Add(line);
-            await app.SaveChangesAsync();
-            return line.RecId;
         }
         public long OrderStatus { get; private set; }
         public long OrderType { get; private set; }

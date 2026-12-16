@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gr8B.Companies;
@@ -87,50 +87,15 @@ namespace Gr8B.Controllers
             {
                 Quotation = quotation,
                 Lines = lines,
-                IsEditable = quotation.SalesQuotationStatusNavigation?.StatusCode == "ROB"
+                IsEditable = quotation.SalesQuotationStatusNavigation?.StatusCode == SalesQuotationLinesController.EditableStatusCode,
+                Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive)
+                    .OrderBy(i => i.ItemId)
+                    .Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString()))
+                    .ToListAsync()
             };
 
             return View(vm);
         }
-
-        [HttpPost("AddLineAjax")]
-        public async Task<IActionResult> AddLineAjax([FromBody] SalesQuotationLineVM model)
-        {
-            if (model == null || model.QuotationId <= 0)
-                return BadRequest("Niepoprawne dane");
-
-            // Pozycja należy do spółki nagłówka; nagłówek innej spółki jest niewidoczny.
-            var header = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == model.QuotationId);
-            if (header == null)
-                return NotFound();
-
-            var newLine = new SalesQuotationLine
-            {
-                DataAreaId = header.DataAreaId,
-                QuotationId = model.QuotationId,
-                LineNum = await _context.SalesQuotationLines
-                    .Where(l => l.QuotationId == model.QuotationId)
-                    .Select(l => (int?)l.LineNum)
-                    .MaxAsync() + 1 ?? 1,
-                Description = model.Description,
-                SalesQty = model.Qty,
-                SalesPrice = model.SalesPrice,
-                LineDiscountPercent = model.DiscountPercentage,
-                LineAmount = model.Qty * model.SalesPrice * (1 - model.DiscountPercentage / 100m)
-            };
-
-            _context.SalesQuotationLines.Add(newLine);
-            await _context.SaveChangesAsync();
-
-            return Json(new
-            {
-                id = newLine.RecId,
-                version = newLine.Version,
-                total = newLine.LineAmount.ToString("C"),
-                lineNumber = newLine.LineNum
-            });
-        }
-
 
         // GET: SalesQuotationTables/Create
         public async Task<IActionResult> Create()
@@ -231,47 +196,6 @@ namespace Gr8B.Controllers
             ViewData["ProjectId"] = await _dropdowns.GetProjectListAsync(model.ProjectId);
             ViewData["SalesQuotationStatus"] = await _dropdowns.GetQuotationStatusListAsync(model.SalesQuotationStatus);
         }
-
-        [Route("SalesQuotationTables")]
-        [RequireCompany]
-        public class SalesQuotationTablesAjaxController : Controller
-        {
-            private readonly AppDbContext _context;
-            private readonly ICompanyContext _company;
-
-            public SalesQuotationTablesAjaxController(AppDbContext context, ICompanyContext company)
-            {
-                _context = context;
-                _company = company;
-            }
-
-            [HttpPost("UpdateLineInline")]
-            public async Task<IActionResult> UpdateLineInline(long recId, decimal qty, decimal salesPrice, decimal discountPercentage, uint version)
-            {
-                // Pozycja jest widoczna tylko w spółce kontekstu; wersja z formularza jest wartością oryginalną (xmin).
-                var line = await _context.SalesQuotationLines.InCompany(await _company.CodeAsync()).FirstOrDefaultAsync(l => l.RecId == recId);
-                if (line == null) return NotFound();
-                _context.Entry(line).Property(l => l.Version).OriginalValue = version;
-
-                line.SalesQty = qty;
-                line.SalesPrice = salesPrice;
-                line.LineDiscountPercent = discountPercentage;
-                line.LineAmount = qty * salesPrice * (1 - discountPercentage / 100m);
-
-                try
-                {
-                    await _context.SaveChangesAsync();
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    return Conflict(new { message = "Pozycja została zmieniona przez inną osobę. Odśwież stronę." });
-                }
-
-                var formatted = line.LineAmount.ToString("C");
-                return Json(new { formattedTotal = formatted, version = line.Version });
-            }
-        }
-
 
         // GET: SalesQuotationTables/Edit/5
         public async Task<IActionResult> Edit(long? id)

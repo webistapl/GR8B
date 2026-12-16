@@ -15,7 +15,7 @@ public class PostgreSqlOrderHttpTests
 {
     private const string Pwd = "Tests-Passw0rd!";
 
-    private static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
+    internal static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
     {
         services.RemoveAll<DbContextOptions<TContext>>();
         foreach (var d in services.Where(d => d.ServiceType.IsGenericType
