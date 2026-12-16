@@ -37,12 +37,27 @@ namespace Gr8B.Controllers
         private async Task<IQueryable<SalesQuotationTable>> OwnAsync() => _context.SalesQuotationTables.InCompany(await _company.CodeAsync());
 
         /// <summary>Klient i projekt dokumentu muszą należeć do jego spółki; baza egzekwuje to złożonymi kluczami obcymi.</summary>
-        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long custId, long? projectId)
+        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long custId, long? projectId, long? unchangedCustId = null)
         {
-            if (!await _context.CustTables.AnyAsync(c => c.RecId == custId && c.DataAreaId == dataAreaId))
-                return "Wybrany klient nie istnieje w tej spółce.";
+            var customerError = await MasterDataReferences.CustomerErrorAsync(_context, dataAreaId, custId, unchangedCustId);
+            if (customerError != null)
+                return customerError;
             if (projectId != null && !await _context.ProjTables.AnyAsync(p => p.RecId == projectId && p.DataAreaId == dataAreaId))
                 return "Wybrany projekt nie istnieje w tej spółce.";
+            return null;
+        }
+
+        /// <summary>Słowniki oferty: pusty słownik nie ma domyślnego RecId, a wskazana pozycja musi istnieć.</summary>
+        private async Task<string?> ValidateDictionariesAsync(SalesQuotationTable q)
+        {
+            if (!await _context.CurrencyTables.AnyAsync(c => c.RecId == q.CurrencyCode))
+                return "Wybierz walutę ze słownika (słownik jest pusty lub pozycja nie istnieje).";
+            if (q.PaymentTerms != null && !await _context.PaymentTermsTables.AnyAsync(p => p.RecId == q.PaymentTerms))
+                return "Wybierz warunki płatności ze słownika (słownik jest pusty lub pozycja nie istnieje).";
+            if (q.DeliveryTermsId != null && !await _context.DeliveryTerms.AnyAsync(d => d.RecId == q.DeliveryTermsId))
+                return "Wybierz warunki dostawy ze słownika (słownik jest pusty lub pozycja nie istnieje).";
+            if (!await _context.SalesQuotationStatuses.AnyAsync(s => s.RecId == q.SalesQuotationStatus))
+                return "Wybierz status oferty ze słownika (słownik jest pusty lub pozycja nie istnieje).";
             return null;
         }
 
@@ -109,12 +124,12 @@ namespace Gr8B.Controllers
 
                 PaymentTerms = await _context.PaymentTermsTables
                     .Where(p => p.IsDefault == true)
-                    .Select(p => p.RecId)
+                    .Select(p => (long?)p.RecId)
                     .FirstOrDefaultAsync(),
 
                 DeliveryTermsId = await _context.DeliveryTerms
                     .Where(d => d.IsActive == true) // do poprawki
-                    .Select(d => d.RecId)
+                    .Select(d => (long?)d.RecId)
                     .FirstOrDefaultAsync(),
 
                 SalesQuotationStatus = await _context.SalesQuotationStatuses
@@ -149,7 +164,8 @@ namespace Gr8B.Controllers
             }
 
             var dataAreaId = await _company.CodeAsync();
-            var referenceError = await ValidateReferencesAsync(dataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
+            var referenceError = await ValidateReferencesAsync(dataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId)
+                ?? await ValidateDictionariesAsync(salesQuotationTable);
             if (referenceError != null)
             {
                 ModelState.AddModelError(string.Empty, referenceError);
@@ -246,7 +262,8 @@ namespace Gr8B.Controllers
                     if (entity == null)
                         return NotFound();
                     var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-                    var referenceError = await ValidateReferencesAsync(entity.DataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
+                    var referenceError = await ValidateReferencesAsync(entity.DataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId, entity.CustId)
+                        ?? await ValidateDictionariesAsync(salesQuotationTable);
                     if (referenceError != null)
                     {
                         ModelState.AddModelError(string.Empty, referenceError);

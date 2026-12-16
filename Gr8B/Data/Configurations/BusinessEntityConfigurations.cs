@@ -480,6 +480,7 @@ internal sealed class CustTableConfiguration : IEntityTypeConfiguration<CustTabl
         entity.HasKey(e => e.RecId);
 
         entity.ToTable("CustTable");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
 
         entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CustTable_DataAreaId_RecId");

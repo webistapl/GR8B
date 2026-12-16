@@ -1209,6 +1209,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<string>("Zip")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")

@@ -312,17 +312,20 @@ namespace Gr8B.Controllers
         private async Task<IQueryable<CustTable>> OwnCustomersAsync() => _context.CustTables.InCompany(await _company.CodeAsync());
 
         /// <summary>Klient wskazany w formularzu musi należeć do bieżącej spółki (baza egzekwuje to złożonym FK).</summary>
-        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model)
+        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model, long? unchangedCustId = null)
         {
             if (!model.CustId.HasValue) return true;
-            if (await (await OwnCustomersAsync()).AnyAsync(c => c.RecId == model.CustId.Value)) return true;
-            ModelState.AddModelError(nameof(ProjTableVM.CustId), "Wybrany klient nie istnieje w bieżącej spółce.");
+            var error = await MasterDataReferences.CustomerErrorAsync(_context, await _company.CodeAsync(), model.CustId, unchangedCustId);
+            if (error == null) return true;
+            ModelState.AddModelError(nameof(ProjTableVM.CustId), error);
             return false;
         }
 
         private async Task PrepareDropdownsAsync(ProjTableVM vm)
         {
+            var selectedCustomer = vm.CustId;
             vm.CustomerOptions = await (await OwnCustomersAsync())
+                .Where(c => c.IsActive || c.RecId == selectedCustomer)
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                 .ToListAsync();
 
@@ -389,7 +392,8 @@ namespace Gr8B.Controllers
             if (id != model.RecId)
                 return NotFound();
 
-            await CustomerBelongsToCompanyAsync(model);
+            var storedCustId = await (await OwnAsync()).Where(x => x.RecId == id).Select(x => x.CustId).FirstOrDefaultAsync();
+            await CustomerBelongsToCompanyAsync(model, storedCustId);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
