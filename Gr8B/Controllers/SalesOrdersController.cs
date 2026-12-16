@@ -123,87 +123,48 @@ namespace Gr8B.Controllers
         public async Task<IActionResult> Create(long id)
         {
             var order = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
-            SalesOrderVM salesOrderVM = new SalesOrderVM();
-
-            if(order != null)
-                salesOrderVM = _mapper.Map<SalesOrderVM>(order);
-
-            
-
-            // Załaduj dropdowny
-            salesOrderVM.CustomerOptions = await _context.CustTables.InCompany(await _company.CodeAsync())
-                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias })
-                .ToListAsync();
-            /*
-            salesOrderVM.SalesRepOptions = await _context.Employees
-                .Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.FullName })
-                .ToListAsync();*/
-
-            salesOrderVM.CurrencyOptions = await _context.CurrencyTables
-                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName })
-                .ToListAsync();
-
-            salesOrderVM.ProjectOptions = await _context.ProjTables.InCompany(await _company.CodeAsync())
-                .Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName })
-                .ToListAsync();
-
-            salesOrderVM.OrderTypeOptions = await _context.OrderTypeTables
-                .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName })
-                .ToListAsync();
-
-
-            salesOrderVM.PaymentTermsOptions = await _context.PaymentTermsTables.Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.Name }).ToListAsync();
-
-            salesOrderVM.ShippingMethodOptions = await _context.ShippingMethodTables.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.Name }).ToListAsync();
-
-            salesOrderVM.SalesOrderStatuses = await _context.SalesOrderStatuses.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.StatusName }).ToListAsync();
-
-            return View(salesOrderVM);
+            var vm = order != null ? _mapper.Map<SalesOrderVM>(order) : new SalesOrderVM();
+            vm.RecId = 0;
+            vm.Version = 0;
+            await LoadSelectListsAsync(vm);
+            return View(vm);
         }
 
-
         // POST: SalesOrders/Create
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+        // Wejście to SalesOrderInput (tylko pola edytowalne). Stan roboczy i suma pochodzą z serwera, nie z formularza.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(SalesOrderVM vm)
+        public async Task<IActionResult> Create(SalesOrderInput input)
         {
-            // Spółka, wersja i autor nie pochodzą z formularza.
-            ModelState.Remove(nameof(SalesOrderVM.Version));
             var dataAreaId = await _company.CodeAsync();
+            await ValidateInputAsync(input, dataAreaId, null);
+            long? initialStatus = null;
             if (ModelState.IsValid)
             {
-                var referenceError = await ValidateReferencesAsync(dataAreaId, vm.CustId, vm.ProjId);
-                if (referenceError != null)
-                    ModelState.AddModelError(string.Empty, referenceError);
-                else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == dataAreaId && o.SalesOrderId == vm.SalesOrderId))
-                    ModelState.AddModelError(nameof(SalesOrderVM.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
+                initialStatus = await ResolveInitialStatusAsync();
+                if (initialStatus == null)
+                    ModelState.AddModelError(string.Empty, "Brak jednego aktywnego domyślnego statusu zamówienia roboczego w słowniku statusów; uzupełnij słownik.");
             }
             if (!ModelState.IsValid)
-            {
-                await LoadSelectListsAsync(vm);
-                return View(vm);
-            }
+                return await FormViewAsync(input, null);
 
             var userId = await GetCurrentEmployeeIdAsync();
-
             var entity = new SalesOrder
             {
                 DataAreaId = dataAreaId,
-                SalesOrderId = vm.SalesOrderId,
-                Description = vm.Description,
-                CustId = vm.CustId,
-                ExtSalesOrderId = vm.ExtSalesOrderId,
-                SalesOrderStatus = vm.SalesOrderStatus,
-                OrderTypeId = vm.OrderTypeId,
-                ProjId = vm.ProjId,
-                SalesRepId = vm.SalesRepId,
-                ExpectedShipDate = vm.ExpectedShipDate,
-                TotalAmount = vm.TotalAmount,
-                CurrencyCode = vm.CurrencyCode,
-                PaymentTermsId = vm.PaymentTermsId,
-                ShippingMethodId = vm.ShippingMethodId,
+                SalesOrderId = input.SalesOrderId!.Trim(),
+                Description = input.Description,
+                CustId = input.CustId,
+                ExtSalesOrderId = input.ExtSalesOrderId,
+                SalesOrderStatus = initialStatus!.Value,
+                OrderTypeId = input.OrderTypeId,
+                ProjId = input.ProjId,
+                SalesRepId = input.SalesRepId ?? userId,
+                ExpectedShipDate = AsUtc(input.ExpectedShipDate),
+                TotalAmount = 0m, // nowe zamówienie nie ma pozycji; suma powstaje z pozycji
+                CurrencyCode = input.CurrencyCode,
+                PaymentTermsId = input.PaymentTermsId,
+                ShippingMethodId = input.ShippingMethodId,
                 CreatedDate = DateTime.UtcNow,
                 CreatedUser = userId
             };
@@ -213,8 +174,6 @@ namespace Gr8B.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-
-
         // GET: SalesOrders/Edit/5
         [HttpGet]
         public async Task<IActionResult> Edit(long id)
@@ -223,81 +182,41 @@ namespace Gr8B.Controllers
             if (order == null) return NotFound();
 
             var vm = _mapper.Map<SalesOrderVM>(order);
-
-            // Załaduj dropdowny
-            vm.CustomerOptions = await _context.CustTables.InCompany(await _company.CodeAsync())
-                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias })
-                .ToListAsync();
-            /*
-            vm.SalesRepOptions = await _context.Employees
-                .Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.FullName })
-                .ToListAsync();*/
-
-            vm.CurrencyOptions = await _context.CurrencyTables
-                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName })
-                .ToListAsync();
-
-            vm.ProjectOptions = await _context.ProjTables.InCompany(await _company.CodeAsync())
-                .Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName })
-                .ToListAsync();
-
-            vm.OrderTypeOptions = await _context.OrderTypeTables
-                .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName })
-                .ToListAsync();
-            
-            vm.PaymentTermsOptions = await _context.PaymentTermsTables.Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.Name }).ToListAsync();
-
-            vm.ShippingMethodOptions = await _context.ShippingMethodTables.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.Name }).ToListAsync();
-
-            vm.SalesOrderStatuses = await _context.SalesOrderStatuses.Select(s => new SelectListItem { Value = s.RecId.ToString(), Text = s.StatusName }).ToListAsync();
-
+            await LoadSelectListsAsync(vm);
             return View(vm);
         }
 
-
         // POST: SalesOrders/Edit/5
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+        // Status dokumentu pozostaje bez zmian; suma jest przeliczana z pozycji. Pola statusu i sumy z formularza nie istnieją.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, SalesOrderVM vm)
+        public async Task<IActionResult> Edit(long id, SalesOrderInput input)
         {
-            if (id != vm.RecId) return BadRequest();
+            if (id != input.RecId) return BadRequest();
 
             var entity = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             if (entity == null) return NotFound();
 
-            if (ModelState.IsValid)
-            {
-                var referenceError = await ValidateReferencesAsync(entity.DataAreaId, vm.CustId, vm.ProjId);
-                if (referenceError != null)
-                    ModelState.AddModelError(string.Empty, referenceError);
-                else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == entity.DataAreaId && o.SalesOrderId == vm.SalesOrderId && o.RecId != id))
-                    ModelState.AddModelError(nameof(SalesOrderVM.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
-            }
+            await ValidateInputAsync(input, entity.DataAreaId, id);
             if (!ModelState.IsValid)
-            {
-                await LoadSelectListsAsync(vm);
-                return View(vm);
-            }
+                return await FormViewAsync(input, entity);
 
             var userId = await GetCurrentEmployeeIdAsync();
             // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie zamówienia kończy się konfliktem.
-            _context.Entry(entity).Property(e => e.Version).OriginalValue = vm.Version;
+            _context.Entry(entity).Property(e => e.Version).OriginalValue = input.Version;
 
-            entity.SalesOrderId = vm.SalesOrderId;
-            entity.Description = vm.Description;
-            entity.CustId = vm.CustId;
-            entity.ExtSalesOrderId = vm.ExtSalesOrderId;
-            entity.SalesOrderStatus = vm.SalesOrderStatus;
-            entity.OrderTypeId = vm.OrderTypeId;
-            entity.ProjId = vm.ProjId;
-            entity.SalesRepId = vm.SalesRepId;
-            entity.ExpectedShipDate = vm.ExpectedShipDate;
-            entity.TotalAmount = vm.TotalAmount;
-            entity.CurrencyCode = vm.CurrencyCode;
-            entity.PaymentTermsId = vm.PaymentTermsId;
-            entity.ShippingMethodId = vm.ShippingMethodId;
+            entity.SalesOrderId = input.SalesOrderId!.Trim();
+            entity.Description = input.Description;
+            entity.CustId = input.CustId;
+            entity.ExtSalesOrderId = input.ExtSalesOrderId;
+            entity.OrderTypeId = input.OrderTypeId;
+            entity.ProjId = input.ProjId;
+            if (input.SalesRepId != null) entity.SalesRepId = input.SalesRepId.Value;
+            entity.ExpectedShipDate = AsUtc(input.ExpectedShipDate);
+            entity.CurrencyCode = input.CurrencyCode;
+            entity.PaymentTermsId = input.PaymentTermsId;
+            entity.ShippingMethodId = input.ShippingMethodId;
+            entity.TotalAmount = await SumLinesAsync(entity.RecId);
 
             entity.ModifiedDateTime = DateTime.UtcNow;
             entity.ModifiedBy = userId;
@@ -321,12 +240,76 @@ namespace Gr8B.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        /// <summary>Status linii anulowanej (jak w <see cref="CanCreateInvoiceAsync"/>); nie wlicza się do sumy zamówienia.</summary>
+        private const int CancelledLineStatus = 7;
+
+        private async Task<decimal> SumLinesAsync(long orderId)
+            => await _context.SalesOrderLines
+                .Where(l => l.SalesOrderId == orderId && l.SalesLineStatus != CancelledLineStatus)
+                .SumAsync(l => l.TotalLineAmount ?? 0m);
+
+        /// <summary>Data wysyłki jest datą kalendarzową z formularza zapisywaną jako moment UTC (kolumna timestamptz).</summary>
+        private static DateTime? AsUtc(DateTime? value)
+            => value == null ? null : DateTime.SpecifyKind(value.Value.Date, DateTimeKind.Utc);
+
+        /// <summary>Stan roboczy nowego zamówienia: jedyny aktywny status oznaczony jako domyślny (bez RecId z formularza).</summary>
+        private async Task<long?> ResolveInitialStatusAsync()
+        {
+            var defaults = await _context.SalesOrderStatuses.Where(s => s.IsActive && s.IsDefault).Select(s => s.RecId).Take(2).ToListAsync();
+            return defaults.Count == 1 ? defaults[0] : null;
+        }
+
+        /// <summary>Pola formularza, numer, klient/projekt spółki oraz słowniki; błędy trafiają do ModelState.</summary>
+        private async Task ValidateInputAsync(SalesOrderInput input, string dataAreaId, long? existingId)
+        {
+            if (string.IsNullOrWhiteSpace(input.SalesOrderId))
+                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Podaj numer zamówienia.");
+            else if (input.SalesOrderId.Trim().Length > 20)
+                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Numer zamówienia może mieć najwyżej 20 znaków.");
+            if (input.Description?.Length > 50)
+                ModelState.AddModelError(nameof(SalesOrderInput.Description), "Opis może mieć najwyżej 50 znaków.");
+            if (input.ExtSalesOrderId?.Length > 50)
+                ModelState.AddModelError(nameof(SalesOrderInput.ExtSalesOrderId), "Numer zewnętrzny może mieć najwyżej 50 znaków.");
+            if (input.OrderTypeId <= 0 || !await _context.OrderTypeTables.AnyAsync(t => t.RecId == input.OrderTypeId))
+                ModelState.AddModelError(nameof(SalesOrderInput.OrderTypeId), "Wybierz typ zamówienia.");
+            if (input.SalesRepId != null && !await _context.Employees.AnyAsync(e => e.RecId == input.SalesRepId))
+                ModelState.AddModelError(nameof(SalesOrderInput.SalesRepId), "Wybierz handlowca z listy.");
+            if (input.CurrencyCode != null && !await _context.CurrencyTables.AnyAsync(c => c.RecId == input.CurrencyCode))
+                ModelState.AddModelError(nameof(SalesOrderInput.CurrencyCode), "Wybierz walutę z listy.");
+            if (input.PaymentTermsId != null && !await _context.PaymentTermsTables.AnyAsync(p => p.RecId == input.PaymentTermsId))
+                ModelState.AddModelError(nameof(SalesOrderInput.PaymentTermsId), "Wybierz warunki płatności z listy.");
+            if (input.ShippingMethodId != null && !await _context.ShippingMethodTables.AnyAsync(m => m.RecId == input.ShippingMethodId))
+                ModelState.AddModelError(nameof(SalesOrderInput.ShippingMethodId), "Wybierz metodę wysyłki z listy.");
+
+            if (!ModelState.IsValid) return;
+            var referenceError = await ValidateReferencesAsync(dataAreaId, input.CustId, input.ProjId);
+            if (referenceError != null)
+                ModelState.AddModelError(string.Empty, referenceError);
+            else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == dataAreaId && o.SalesOrderId == input.SalesOrderId!.Trim() && o.RecId != (existingId ?? 0)))
+                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
+        }
+
+        /// <summary>Widok z błędami: wartości wpisane przez użytkownika, a status i suma z zapisanego zamówienia (tylko do odczytu).</summary>
+        private async Task<IActionResult> FormViewAsync(SalesOrderInput input, SalesOrder? existing)
+        {
+            var vm = new SalesOrderVM
+            {
+                RecId = input.RecId, Version = input.Version, SalesOrderId = input.SalesOrderId, Description = input.Description,
+                CustId = input.CustId, ExtSalesOrderId = input.ExtSalesOrderId, OrderTypeId = input.OrderTypeId, ProjId = input.ProjId,
+                SalesRepId = input.SalesRepId ?? existing?.SalesRepId ?? 0, ExpectedShipDate = input.ExpectedShipDate,
+                CurrencyCode = input.CurrencyCode, PaymentTermsId = input.PaymentTermsId, ShippingMethodId = input.ShippingMethodId,
+                SalesOrderStatus = existing?.SalesOrderStatus ?? 0, TotalAmount = existing?.TotalAmount
+            };
+            await LoadSelectListsAsync(vm);
+            return View(existing == null ? nameof(Create) : nameof(Edit), vm);
+        }
 
         private async Task LoadSelectListsAsync(SalesOrderVM vm)
         {
             var code = await _company.CodeAsync();
             vm.CustomerOptions = await _context.CustTables.InCompany(code).Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustAlias }).ToListAsync();
-            //vm.SalesRepOptions = await _context.Employees.Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.FullName }).ToListAsync();
+            vm.SalesRepOptions = await _context.Employees.OrderBy(e => e.LastName).ThenBy(e => e.FirstName)
+                .Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.LastName + " " + e.FirstName }).ToListAsync();
             vm.CurrencyOptions = await _context.CurrencyTables.Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyName }).ToListAsync();
             vm.ProjectOptions = await _context.ProjTables.InCompany(code).Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjName }).ToListAsync();
             vm.OrderTypeOptions = await _context.OrderTypeTables.Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName }).ToListAsync();
@@ -357,17 +340,27 @@ namespace Gr8B.Controllers
         }
 
         // POST: SalesOrders/Delete/5
+        // Wersja widziana w formularzu musi zgadzać się z zapisaną: zmiana w międzyczasie chroni dokument przed usunięciem.
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(long id)
+        public async Task<IActionResult> DeleteConfirmed(long id, uint version)
         {
             var salesOrder = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
-            if (salesOrder != null)
-            {
-                _context.SalesOrders.Remove(salesOrder);
-            }
+            if (salesOrder == null) return NotFound();
+            if (salesOrder.Version != version)
+                return Conflict("Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i sprawdź je przed usunięciem.");
 
-            await _context.SaveChangesAsync();
+            _context.Entry(salesOrder).Property(o => o.Version).OriginalValue = version;
+            _context.SalesOrders.Remove(salesOrder);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict("Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i sprawdź je przed usunięciem.");
+            }
             return RedirectToAction(nameof(Index));
         }
 
@@ -451,6 +444,13 @@ namespace Gr8B.Controllers
 
             entity.ModifiedDateTime = DateTime.UtcNow;
             entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
+
+            // Suma zamówienia pochodzi z pozycji i jest zapisywana w tej samej transakcji co zmiana pozycji.
+            var header = await _context.SalesOrders.FirstAsync(o => o.RecId == entity.SalesOrderId);
+            var others = await _context.SalesOrderLines
+                .Where(l => l.SalesOrderId == entity.SalesOrderId && l.RecId != entity.RecId && l.SalesLineStatus != CancelledLineStatus)
+                .SumAsync(l => l.TotalLineAmount ?? 0m);
+            header.TotalAmount = others + (entity.SalesLineStatus != CancelledLineStatus ? entity.TotalLineAmount ?? 0m : 0m);
 
             await _context.SaveChangesAsync();
 
