@@ -1,82 +1,114 @@
-﻿@model Gr8B.ViewModels.SalesOrderVM
+@model Gr8B.ViewModels.SalesOrderVM
 
 @{
+    ViewBag.Title = "Dodaj nowe zamówienie sprzedaży";
     Layout = "~/Views/Shared/_Layout.cshtml";
-    ViewBag.Title = "Dodaj nowe Zamówienie sprzedaży";
 }
 
 @section Styles {
-    <link rel="stylesheet" href="~/css/sb-admin-2.css">
+    <link rel="stylesheet" href="~/css/sb-admin-2.css" />
 }
 
-<!DOCTYPE html>
+<div class="container mt-4">
+    <div class="card shadow">
+        <div class="card-header bg-primary text-white">
+            <h3 class="m-0"><i class="fas fa-plus"></i> Nowe zamówienie sprzedaży</h3>
+        </div>
+        <div class="card-body">
+            <form asp-action="Create">
+                <div asp-validation-summary="All" class="alert alert-danger"></div>
 
-<html>
-<head>
-    <meta name="viewport" content="width=device-width" />
-    <title>Create</title>
-</head>
-<body>
+                <div class="row">
+                    <div class="col-md-6">
+                        <h5 class="text-primary">Dane podstawowe</h5><hr />
+                        <div class="form-group">
+                            <label asp-for="SalesOrderId"></label>
+                            <input asp-for="SalesOrderId" class="form-control" />
+                            <span asp-validation-for="SalesOrderId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="Description"></label>
+                            <input asp-for="Description" class="form-control" />
+                            <span asp-validation-for="Description" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="CustId"></label>
+                            <select asp-for="CustId" asp-items="Model.CustomerOptions" class="form-control">
+                                <option value="">Wybierz klienta...</option>
+                            </select>
+                            <span asp-validation-for="CustId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="ExtSalesOrderId"></label>
+                            <input asp-for="ExtSalesOrderId" class="form-control" />
+                            <span asp-validation-for="ExtSalesOrderId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="OrderTypeId"></label>
+                            <select asp-for="OrderTypeId" asp-items="Model.OrderTypeOptions" class="form-control">
+                                <option value="">Wybierz typ zamówienia...</option>
+                            </select>
+                            <span asp-validation-for="OrderTypeId" class="text-danger"></span>
+                        </div>
+                    </div>
 
-<h4>SalesOrder</h4>
-<hr />
-<div class="row">
-    <div class="col-md-4">
-        <form asp-action="Create">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-            <div class="form-group">
-                <label asp-for="SalesOrderId" class="control-label"></label>
-                <input asp-for="SalesOrderId" class="form-control" />
-                <span asp-validation-for="SalesOrderId" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="Description" class="control-label"></label>
-                <input asp-for="Description" class="form-control" />
-                <span asp-validation-for="Description" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="CustId" class="control-label"></label>
-                <input asp-for="CustId" class="form-control" />
-                <span asp-validation-for="CustId" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="CreatedDate" class="control-label"></label>
-                <input asp-for="CreatedDate" class="form-control" />
-                <span asp-validation-for="CreatedDate" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="CreatedUser" class="control-label"></label>
-                <input asp-for="CreatedUser" class="form-control" />
-                <span asp-validation-for="CreatedUser" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="SalesOrderStatus" class="control-label"></label>
-                <input asp-for="SalesOrderStatus" class="form-control" />
-                <span asp-validation-for="SalesOrderStatus" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="ExtSalesOrderId" class="control-label"></label>
-                <input asp-for="ExtSalesOrderId" class="form-control" />
-                <span asp-validation-for="ExtSalesOrderId" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <label asp-for="ProjId" class="control-label"></label>
-                <input asp-for="ProjId" class="form-control" />
-                <span asp-validation-for="ProjId" class="text-danger"></span>
-            </div>
-            <div class="form-group">
-                <input type="submit" value="Create" class="btn btn-primary" />
-            </div>
-        </form>
+                    <div class="col-md-6">
+                        <h5 class="text-primary">Dane projektowe i wartości</h5><hr />
+                        <div class="form-group">
+                            <label asp-for="ProjId"></label>
+                            <select asp-for="ProjId" asp-items="Model.ProjectOptions" class="form-control">
+                                <option value="">Wybierz projekt...</option>
+                            </select>
+                            <span asp-validation-for="ProjId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="SalesRepId"></label>
+                            <select asp-for="SalesRepId" asp-items="Model.SalesRepOptions" class="form-control">
+                                <option value="">Wybierz handlowca...</option>
+                            </select>
+                            <span asp-validation-for="SalesRepId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="ExpectedShipDate"></label>
+                            <input asp-for="ExpectedShipDate" class="form-control" type="date" />
+                            <span asp-validation-for="ExpectedShipDate" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="CurrencyCode"></label>
+                            <select asp-for="CurrencyCode" asp-items="Model.CurrencyOptions" class="form-control">
+                                <option value="">Wybierz walutę...</option>
+                            </select>
+                            <span asp-validation-for="CurrencyCode" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="PaymentTermsId"></label>
+                            <select asp-for="PaymentTermsId" asp-items="Model.PaymentTermsOptions" class="form-control">
+                                <option value="">Wybierz warunki płatności...</option>
+                            </select>
+                            <span asp-validation-for="PaymentTermsId" class="text-danger"></span>
+                        </div>
+                        <div class="form-group">
+                            <label asp-for="ShippingMethodId"></label>
+                            <select asp-for="ShippingMethodId" asp-items="Model.ShippingMethodOptions" class="form-control">
+                                <option value="">Wybierz metodę wysyłki...</option>
+                            </select>
+                            <span asp-validation-for="ShippingMethodId" class="text-danger"></span>
+                        </div>
+                    </div>
+                </div>
+
+
+                <div class="text-right mt-3">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Zapisz</button>
+                    <a asp-action="Index" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Powrót</a>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
-<div>
-    <a asp-action="Index">Back to List</a>
-</div>
-
 @section Scripts {
-    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
 }
-</body>
-</html>
