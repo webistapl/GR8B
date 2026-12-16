@@ -56,13 +56,15 @@ Każdy wiersz wymaga: wartości, źródła (dokument/numer wersji/osoba), daty i
 
 Cel: dowód, że wybrany kanał przyjmuje dokumenty z Gr8B i że wynik da się zinterpretować. Próba na środowisku testowym operatora, na firmach testowych; bez danych produkcyjnych.
 
-**Warunki wstępne:** wypełnione wiersze 1–10, 18 i 20; dostęp do dwóch firm testowych (dwa podmioty Gr8B); zgoda właściciela Optimy; plik wygenerowany z paczki w Gr8B, nie ręcznie edytowany.
+**Faza odkrywcza (TSK-038).** Operator lub producent dostarcza syntetyczne próbki przygotowane według legalnej dokumentacji dla zidentyfikowanej wersji i modułów. Próba wymaga zgody właściciela oraz dostępu do dwóch firm testowych. Przed każdym krokiem operator uzupełnia dotyczące go dane z arkusza, a pola opisujące zachowanie importu mogą zostać potwierdzone wynikiem próby. Próbki i niezależnie oczekiwane kwoty zapisujemy wraz ze źródłem. Wyniki służą do potwierdzenia P07 i zatwierdzenia produkcyjnego P06. Ta faza przebiega bez adaptera Gr8B.
+
+**Odbiór integracyjny (TSK-039–042).** Po potwierdzeniu P07, zatwierdzeniu profilu P06 i dostarczeniu adaptera powtarzamy odpowiednie kroki na nieedytowanych plikach z paczki Gr8B. Weryfikujemy także korelację dokumentów, tożsamość ponowień i wyniki per dokument. Dowody obu faz zapisujemy osobno.
 
 | Krok | Czynność | Oczekiwany wynik i dowód |
 |---|---|---|
 | S1 | Dokument jednopozycyjny, PLN, jedna stawka podatku, bez rabatu. | Dokument przyjęty; zrzut/raport importu; numer i status w Optimie. |
-| S2 | Dokument wielopozycyjny z rabatem procentowym i kwotowym pozycji. | Kwoty netto/podatek/brutto zgodne z kalkulacją Gr8B; zapisana rozbieżność groszowa, jeśli jest. |
-| S3 | Dokument w walucie obcej (po zatwierdzeniu P06). | Kurs, data i kwoty zgodne z profilem; w przeciwnym razie krok oznaczony jako niewykonany. |
+| S2 | Dokument wielopozycyjny z rabatem procentowym i kwotowym pozycji. | Zapisane netto, podatek i brutto oraz różnice względem oczekiwanych kwot próbki. W odbiorze integracyjnym dodatkowe porównanie ze snapshotem Gr8B. |
+| S3 | Dokument w walucie obcej. | W próbie odkrywczej zapisane zachowanie kursu, daty i zaokrągleń. W odbiorze integracyjnym potwierdzona zgodność z zatwierdzonym P06. |
 | S4 | Dokument z dwoma realizacjami jednego zamówienia. | Pozycje zgodne z wybranymi realizacjami. |
 | S5 | Dwie spółki: ten sam numer kontrahenta w obu. | Dokumenty trafiają do właściwych firm Optimy; brak przecieku. |
 | S6 | Kontrahent lub towar nieistniejący w Optimie. | Znane zachowanie (odrzucenie lub utworzenie); zapisany komunikat. |
