@@ -2120,6 +2120,9 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         entity.ToTable("SalesOrderLine");
 
         entity.HasIndex(e => e.ItemId, "IX_SalesOrderLine_ItemId");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        // Numer pozycji jest unikalny w zamówieniu: równoległe dodanie dwóch pozycji nie zduplikuje LP.
+        entity.HasIndex(e => new { e.SalesOrderId, e.LineNumber }, "UQ_SalesOrderLine_Order_LineNumber").IsUnique();
 
         entity.Property(e => e.BatchNumber).HasMaxLength(50);
         entity.Property(e => e.ClosedDate).HasColumnType("timestamp with time zone");
