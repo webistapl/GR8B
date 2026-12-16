@@ -159,6 +159,14 @@ public class LineCalculatorTests
         var whole = LineCalculator.Calculate(Line(), P);
         var other = P with { Version = "TEST-OTHER" };
         Assert.Throws<CalculationException>(() => LineCalculator.SettlePart(whole, PartAmounts.Zero, 4m, other));
+
+        // Ta sama wersja profilu, ale inna waluta: odrzucone bez przeliczenia, również dla kolejnej części.
+        var sameVersionOtherCurrency = P with { Currency = "EUR" };
+        var ex = Assert.Throws<CalculationException>(() => LineCalculator.SettlePart(whole, PartAmounts.Zero, 4m, sameVersionOtherCurrency));
+        Assert.Contains("Waluta", ex.Message);
+        var first = LineCalculator.SettlePart(whole, PartAmounts.Zero, 4m, P);
+        Assert.Throws<CalculationException>(() => LineCalculator.SettlePart(whole, first, 6m, sameVersionOtherCurrency));
+        Assert.Equal(whole.Net - first.Net, LineCalculator.SettlePart(whole, first, 6m, P).Net); // zgodny profil nadal działa
         // Zmiana ceny po zatwierdzeniu nie zmienia zapisanego wyniku: wynik jest wartością, nie referencją do danych wejściowych.
         var again = LineCalculator.Calculate(Line(price: 120m), P);
         Assert.NotEqual(whole.Net, again.Net);

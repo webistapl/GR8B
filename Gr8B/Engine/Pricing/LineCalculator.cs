@@ -115,6 +115,9 @@ public static class LineCalculator
         ArgumentNullException.ThrowIfNull(profile);
         if (whole.ProfileVersion != profile.Version)
             throw new CalculationException("Profil rozliczenia różni się od profilu pozycji; wartości nie są przeliczane.");
+        // Ta sama wersja profilu z inną walutą nie może przejść: kwoty migawki pozycji są w walucie pozycji.
+        if (!string.Equals(whole.Currency, profile.Currency, StringComparison.Ordinal))
+            throw new CalculationException("Waluta rozliczenia różni się od waluty pozycji; wartości nie są przeliczane.");
         if (partQuantity <= 0)
             throw new CalculationException("Ilość części musi być większa od 0.");
         if (HasTooManyDecimals(partQuantity))
