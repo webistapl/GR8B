@@ -242,6 +242,7 @@ public class PostgreSqlCompanyKeysTests
         public long Currency => _currency;
 
         public string ConnectionString => _connection;
+        public long QuotationStatus => _status;
 
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
