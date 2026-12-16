@@ -56,7 +56,7 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CrmOpportunityStageTable> CrmOpportunityStageTables { get; set; }
 
-    public virtual DbSet<CrmOpportunityStatusTable> CrmOpportunityStatusTables { get; set; }
+    public virtual DbSet<CrmOpportunityStageHistory> CrmOpportunityStageHistories { get; set; }
 
     public virtual DbSet<CrmOpportunityTable> CrmOpportunityTables { get; set; }
 

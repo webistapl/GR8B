@@ -698,11 +698,12 @@ namespace Gr8B.Data.Migrations.App
                     b.HasKey("RecId")
                         .HasName("PK__CrmConta__360414DF60657B69");
 
+                    b.HasAlternateKey("DataAreaId", "CustAccount", "RecId")
+                        .HasName("AK_CrmContactPerson_Company_Cust_RecId");
+
                     b.HasIndex("Department");
 
                     b.HasIndex("Position");
-
-                    b.HasIndex("DataAreaId", "CustAccount");
 
                     b.HasIndex(new[] { "CustAccount" }, "IX_CrmContactPerson_CustAccount");
 
@@ -846,6 +847,48 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("CrmLeadTable", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.CrmOpportunityStageHistory", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("ChangedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long?>("FromStageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("OpportunityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ToStageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("FromStageId");
+
+                    b.HasIndex("ToStageId");
+
+                    b.HasIndex(new[] { "DataAreaId", "OpportunityId" }, "IX_CrmOpportunityStageHistory_Opportunity");
+
+                    b.ToTable("CrmOpportunityStageHistory", "erp");
+                });
+
             modelBuilder.Entity("Gr8B.Models.CrmOpportunityStageTable", b =>
                 {
                     b.Property<long>("RecId")
@@ -890,47 +933,6 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("CrmOpportunityStageTable", "erp");
                 });
 
-            modelBuilder.Entity("Gr8B.Models.CrmOpportunityStatusTable", b =>
-                {
-                    b.Property<long>("RecId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
-
-                    b.Property<long?>("CreatedBy")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("CreatedDateTime")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp with time zone")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<bool>("IsActive")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true);
-
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("boolean");
-
-                    b.Property<long?>("ModifiedBy")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("ModifiedDateTime")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
-
-                    b.HasKey("RecId")
-                        .HasName("PK__CrmOppor__360414DF04FBE795");
-
-                    b.ToTable("CrmOpportunityStatusTable", "erp");
-                });
-
             modelBuilder.Entity("Gr8B.Models.CrmOpportunityTable", b =>
                 {
                     b.Property<long>("RecId")
@@ -939,7 +941,14 @@ namespace Gr8B.Data.Migrations.App
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
 
-                    b.Property<DateOnly?>("CloseDate")
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long?>("ClosedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("ClosedDate")
                         .HasColumnType("date");
 
                     b.Property<long?>("ContactPersonRecId")
@@ -953,11 +962,23 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
-                    b.Property<long?>("CustId")
+                    b.Property<long?>("CurrencyId")
                         .HasColumnType("bigint");
+
+                    b.Property<long>("CustId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<decimal?>("EstRevenue")
                         .HasColumnType("numeric(18, 2)");
+
+                    b.Property<DateOnly?>("ExpectedCloseDate")
+                        .HasColumnType("date");
 
                     b.Property<long?>("LeadId")
                         .HasColumnType("bigint");
@@ -968,13 +989,25 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<DateTime?>("ModifiedDateTime")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long?>("ResponsibleId")
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Open");
+
+                    b.Property<int?>("Probability")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ResponsibleId")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("StageId")
-                        .HasColumnType("bigint");
+                    b.Property<string>("Source")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
-                    b.Property<long?>("StatusId")
+                    b.Property<long>("StageId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Title")
@@ -982,12 +1015,19 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("RecId")
                         .HasName("PK__CrmOppor__360414DF9A0B288E");
 
-                    b.HasIndex("ContactPersonRecId");
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_CrmOpportunity_DataAreaId_RecId");
 
-                    b.HasIndex("CustId");
+                    b.HasIndex("CurrencyId");
 
                     b.HasIndex("LeadId");
 
@@ -995,9 +1035,20 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("StageId");
 
-                    b.HasIndex("StatusId");
+                    b.HasIndex("DataAreaId", "CustId", "ContactPersonRecId");
 
-                    b.ToTable("CrmOpportunityTable", "erp");
+                    b.HasIndex(new[] { "DataAreaId", "Outcome", "ResponsibleId" }, "IX_CrmOpportunity_Company_Outcome_Responsible");
+
+                    b.ToTable("CrmOpportunityTable", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_CrmOpportunity_Closure", "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+
+                            t.HasCheckConstraint("CK_CrmOpportunity_Outcome", "\"Outcome\" IN ('Open', 'Won', 'Lost', 'Cancelled')");
+
+                            t.HasCheckConstraint("CK_CrmOpportunity_Probability", "\"Probability\" IS NULL OR (\"Probability\" BETWEEN 0 AND 100)");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.CrmPositionTable", b =>
@@ -5918,18 +5969,59 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("Status");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.CrmOpportunityStageHistory", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunityStageHistory_Company");
+
+                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "FromStage")
+                        .WithMany()
+                        .HasForeignKey("FromStageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CrmOpportunityStageHistory_FromStage");
+
+                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "ToStage")
+                        .WithMany()
+                        .HasForeignKey("ToStageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunityStageHistory_ToStage");
+
+                    b.HasOne("Gr8B.Models.CrmOpportunityTable", "Opportunity")
+                        .WithMany("StageHistory")
+                        .HasForeignKey("DataAreaId", "OpportunityId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunityStageHistory_Opportunity");
+
+                    b.Navigation("FromStage");
+
+                    b.Navigation("Opportunity");
+
+                    b.Navigation("ToStage");
+                });
+
             modelBuilder.Entity("Gr8B.Models.CrmOpportunityTable", b =>
                 {
-                    b.HasOne("Gr8B.Models.CrmContactPerson", "ContactPersonRec")
-                        .WithMany("CrmOpportunityTables")
-                        .HasForeignKey("ContactPersonRecId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("FK_CrmOpportunity_ContactPerson");
+                    b.HasOne("Gr8B.Models.CurrencyTable", "Currency")
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CrmOpportunity_Currency");
 
-                    b.HasOne("Gr8B.Models.CustTable", "Cust")
-                        .WithMany("CrmOpportunityTables")
-                        .HasForeignKey("CustId")
-                        .HasConstraintName("FK__CrmOpport__CustI__249D5F00");
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunity_Company");
 
                     b.HasOne("Gr8B.Models.CrmLeadTable", "Lead")
                         .WithMany("CrmOpportunityTables")
@@ -5939,19 +6031,35 @@ namespace Gr8B.Data.Migrations.App
                     b.HasOne("Gr8B.Models.Employee", "Responsible")
                         .WithMany("CrmOpportunityTables")
                         .HasForeignKey("ResponsibleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
                         .HasConstraintName("FK__CrmOpport__Respo__286DEFE4");
 
                     b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "Stage")
                         .WithMany("CrmOpportunityTables")
                         .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
                         .HasConstraintName("FK__CrmOpport__Stage__2685A772");
 
-                    b.HasOne("Gr8B.Models.CrmOpportunityStatusTable", "Status")
+                    b.HasOne("Gr8B.Models.CustTable", "Cust")
                         .WithMany("CrmOpportunityTables")
-                        .HasForeignKey("StatusId")
-                        .HasConstraintName("FK__CrmOpport__Statu__2779CBAB");
+                        .HasForeignKey("DataAreaId", "CustId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunity_CustTable");
+
+                    b.HasOne("Gr8B.Models.CrmContactPerson", "ContactPersonRec")
+                        .WithMany("CrmOpportunityTables")
+                        .HasForeignKey("DataAreaId", "CustId", "ContactPersonRecId")
+                        .HasPrincipalKey("DataAreaId", "CustAccount", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CrmOpportunity_ContactPerson");
 
                     b.Navigation("ContactPersonRec");
+
+                    b.Navigation("Currency");
 
                     b.Navigation("Cust");
 
@@ -5960,8 +6068,6 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("Responsible");
 
                     b.Navigation("Stage");
-
-                    b.Navigation("Status");
                 });
 
             modelBuilder.Entity("Gr8B.Models.CustTable", b =>
@@ -6937,9 +7043,9 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("CrmOpportunityTables");
                 });
 
-            modelBuilder.Entity("Gr8B.Models.CrmOpportunityStatusTable", b =>
+            modelBuilder.Entity("Gr8B.Models.CrmOpportunityTable", b =>
                 {
-                    b.Navigation("CrmOpportunityTables");
+                    b.Navigation("StageHistory");
                 });
 
             modelBuilder.Entity("Gr8B.Models.CrmPositionTable", b =>
