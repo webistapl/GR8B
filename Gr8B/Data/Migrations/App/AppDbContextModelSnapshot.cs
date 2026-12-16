@@ -2587,6 +2587,125 @@ namespace Gr8B.Data.Migrations.App
                         });
                 });
 
+            modelBuilder.Entity("Gr8B.Models.OperationRightAssignment", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("CompanyRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("GrantedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("GrantedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime?>("RevokedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RightCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_OperationRightAssignment_UserId");
+
+                    b.HasIndex(new[] { "CompanyRecId", "UserId", "RightCode" }, "UQ_OperationRightAssignment_Company_User_Right")
+                        .IsUnique();
+
+                    b.ToTable("OperationRightAssignment", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_OperationRightAssignment_Code", "COALESCE(length(btrim(\"RightCode\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_OperationRightAssignment_Revoke", "(\"RevokedDateTime\" IS NULL AND \"RevokedBy\" IS NULL) OR (\"RevokedDateTime\" IS NOT NULL AND \"RevokedBy\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.OperationRightChangeLog", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("ActorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CompanyRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("RightCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("RoleName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "CompanyRecId", "ChangedDateTime" }, "IX_OperationRightChangeLog_Company_Changed");
+
+                    b.ToTable("OperationRightChangeLog", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_OperationRightChangeLog_Action", "\"Action\" IN ('Grant','Revoke')");
+
+                            t.HasCheckConstraint("CK_OperationRightChangeLog_Kind", "\"Kind\" IN ('Assignment','Matrix')");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.OrderTypeTable", b =>
                 {
                     b.Property<long>("RecId")
@@ -3746,6 +3865,33 @@ namespace Gr8B.Data.Migrations.App
                         .HasName("PK__RiskLeve__360414DFEF137CE9");
 
                     b.ToTable("RiskLevel", "erp");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.RoleOperationRight", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("RightCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("RoleName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "RoleName", "RightCode" }, "UQ_RoleOperationRight_Role_Right")
+                        .IsUnique();
+
+                    b.ToTable("RoleOperationRight", "erp");
                 });
 
             modelBuilder.Entity("Gr8B.Models.Route", b =>
@@ -6216,6 +6362,18 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_NumberSequence_Company");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.OperationRightAssignment", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_OperationRightAssignment_Company");
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("Gr8B.Models.ProdOrderLine", b =>
