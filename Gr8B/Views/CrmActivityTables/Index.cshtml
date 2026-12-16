@@ -1,18 +1,21 @@
 @model IEnumerable<Gr8B.Models.CrmActivityTable>
+@using Gr8B.Companies
+@inject ICompanyContext CompanyContext
+@{ var activeCompany = await CompanyContext.CodeAsync(); }
 @{
     ViewData["Title"] = "Aktywności";
     string view = ViewBag.View;
     DateTime today = ViewBag.Today;
 }
 <h1>Aktywności</h1>
-<p><a asp-action="Create" class="btn btn-primary">Nowa aktywność</a></p>
+<p><a asp-action="Create" asp-route-company="@activeCompany" class="btn btn-primary">Nowa aktywność</a></p>
 <ul class="nav nav-pills mb-3">
-    <li class="nav-item"><a class="nav-link @(view == "open" ? "active" : "")" asp-action="Index" asp-route-view="open">Otwarte</a></li>
-    <li class="nav-item"><a class="nav-link @(view == "mine" ? "active" : "")" asp-action="Index" asp-route-view="mine">Moje</a></li>
-    <li class="nav-item"><a class="nav-link @(view == "overdue" ? "active" : "")" asp-action="Index" asp-route-view="overdue">Zaległe</a></li>
-    <li class="nav-item"><a class="nav-link @(view == "done" ? "active" : "")" asp-action="Index" asp-route-view="done">Zakończone</a></li>
-    <li class="nav-item"><a class="nav-link @(view == "cancelled" ? "active" : "")" asp-action="Index" asp-route-view="cancelled">Anulowane</a></li>
-    <li class="nav-item"><a class="nav-link @(view == "all" ? "active" : "")" asp-action="Index" asp-route-view="all">Wszystkie</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "open" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="open">Otwarte</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "mine" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="mine">Moje</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "overdue" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="overdue">Zaległe</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "done" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="done">Zakończone</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "cancelled" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="cancelled">Anulowane</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "all" ? "active" : "")" asp-action="Index" asp-route-company="@activeCompany" asp-route-view="all">Wszystkie</a></li>
 </ul>
 <form method="get" class="form-inline mb-3">
     <input type="hidden" name="view" value="@view" />
@@ -35,7 +38,7 @@
             <td>@a.Opportunity?.Title</td>
             <td>@(a.Owner == null ? "" : a.Owner.LastName + " " + a.Owner.FirstName)</td>
             <td>@Gr8B.Models.ActivityStatus.Label(a.Status)</td>
-            <td><a asp-action="Details" asp-route-id="@a.RecId">Szczegóły</a></td>
+            <td><a asp-action="Details" asp-route-company="@activeCompany" asp-route-id="@a.RecId">Szczegóły</a></td>
         </tr>
 }
     </tbody>

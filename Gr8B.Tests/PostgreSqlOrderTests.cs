@@ -246,4 +246,69 @@ public class PostgreSqlOrderTests
         Assert.Equal("preserve", stored.Description);
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A", "EditLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "SaveLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "UpdateLineInline")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Order_line_write_rolls_back_after_concurrent_header_change(string variable, string route)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var order = await db.AddOrderAsync("DEV1", "ORDER-RACE", f.Cust1, f.Proj1, employee);
+        var quotation = await db.AddQuotationAsync("DEV1", "QUOTE-RACE", f.Cust1, f.Proj1);
+        var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
+        long lineId;
+        await using (var seed = db.NewApp())
+        {
+            var header = await seed.SalesOrders.SingleAsync(o => o.RecId == order);
+            header.TotalAmount = 10m;
+            var item = await seed.SalesQuotationLines.SingleAsync(l => l.RecId == quotationLine);
+            var line = new SalesOrderLine { SalesOrderId = order, ItemId = item.ItemId, UnitId = item.UnitId,
+                Qty = 1m, SalesPrice = 10m, Description = "przed", TotalLineAmount = 10m };
+            seed.Add(line);
+            await seed.SaveChangesAsync();
+            lineId = line.RecId;
+        }
+
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        await using var app = db.NewApp(user, new BeforeOrderWrite(async () =>
+        {
+            await using var concurrent = db.NewApp();
+            var header = await concurrent.SalesOrders.SingleAsync(o => o.RecId == order);
+            header.Description = "zmieniony przez inną sesję";
+            await concurrent.SaveChangesAsync();
+        }));
+        var controller = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext("DEV1"))
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+        // Kwota się nie zmienia, więc test sprawdza kontrolę wersji także przy samej zmianie opisu.
+        var dto = new Gr8B.DTO.SalesOrderLineEditDto { RecId = lineId, Qty = 1m, SalesPrice = 10m, Description = "po" };
+        var result = route switch
+        {
+            "EditLine" => await controller.EditLine(dto),
+            "SaveLine" => await controller.SaveLine(dto),
+            _ => await controller.UpdateLineInline(dto)
+        };
+
+        Assert.IsType<ConflictObjectResult>(result);
+        await using var verify = db.NewApp();
+        Assert.Equal("przed", (await verify.SalesOrderLines.SingleAsync(l => l.RecId == lineId)).Description);
+        var stored = await verify.SalesOrders.SingleAsync(o => o.RecId == order);
+        Assert.Equal(10m, stored.TotalAmount);
+        Assert.Equal("zmieniony przez inną sesję", stored.Description);
+    }
+
+    private sealed class BeforeOrderWrite(Func<Task> action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            await action();
+            return result;
+        }
+    }
 }

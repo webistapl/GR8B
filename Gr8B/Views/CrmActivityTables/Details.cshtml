@@ -1,4 +1,7 @@
 @model Gr8B.Models.CrmActivityTable
+@using Gr8B.Companies
+@inject ICompanyContext CompanyContext
+@{ var activeCompany = await CompanyContext.CodeAsync(); }
 @{ ViewData["Title"] = "Aktywność"; }
 <h1>@Model.Subject</h1>
 @if (TempData["ActivityError"] is string error)
@@ -13,7 +16,7 @@
     <dt class="col-sm-3">Szansa</dt>
     <dd class="col-sm-9">
         @if (Model.Opportunity == null) { <text>-</text> }
-        else { <a asp-controller="CrmOpportunityTables" asp-action="Details" asp-route-id="@Model.Opportunity.RecId">@Model.Opportunity.Title</a> }
+        else { <a asp-controller="CrmOpportunityTables" asp-action="Details" asp-route-company="@activeCompany" asp-route-id="@Model.Opportunity.RecId">@Model.Opportunity.Title</a> }
     </dd>
     <dt class="col-sm-3">Termin</dt><dd class="col-sm-9">@Model.ActivityDate.ToString("yyyy-MM-dd")</dd>
     <dt class="col-sm-3">Odpowiedzialny</dt><dd class="col-sm-9">@(Model.Owner == null ? "-" : Model.Owner.LastName + " " + Model.Owner.FirstName)</dd>
@@ -27,16 +30,16 @@
 <div>
     @if (Gr8B.Models.ActivityStatus.IsOpen(Model.Status))
     {
-        <a asp-action="Edit" asp-route-id="@Model.RecId" class="btn btn-outline-primary">Edytuj</a>
+        <a asp-action="Edit" asp-route-company="@activeCompany" asp-route-id="@Model.RecId" class="btn btn-outline-primary">Edytuj</a>
         @if (Model.Status == Gr8B.Models.ActivityStatus.Planned)
         {
-            <form asp-action="Start" method="post" class="d-inline">
+            <form asp-action="Start" asp-route-company="@activeCompany" method="post" class="d-inline">
                 <input type="hidden" name="id" value="@Model.RecId" /><input type="hidden" name="version" value="@Model.Version" />
                 <button type="submit" class="btn btn-outline-secondary">Rozpocznij</button>
             </form>
         }
-        <a asp-action="Close" asp-route-id="@Model.RecId" asp-route-cancel="false" class="btn btn-success">Zakończ</a>
-        <a asp-action="Close" asp-route-id="@Model.RecId" asp-route-cancel="true" class="btn btn-outline-danger">Anuluj</a>
+        <a asp-action="Close" asp-route-company="@activeCompany" asp-route-id="@Model.RecId" asp-route-cancel="false" class="btn btn-success">Zakończ</a>
+        <a asp-action="Close" asp-route-company="@activeCompany" asp-route-id="@Model.RecId" asp-route-cancel="true" class="btn btn-outline-danger">Anuluj</a>
     }
-    <a asp-action="Index" class="btn btn-secondary">Powrót</a>
+    <a asp-action="Index" asp-route-company="@activeCompany" class="btn btn-secondary">Powrót</a>
 </div>

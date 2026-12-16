@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -5,6 +8,16 @@ namespace Gr8B.Tests;
 
 internal static class HttpHelpers
 {
+    public static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
+    {
+        services.RemoveAll<DbContextOptions<TContext>>();
+        foreach (var d in services.Where(d => d.ServiceType.IsGenericType
+                     && d.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration")
+                     && d.ServiceType.GenericTypeArguments[0] == typeof(TContext)).ToList())
+            services.Remove(d);
+        services.AddDbContext<TContext>(o => o.UseNpgsql(connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
+    }
+
     public static HttpClient NewClient(AppFactory factory) =>
         factory.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = true });
 

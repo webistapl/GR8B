@@ -1,11 +1,14 @@
 @model Gr8B.ViewModels.ActivityFormVM
+@using Gr8B.Companies
+@inject ICompanyContext CompanyContext
+@{ var activeCompany = await CompanyContext.CodeAsync(); }
 @{ ViewData["Title"] = "Nowa aktywność"; }
 <h1>Nowa aktywność</h1>
 <div class="row"><div class="col-md-6">
-    <form asp-action="Create">
+    <form asp-action="Create" asp-route-company="@activeCompany">
         <partial name="_Form" model="Model" />
         <button type="submit" class="btn btn-primary">Zapisz</button>
-        <a asp-action="Index" class="btn btn-secondary">Powrót</a>
+        <a asp-action="Index" asp-route-company="@activeCompany" class="btn btn-secondary">Powrót</a>
     </form>
 </div></div>
 @section Scripts { @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); } }

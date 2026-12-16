@@ -4,8 +4,6 @@ using Gr8B.Data;
 using Gr8B.Models;
 using Gr8B.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using static Gr8B.Tests.HttpHelpers;
 
 namespace Gr8B.Tests;
@@ -14,16 +12,6 @@ namespace Gr8B.Tests;
 public class PostgreSqlOrderHttpTests
 {
     private const string Pwd = "Tests-Passw0rd!";
-
-    private static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
-    {
-        services.RemoveAll<DbContextOptions<TContext>>();
-        foreach (var d in services.Where(d => d.ServiceType.IsGenericType
-                     && d.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration")
-                     && d.ServiceType.GenericTypeArguments[0] == typeof(TContext)).ToList())
-            services.Remove(d);
-        services.AddDbContext<TContext>(o => o.UseNpgsql(connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
-    }
 
     private static Dictionary<string, string> FormFields(string html, string formAction)
     {

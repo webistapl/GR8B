@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -446,13 +446,24 @@ namespace Gr8B.Controllers
             entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
 
             // Suma zamówienia pochodzi z pozycji i jest zapisywana w tej samej transakcji co zmiana pozycji.
-            var header = await _context.SalesOrders.FirstAsync(o => o.RecId == entity.SalesOrderId);
+            var header = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == entity.SalesOrderId);
+            if (header == null) return NotFound();
             var others = await _context.SalesOrderLines
                 .Where(l => l.SalesOrderId == entity.SalesOrderId && l.RecId != entity.RecId && l.SalesLineStatus != CancelledLineStatus)
                 .SumAsync(l => l.TotalLineAmount ?? 0m);
             header.TotalAmount = others + (entity.SalesLineStatus != CancelledLineStatus ? entity.TotalLineAmount ?? 0m : 0m);
+            // Sprawdź xmin nagłówka również wtedy, gdy zmiana pozycji nie zmienia sumy.
+            _context.Entry(header).Property(o => o.TotalAmount).IsModified = true;
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict(new { message = "Zamówienie lub pozycja zostały zmienione. Odśwież stronę." });
+            }
 
             return Ok(new
             {

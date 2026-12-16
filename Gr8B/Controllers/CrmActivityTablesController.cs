@@ -94,7 +94,7 @@ namespace Gr8B.Controllers
                 return View(model);
             }
             var result = await _service.CreateAsync(ToInput(model));
-            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id = result.RecId });
+            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id = result.RecId, company = await _company.CodeAsync() });
             AddErrors(result);
             await FillListsAsync(model);
             return View(model);
@@ -105,7 +105,7 @@ namespace Gr8B.Controllers
             if (id == null) return NotFound();
             var activity = await (await OwnAsync()).AsNoTracking().FirstOrDefaultAsync(a => a.RecId == id);
             if (activity == null) return NotFound();
-            if (!ActivityStatus.IsOpen(activity.Status)) return RedirectToAction(nameof(Details), new { id });
+            if (!ActivityStatus.IsOpen(activity.Status)) return RedirectToAction(nameof(Details), new { id, company = await _company.CodeAsync() });
             var model = ToForm(activity);
             await FillListsAsync(model);
             return View(model);
@@ -122,7 +122,7 @@ namespace Gr8B.Controllers
                 return View(model);
             }
             var result = await _service.UpdateAsync(id, model.Version, ToInput(model));
-            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id });
+            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id, company = await _company.CodeAsync() });
             if (result.Failure == ActivityFailure.NotFound) return NotFound();
             AddErrors(result);
             if (result.Failure == ActivityFailure.Conflict)
@@ -142,7 +142,7 @@ namespace Gr8B.Controllers
             var result = await _service.StartAsync(id, version);
             if (result.Failure == ActivityFailure.NotFound) return NotFound();
             if (!result.Succeeded) TempData["ActivityError"] = string.Join(" ", result.Errors.Values);
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, company = await _company.CodeAsync() });
         }
 
         public async Task<IActionResult> Close(long? id, bool cancel)
@@ -150,7 +150,7 @@ namespace Gr8B.Controllers
             if (id == null) return NotFound();
             var activity = await (await OwnAsync()).AsNoTracking().FirstOrDefaultAsync(a => a.RecId == id);
             if (activity == null) return NotFound();
-            if (!ActivityStatus.IsOpen(activity.Status)) return RedirectToAction(nameof(Details), new { id });
+            if (!ActivityStatus.IsOpen(activity.Status)) return RedirectToAction(nameof(Details), new { id, company = await _company.CodeAsync() });
             return View(new ActivityCloseVM { RecId = activity.RecId, Version = activity.Version, Cancel = cancel, Subject = activity.Subject, ClosedDate = DateOnly.FromDateTime(DateTime.UtcNow) });
         }
 
@@ -162,7 +162,7 @@ namespace Gr8B.Controllers
             var result = model.Cancel
                 ? await _service.CancelAsync(id, model.Version, model.Reason, model.ClosedDate)
                 : await _service.CompleteAsync(id, model.Version, model.Reason, model.ClosedDate);
-            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id });
+            if (result.Succeeded) return RedirectToAction(nameof(Details), new { id, company = await _company.CodeAsync() });
             if (result.Failure == ActivityFailure.NotFound) return NotFound();
             foreach (var (field, message) in result.Errors)
                 ModelState.AddModelError(field is "reason" ? nameof(ActivityCloseVM.Reason) : field is "closedDate" ? nameof(ActivityCloseVM.ClosedDate) : string.Empty, message);

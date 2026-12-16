@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using Gr8B.Controllers;
 using Gr8B.Engine;
 using Gr8B.Models;
@@ -56,6 +58,95 @@ public class PostgreSqlActivityTests
         Assert.True(result.Succeeded, string.Join(";", result.Errors.Values));
         await using var read = w.Db.NewApp();
         return (result.RecId, (await read.CrmActivityTables.AsNoTracking().SingleAsync(a => a.RecId == result.RecId)).Version);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Http_activity_form_creates_and_cancels_in_the_company_of_the_open_tab(string variable)
+    {
+        var world = await CreateWorldAsync(variable);
+        await using var db = world.Db;
+        await using var read = db.NewApp();
+        var employee = await read.Employees.AsNoTracking().SingleAsync(e => e.RecId == world.Employee);
+        var companies = await read.Companies.ToDictionaryAsync(c => c.DataAreaId, c => c.RecId);
+        using var factory = new AppFactory(configure: services =>
+        {
+            HttpHelpers.UseNpgsql<Gr8B.Data.AuthDbContext>(services, db.ConnectionString, "auth");
+            HttpHelpers.UseNpgsql<AppDbContext>(services, db.ConnectionString, "erp");
+        });
+        var password = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)) + "Aa1!";
+        var userName = employee.Email!.Split('@')[0];
+        var account = await factory.SeedUserAsync(userName, password, "Sprzedaż");
+        await factory.SetMembershipAsync(account, companies["DEV1"], true);
+        await factory.SetMembershipAsync(account, companies["DEV2"], true);
+
+        using var client = HttpHelpers.NewClient(factory);
+        Assert.Equal(HttpStatusCode.Redirect, (await HttpHelpers.LoginAsync(client, userName, password)).StatusCode);
+        async Task SelectCompany(string company)
+        {
+            var html = await client.GetStringAsync("/Company/Select");
+            var result = await client.PostAsync("/Company/Select", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["company"] = company, ["returnUrl"] = "/CrmActivityTables",
+                ["__RequestVerificationToken"] = HttpHelpers.FormToken(html)
+            }));
+            Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
+        }
+
+        await SelectCompany("DEV1");
+        const string createUrl = "/CrmActivityTables/Create?company=DEV1";
+        var createHtml = await client.GetStringAsync(createUrl);
+        await SelectCompany("DEV2");
+        var today = DateTime.UtcNow.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = HttpHelpers.FormToken(createHtml),
+            ["__Company"] = "DEV1",
+            ["CustId"] = world.F.Cust1.ToString(),
+            ["ContactPersonRecId"] = world.Contact1.ToString(),
+            ["OpportunityId"] = world.Opportunity.ToString(),
+            ["ActivityTypeId"] = world.Type.ToString(),
+            ["OwnerId"] = world.Employee.ToString(),
+            ["Subject"] = "Spotkanie przez HTTP",
+            ["ActivityDate"] = today
+        };
+        var created = await client.PostAsync(createUrl, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+
+        var activity = await read.CrmActivityTables.AsNoTracking().SingleAsync();
+        Assert.Equal("DEV1", activity.DataAreaId);
+        Assert.Equal(world.Opportunity, activity.OpportunityId);
+        var details = $"/CrmActivityTables/Details/{activity.RecId}";
+        Assert.NotNull(created.Headers.Location);
+        Assert.Contains("Spotkanie przez HTTP", await client.GetStringAsync(created.Headers.Location));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(details + "?company=DEV2")).StatusCode);
+
+        var closeUrl = $"/CrmActivityTables/Close/{activity.RecId}?company=DEV1";
+        var closeHtml = await client.GetStringAsync(closeUrl + "&cancel=true");
+        fields = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = HttpHelpers.FormToken(closeHtml),
+            ["__Company"] = "DEV1",
+            ["RecId"] = activity.RecId.ToString(),
+            ["Version"] = activity.Version.ToString(),
+            ["Cancel"] = "true",
+            ["ClosedDate"] = today,
+            ["Reason"] = ""
+        };
+        var invalid = await client.PostAsync(closeUrl, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+        Assert.Contains("Podaj powód anulowania.", WebUtility.HtmlDecode(await invalid.Content.ReadAsStringAsync()));
+        Assert.Equal(ActivityStatus.Planned, (await read.CrmActivityTables.AsNoTracking().SingleAsync()).Status);
+        fields["Reason"] = "Klient przełożył spotkanie";
+        var cancelled = await client.PostAsync(closeUrl, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.Redirect, cancelled.StatusCode);
+        Assert.NotNull(cancelled.Headers.Location);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(cancelled.Headers.Location)).StatusCode);
+        var stored = await read.CrmActivityTables.AsNoTracking().SingleAsync();
+        Assert.Equal(ActivityStatus.Cancelled, stored.Status);
+        Assert.Equal(fields["Reason"], stored.CloseReason);
+        Assert.Equal("DEV1", stored.DataAreaId);
     }
 
     [PostgreSqlTheory]
