@@ -14,14 +14,6 @@ namespace Gr8B.Controllers
             _messageService = messageService;
         }
 
-        public override void OnActionExecuting(ActionExecutingContext filterContext)
-        {
-            var userId = 7;// User.Identity.Name; // lub GetUserId() jeśli masz Identity
-            int unreadCount = 88;// _messageService.GetUnreadMessagesCount(userId);
-
-            ViewBag.UnreadMessages = unreadCount;
-
-            base.OnActionExecuting(filterContext);
-        }
+        // US-036: usunięto stały licznik ViewBag.UnreadMessages = 88 (żaden widok go nie odczytywał).
     }
 }
