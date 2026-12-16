@@ -237,7 +237,7 @@ public class PostgreSqlActorTests
         await using (var seed = db.NewApp())
         {
             var currency = new CurrencyTable { CurrencyCode = "QTE", CurrencyName = "Quotation test", IsActive = true };
-            var status = new SalesQuotationStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
+            var status = new SalesQuotationStatus { StatusId = 1, StatusCode = "ROB", StatusName = "Robocza", IsActive = true, IsDefault = true };
             seed.AddRange(currency, status);
             await seed.SaveChangesAsync();
             var quotation = new SalesQuotationTable
