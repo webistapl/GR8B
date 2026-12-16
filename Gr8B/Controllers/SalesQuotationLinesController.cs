@@ -50,9 +50,9 @@ namespace Gr8B.Controllers
                 UnitId = item.UnitId,
                 Description = DescriptionOf(input, item),
                 SalesQty = input.Qty,
-                SalesPrice = input.SalesPrice,
+                SalesPrice = input.SalesPrice!.Value,
                 LineDiscountPercent = input.DiscountPercentage,
-                LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage),
+                LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage),
                 CreatedBy = employee,
                 CreatedDateTime = DateTime.UtcNow
             };
@@ -80,9 +80,9 @@ namespace Gr8B.Controllers
             line.UnitId = item.UnitId;
             line.Description = DescriptionOf(input, item);
             line.SalesQty = input.Qty;
-            line.SalesPrice = input.SalesPrice;
+            line.SalesPrice = input.SalesPrice!.Value;
             line.LineDiscountPercent = input.DiscountPercentage;
-            line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage);
+            line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage);
             line.ModifiedDateTime = DateTime.UtcNow;
             line.ModifiedBy = employee;
             return await SaveLineAsync(line, header, employee);
@@ -90,30 +90,31 @@ namespace Gr8B.Controllers
 
         private async Task<IActionResult> SaveLineAsync(SalesQuotationLine line, SalesQuotationTable header, long employee)
         {
-            // Aktualizacja nag??wka i pozycji w jednej transakcji SaveChanges sprawdza r?wnie? xmin nag??wka.
-            // R?wnoleg?e zamkni?cie lub edycja oferty wycofuje ca?y zapis pozycji.
+            // Aktualizacja nagłówka i pozycji w jednej transakcji SaveChanges sprawdza również xmin nagłówka.
+            // Równoległe zamknięcie lub edycja oferty wycofuje cały zapis pozycji.
             header.ModifiedDateTime = DateTime.UtcNow;
             header.ModifiedBy = employee;
             _context.Entry(header).Property(q => q.ModifiedDateTime).IsModified = true;
             try
             {
                 await _context.SaveChangesAsync();
-                return Json(Result(line));
+                return Json(Result(line, header.CurrencyCodeNavigation?.CurrencyCode));
             }
             catch (DbUpdateConcurrencyException)
             {
                 _context.ChangeTracker.Clear();
-                return Conflict(new { message = "Oferta lub pozycja zosta?a zmieniona. Od?wie? stron?." });
+                return Conflict(new { message = "Oferta lub pozycja została zmieniona. Odśwież stronę." });
             }
         }
 
-        private static object Result(SalesQuotationLine line) => new
+        private static object Result(SalesQuotationLine line, string? currencyCode) => new
         {
             id = line.RecId,
             version = line.Version,
             lineNumber = line.LineNum,
             amount = line.LineAmount,
-            total = line.LineAmount.ToString("C")
+            currency = currencyCode,
+            total = MoneyFormat.Format(line.LineAmount, currencyCode) // waluta dokumentu, nie stała PLN
         };
 
         private static string DescriptionOf(SalesQuotationLineInput input, InventTable item)
@@ -127,6 +128,7 @@ namespace Gr8B.Controllers
             var code = await _company.CodeAsync();
             var header = await _context.SalesQuotationTables.InCompany(code)
                 .Include(q => q.SalesQuotationStatusNavigation)
+                .Include(q => q.CurrencyCodeNavigation)
                 .FirstOrDefaultAsync(q => q.RecId == quotationId);
             if (header == null) return (null, NotFound());
             if (header.SalesQuotationStatusNavigation?.StatusCode != EditableStatusCode)
@@ -138,14 +140,22 @@ namespace Gr8B.Controllers
         {
             if (input == null) return (null, BadRequest(new { message = "Niepoprawne dane." }));
             if (input.Qty <= 0) return (null, BadRequest(new { message = "Ilość musi być większa niż 0." }));
-            if (input.SalesPrice < 0) return (null, BadRequest(new { message = "Cena nie może być ujemna." }));
+            // Brak ceny to nie zero: puste pole nie może po cichu zamienić się w cenę 0.
+            if (input.SalesPrice == null) return (null, BadRequest(new { message = "Podaj cenę pozycji." }));
+            var price = input.SalesPrice.Value;
+            if (price < 0) return (null, BadRequest(new { message = "Cena nie może być ujemna." }));
+            if (price == 0m && !input.ConfirmZeroPrice)
+                return (null, BadRequest(new { message = "Cena zero wymaga jawnego potwierdzenia.", requiresZeroPriceConfirmation = true }));
             if (input.DiscountPercentage < 0 || input.DiscountPercentage > 100)
                 return (null, BadRequest(new { message = "Rabat musi mieścić się w przedziale 0-100%." }));
+            // Rabat jest zapisywany jako numeric(5,2): nadmiarowa precyzja jest odrzucana, aby kwota nie była liczona z innej wartości niż zapisana.
+            if (input.DiscountPercentage != decimal.Round(input.DiscountPercentage, 2))
+                return (null, BadRequest(new { message = "Rabat może mieć najwyżej 2 miejsca po przecinku." }));
             const decimal maximum = 999999999999.999999m; // numeric(18,6) w modelu PostgreSQL
-            if (input.Qty > maximum || input.SalesPrice > maximum
-                || input.Qty != decimal.Round(input.Qty, 6) || input.SalesPrice != decimal.Round(input.SalesPrice, 6))
-                return (null, BadRequest(new { message = "Ilo?? i cena wymagaj? najwy?ej 6 miejsc po przecinku i zakresu numeric(18,6)." }));
-            if (QuotationLineCalculator.Amount(input.Qty, input.SalesPrice, input.DiscountPercentage) > maximum)
+            if (input.Qty > maximum || price > maximum
+                || input.Qty != decimal.Round(input.Qty, 6) || price != decimal.Round(price, 6))
+                return (null, BadRequest(new { message = "Ilość i cena wymagają najwyżej 6 miejsc po przecinku i zakresu numeric(18,6)." }));
+            if (QuotationLineCalculator.Amount(input.Qty, price, input.DiscountPercentage) > maximum)
                 return (null, BadRequest(new { message = "Kwota pozycji przekracza zakres numeric(18,6)." }));
             if (input.Description?.Trim().Length > 100)
                 return (null, BadRequest(new { message = "Opis może mieć najwyżej 100 znaków." }));

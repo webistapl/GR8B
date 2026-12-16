@@ -9,7 +9,11 @@ public class SalesQuotationLineInput
 
     public decimal Qty { get; set; }
 
-    public decimal SalesPrice { get; set; }
+    /// <summary>Cena jednostkowa; null oznacza brak ceny (nie zero) i jest odrzucane.</summary>
+    public decimal? SalesPrice { get; set; }
+
+    /// <summary>Jawne potwierdzenie ceny zero; bez niego cena 0 jest odrzucana po stronie serwera.</summary>
+    public bool ConfirmZeroPrice { get; set; }
 
     public decimal DiscountPercentage { get; set; }
 
