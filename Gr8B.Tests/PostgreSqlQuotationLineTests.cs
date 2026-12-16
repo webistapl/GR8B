@@ -28,8 +28,8 @@ public class PostgreSqlQuotationLineTests
         foreach (var q in new[] { first, second, foreign }) await db.MakeEditableAsync(q);
 
         SalesQuotationLinesController In(AppDbContext app, string company) => new(app, new FixedCompanyContext(company), userContext);
-        static SalesQuotationLineInput Input(long itemId, decimal qty = 2m, decimal price = 50m, decimal discount = 10m, string? desc = null, uint? version = null)
-            => new() { ItemId = itemId, Qty = qty, SalesPrice = price, DiscountPercentage = discount, Description = desc, Version = version };
+        static SalesQuotationLineInput Input(long itemId, decimal qty = 2m, decimal? price = 50m, decimal discount = 10m, string? desc = null, uint? version = null, bool confirmZero = false)
+            => new() { ItemId = itemId, Qty = qty, SalesPrice = price, DiscountPercentage = discount, Description = desc, Version = version, ConfirmZeroPrice = confirmZero };
 
         // Oferta pochodzi z trasy: zapis pod drugą ofertą nie dotyka pierwszej (żadna stała oferta 1).
         long lineId;
@@ -214,4 +214,102 @@ public class PostgreSqlQuotationLineTests
         }
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Discount_precision_missing_and_zero_price_and_document_currency_are_enforced(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), employee);
+        var item = await db.ItemAsync();
+        var quotation = await db.AddQuotationAsync("DEV1", "PR-1", f.Cust1, null);
+        await db.MakeEditableAsync(quotation);
+        // Oferta w innej walucie niż domyślna waluta testowa; profil P06 nie jest narzucany.
+        await using (var app = db.NewApp())
+        {
+            var eur = new CurrencyTable { CurrencyCode = "EUR", CurrencyName = "Euro", IsActive = true };
+            app.CurrencyTables.Add(eur);
+            await app.SaveChangesAsync();
+            (await app.SalesQuotationTables.SingleAsync(q => q.RecId == quotation)).CurrencyCode = eur.RecId;
+            await app.SaveChangesAsync();
+        }
+
+        SalesQuotationLinesController In(AppDbContext app) => new(app, new FixedCompanyContext("DEV1"), userContext);
+        static SalesQuotationLineInput Input(long itemId, decimal? price = 100m, decimal discount = 0m, bool confirmZero = false, uint? version = null)
+            => new() { ItemId = itemId, Qty = 1m, SalesPrice = price, DiscountPercentage = discount, ConfirmZeroPrice = confirmZero, Version = version };
+        async Task<int> CountAsync() { await using var r = db.NewApp(); return await r.SalesQuotationLines.CountAsync(l => l.QuotationId == quotation); }
+
+        // Rabat z nadmiarową precyzją jest odrzucony, zamiast zapisu zaokrąglonego przez bazę.
+        await using (var app = db.NewApp(userContext))
+        {
+            var c = In(app);
+            Assert.IsType<BadRequestObjectResult>(await c.Add(quotation, Input(item, discount: 10.005m)));
+            Assert.IsType<BadRequestObjectResult>(await c.Add(quotation, Input(item, discount: 33.333m)));
+        }
+        Assert.Equal(0, await CountAsync());
+        // Rabat z dwoma miejscami przechodzi, a kwota zgadza się z wartością odczytaną z PostgreSQL.
+        await using (var app = db.NewApp(userContext))
+            Assert.IsType<JsonResult>(await In(app).Add(quotation, Input(item, price: 99.99m, discount: 12.34m)));
+        long lineId; uint version;
+        await using (var read = db.NewApp())
+        {
+            var saved = await read.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.QuotationId == quotation);
+            (lineId, version) = (saved.RecId, saved.Version);
+            Assert.Equal(12.34m, saved.LineDiscountPercent);
+            Assert.Equal(QuotationLineCalculator.Amount(1m, 99.99m, saved.LineDiscountPercent!.Value), saved.LineAmount);
+        }
+        // Aktualizacja z nadmiarową precyzją też jest odrzucona i nie zmienia zapisanej pozycji.
+        await using (var app = db.NewApp(userContext))
+            Assert.IsType<BadRequestObjectResult>(await In(app).Update(quotation, lineId, Input(item, discount: 5.555m, version: version)));
+        await using (var read = db.NewApp())
+            Assert.Equal(12.34m, (await read.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.RecId == lineId)).LineDiscountPercent);
+
+        // Brak ceny to nie zero; zero wymaga jawnego potwierdzenia (Add i Update).
+        await using (var app = db.NewApp(userContext))
+        {
+            var c = In(app);
+            Assert.IsType<BadRequestObjectResult>(await c.Add(quotation, Input(item, price: null)));
+            Assert.IsType<BadRequestObjectResult>(await c.Add(quotation, Input(item, price: 0m)));
+            Assert.IsType<BadRequestObjectResult>(await c.Update(quotation, lineId, Input(item, price: null, version: version)));
+            Assert.IsType<BadRequestObjectResult>(await c.Update(quotation, lineId, Input(item, price: 0m, version: version)));
+        }
+        Assert.Equal(1, await CountAsync());
+        await using (var read = db.NewApp())
+            Assert.Equal(99.99m, (await read.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.RecId == lineId)).SalesPrice);
+        await using (var app = db.NewApp(userContext))
+            Assert.IsType<JsonResult>(await In(app).Add(quotation, Input(item, price: 0m, confirmZero: true)));
+        await using (var read = db.NewApp())
+        {
+            Assert.Equal(2, await read.SalesQuotationLines.CountAsync(l => l.QuotationId == quotation));
+            Assert.Contains(await read.SalesQuotationLines.Where(l => l.QuotationId == quotation).ToListAsync(), l => l.SalesPrice == 0m && l.LineAmount == 0m);
+        }
+
+        // Odpowiedź i podgląd używają waluty dokumentu, nie PLN ani kultury serwera.
+        await using (var app = db.NewApp(userContext))
+        {
+            var json = Assert.IsType<JsonResult>(await In(app).Add(quotation, Input(item, price: 1234.5m)));
+            var total = (string)json.Value!.GetType().GetProperty("total")!.GetValue(json.Value)!;
+            Assert.Equal("1 234,50 EUR", total.Replace('\u00A0', ' ').Replace('\u202F', ' '));
+            Assert.DoesNotContain("PLN", total);
+            Assert.DoesNotContain("zł", total);
+        }
+        await using (var app = db.NewApp(userContext))
+        {
+            var quotations = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), null!, new FixedCompanyContext("DEV1"));
+            var vm = Assert.IsType<SalesQuotationTableVM>(Assert.IsType<ViewResult>(await quotations.Details(quotation)).Model);
+            Assert.Equal("EUR", vm.Quotation.CurrencyCodeNavigation!.CurrencyCode);
+        }
+    }
+
+    [Fact]
+    public void Money_format_uses_the_document_currency_code_without_assuming_a_profile()
+    {
+        static string Norm(string v) => v.Replace('\u00A0', ' ').Replace('\u202F', ' ');
+        Assert.Equal("1 234,50 EUR", Norm(MoneyFormat.Format(1234.5m, "EUR")));
+        Assert.Equal("0,00 USD", Norm(MoneyFormat.Format(0m, " USD ")));
+        Assert.Equal("10,00", Norm(MoneyFormat.Format(10m, null)));
+    }
 }
