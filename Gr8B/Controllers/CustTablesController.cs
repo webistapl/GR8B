@@ -13,6 +13,7 @@ using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Gr8B.Companies;
 using Gr8B.Engine;
+using Npgsql;
 
 namespace Gr8B.Controllers
 {
@@ -318,7 +319,8 @@ namespace Gr8B.Controllers
                 return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
 
             _context.Entry(custTable).Property(c => c.Version).OriginalValue = version;
-            if (await MasterDataReferences.CustomerIsUsedAsync(_context, custTable.DataAreaId, custTable.RecId))
+            var wasUsed = await MasterDataReferences.CustomerIsUsedAsync(_context, custTable.DataAreaId, custTable.RecId);
+            if (wasUsed)
                 custTable.IsActive = false;
             else
                 _context.CustTables.Remove(custTable);
@@ -332,14 +334,27 @@ namespace Gr8B.Controllers
                 _context.ChangeTracker.Clear();
                 return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (!wasUsed &&
+                ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
             {
-                // Powiązanie powstało między sprawdzeniem a zapisem (FK): wycofanie zamiast usunięcia.
                 _context.ChangeTracker.Clear();
                 var again = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
                 if (again == null) return NotFound();
+                if (again.Version != version)
+                    return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+                if (!await MasterDataReferences.CustomerIsUsedAsync(_context, again.DataAreaId, again.RecId))
+                    throw;
+
                 again.IsActive = false;
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    _context.ChangeTracker.Clear();
+                    return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+                }
             }
             return RedirectToAction(nameof(Index));
         }

@@ -6,12 +6,71 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Gr8B.Tests;
 
 /// <summary>TSK-016 na PostgreSQL: użyty klient jest wycofywany, nie znika z dokumentów i nie wraca do nowych wyborów.</summary>
 public class PostgreSqlWithdrawalTests
 {
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A", false)]
+    [InlineData("GR8B_POSTGRES_TEST_A", true)]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Reference_created_during_delete_preserves_the_customer_and_respects_the_form_version(string variable, bool editCustomer)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        var customerId = await db.AddCustomerAsync("DEV1", "RACE");
+
+        uint version;
+        await using (var read = db.NewApp())
+            version = (await read.CustTables.SingleAsync(c => c.RecId == customerId)).Version;
+
+        var beforeSave = new BeforeFirstSave(async () =>
+        {
+            await db.AddProjectAsync("DEV1", "P-RACE", customerId);
+            if (editCustomer)
+            {
+                await using var other = db.NewApp();
+                var customer = await other.CustTables.SingleAsync(c => c.RecId == customerId);
+                customer.CustName = "Zmieniony równolegle";
+                await other.SaveChangesAsync();
+            }
+        });
+
+        await using var app = db.NewApp(interceptor: beforeSave);
+        var controller = new CustTablesController(app, null!, new FixedCompanyContext("DEV1"));
+        var result = await controller.DeleteConfirmed(customerId, version);
+        if (editCustomer)
+            Assert.IsType<ConflictObjectResult>(result);
+        else
+            Assert.IsType<RedirectToActionResult>(result);
+
+        await using var verify = db.NewApp();
+        var stored = await verify.CustTables.SingleAsync(c => c.RecId == customerId);
+        Assert.Equal(editCustomer, stored.IsActive);
+        Assert.True(await verify.ProjTables.AnyAsync(p => p.CustId == customerId));
+        if (editCustomer)
+            Assert.Equal("Zmieniony równolegle", stored.CustName);
+    }
+
+    private sealed class BeforeFirstSave(Func<Task> action) : SaveChangesInterceptor
+    {
+        private bool _executed;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_executed)
+            {
+                _executed = true;
+                await action();
+            }
+            return result;
+        }
+    }
+
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
