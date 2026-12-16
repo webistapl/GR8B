@@ -21,9 +21,11 @@ Weryfikacja stanu: `ICompanyOwned` implementuje wyłącznie sześć modeli z pow
 |---|---|---|
 | #148 (TSK-019) | Pozycje oferty: walidacja rabatu i ceny, waluta dokumentu, trasy. | Brak nowej własności danych; dotyka `SalesQuotationLine` (już spółkowa). Wpływ: pozostaje odczyt przez ofertę spółki. Wymaga scalenia przed #151 i #152. |
 | #152 (TSK-029) | Karta projektu z odnośnikami do zamówień i ofert. | Odnośniki niosą `company=` spółki projektu; test HTTP po przełączeniu spółki. Zależy od #148 i #153. |
-| #153 (TSK-025) | `SalesOrder`, `SalesOrderLine`: `DataAreaId`, złożone FK, numer unikalny w spółce, `Version`. | `SalesInvoiceTables`, `Home` i `SalesOrderLine` (kontroler) nadal nie są spółkowe (p. 3). |
+| #153 (TSK-025) | Nagłówek `SalesOrder` ma `DataAreaId`, złożone FK klienta i projektu, numer unikalny w spółce i `xmin`. Znane trasy odczytu i zapisu pozycji sprawdzają własność nagłówka. | `SalesOrderLine` nadal nie ma własnego `DataAreaId` ani tokenu wersji. Odczyty poza kontrolerem zamówień wymagają oddzielnej oceny. |
 | #155 (TSK-017) | `CrmOpportunityTable`, `CrmOpportunityStageHistory` spółkowe; słownik etapów **globalny**. | Rozbieżność ze specyfikacją (etapy per spółka) wymaga decyzji, p. 4. |
 | #154 (US-036) | Zasoby statyczne, AJAX; usunięto stałą liczbę wiadomości. | Odczyty Home w `HomeController` są zakomentowane (nie są ścieżką wykonania), ale po odkomentowaniu czytają `SalesOrders` bez spółki. |
+| #158 (TSK-016) | Wycofanie użytego klienta z kontrolą wersji i walidacja nowych powiązań w ofertach, projektach i kontaktach. | Zakres oczekuje na scalenie. Integracja wymaga uwzględnienia zmian #153 i #159. |
+| #159 (TSK-018) | Aktywności CRM w spółce z `xmin` i złożonymi FK klienta, kontaktu i szansy. | Zakres oczekuje na scalenie i zależy od #155. Słownik typów pozostaje globalny. |
 
 ## 3. Luki: trasy i encje bez izolacji spółek
 
