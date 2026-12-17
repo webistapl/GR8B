@@ -3,6 +3,10 @@
 
 <div class="container mt-5">
     <h1 class="h3 mb-3">@Model.UserName w spółce @Model.Company.DataAreaId</h1>
+    @if (TempData["RightsMessage"] is string rightsMessage)
+    {
+        <div class="alert alert-info">@rightsMessage</div>
+    }
     <table class="table table-striped">
         <thead><tr><th>Prawo</th><th>Opis</th><th>Nadane</th><th></th></tr></thead>
         <tbody>
