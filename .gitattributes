@@ -64,3 +64,5 @@
 
 # Skrypt inicjalizacji PostgreSQL jest uruchamiany przez kontener Linux.
 /deploy/staging/init-db.sh text eol=lf
+/tools/backup-envelope.sh text eol=lf
+/tools/tests/backup-envelope-tests.sh text eol=lf
