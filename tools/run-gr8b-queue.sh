@@ -96,8 +96,10 @@ Obowiązują CLAUDE.md i AGENTS.md (już wczytane). W szczególności:
 2. Zapisz krótki zakres planowanej zmiany i zrealizuj wyłącznie ten task (lub jego jasno opisany wycinek).
 3. Jeżeli realizacja wymaga decyzji biznesowej, której nie rozstrzygają zgłoszenie, specyfikacja ani D01–D16
    (np. P06–P09, format Optimy, zasady księgowe, waluty/zaokrąglenia) albo zależność okazuje się niespełniona:
-   NIE zgaduj. Dodaj komentarz do zgłoszenia #$1 (gh issue comment) z pytaniem, wariantami i ich skutkami,
-   nie twórz PR-a, nie commituj i zakończ pracę. Pierwsza linia Twojej ostatniej odpowiedzi: BLOCKED: <powód>.
+   NIE zgaduj. Dodaj komentarz do zgłoszenia #$1 (gh issue comment) z pytaniem, wariantami i ich skutkami.
+   Pierwsza linia komentarza musi być dokładnie: <!-- gr8b-queue:blocked -->
+   (po nim pętla pomija zgłoszenie, dopóki ktoś nie odpowie). Nie twórz PR-a, nie commituj i zakończ pracę.
+   Pierwsza linia Twojej ostatniej odpowiedzi: BLOCKED: <powód>.
 4. Walidacja: dotnet restore Gr8B.sln, dotnet build Gr8B/Gr8B.csproj --no-restore, adekwatne testy.
    Testy integralności, migracji i współbieżności uruchamiaj na izolowanym lokalnym PostgreSQL w Dockerze
    (np. tools/dev-db.sh albo Testcontainers, jeśli testy go używają). Nigdy na bazie produkcyjnej, stagingu, VPS

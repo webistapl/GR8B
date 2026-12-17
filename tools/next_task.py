@@ -10,6 +10,9 @@ Zasady wyboru:
     zgłoszenia z --skip oraz te, których zależności nie są spełnione:
       - task / inne zgłoszenie: musi być zamknięte,
       - story: zamknięte albo wszystkie jego taski (Parent -> story) są zamknięte.
+    zgłoszenia wstrzymane przez agenta: ostatni komentarz zawiera znacznik BLOCKED_MARKER
+    (albo starszy format "Claude Code: wstrzymuję ..."). Każdy późniejszy komentarz,
+    np. odpowiedź właściciela, przywraca zadanie do kolejki.
 
 Użycie:
   tools/next_task.py                 # numer, TSK i tytuł pierwszego gotowego zadania (TSV) lub nic
@@ -28,6 +31,8 @@ import sys
 REPO_DEFAULT = "webistapl/GR8B"
 ISSUE_LINK = re.compile(r"github\.com/[^/\s]+/[^/\s]+/issues/(\d+)")
 BACKLOG_ID = re.compile(r"\b(TSK|US|FT|EP)-(\d{3})\b")
+BLOCKED_MARKER = "<!-- gr8b-queue:blocked -->"
+LEGACY_BLOCKED = re.compile(r"\AClaude Code:\s*wstrzymuj", re.I)
 RELEASE_BODY = re.compile(r"\*\*Release:\*\*\s*R(\d)", re.I)
 
 
@@ -39,6 +44,15 @@ def gh_paginated(path: str) -> list[dict]:
     ).stdout
     pages = json.loads(out)
     return [item for page in pages for item in page]
+
+
+def agent_blocked(repo: str, number: int) -> bool:
+    """True, gdy ostatni komentarz zgłoszenia to wstrzymanie przez agenta kolejki."""
+    comments = gh_paginated(f"repos/{repo}/issues/{number}/comments?per_page=100")
+    if not comments:
+        return False
+    body = (comments[-1].get("body") or "").strip()
+    return BLOCKED_MARKER in body or bool(LEGACY_BLOCKED.search(body))
 
 
 def section(body: str, title: str) -> str:
@@ -149,7 +163,7 @@ def main() -> int:
         key=lambda i: (release(i), tsk_num(i), i["number"]),
     )
 
-    ready, with_pr, blocked, skipped = [], [], [], []
+    ready, with_pr, blocked, skipped, held = [], [], [], [], []
     for i in candidates:
         n = i["number"]
         if n in skip:
@@ -162,15 +176,23 @@ def main() -> int:
         if unmet:
             blocked.append((i, "czeka na: " + "; ".join(unmet)))
             continue
+        # Komentarze pobieramy tylko dla zadań, które poza tym byłyby gotowe.
+        try:
+            if agent_blocked(args.repo, n):
+                held.append((i, "wstrzymane przez agenta (BLOCKED) — czeka na odpowiedź w zgłoszeniu"))
+                continue
+        except subprocess.CalledProcessError as e:
+            print(f"next_task: błąd odczytu komentarzy #{n}: {e.stderr.strip()}", file=sys.stderr)
+            return 1
         ready.append((i, ""))
 
     if args.report:
         def line(i: dict, why: str) -> str:
             r = release(i)
             return f"  #{i['number']:<4} {backlog_id(i):<8} R{r if r != 99 else '?'}  {i['title'][:70]}" + (f"\n         {why}" if why else "")
-        print(f"Otwarte taski: {len(candidates)}  | z otwartym PR: {len(with_pr)}  | czekają na zależności: {len(blocked)}  | pominięte: {len(skipped)}  | gotowe: {len(ready)}")
+        print(f"Otwarte taski: {len(candidates)}  | z otwartym PR: {len(with_pr)}  | czekają na zależności: {len(blocked)}  | wstrzymane przez agenta: {len(held)}  | pominięte: {len(skipped)}  | gotowe: {len(ready)}")
         print(f"Otwarte PR-y w repozytorium: {len(prs)}")
-        for title, group in (("Gotowe do pracy", ready), ("Pominięte", skipped), ("Z otwartym PR", with_pr), ("Czekają na zależności", blocked)):
+        for title, group in (("Gotowe do pracy", ready), ("Wstrzymane przez agenta", held), ("Pominięte", skipped), ("Z otwartym PR", with_pr), ("Czekają na zależności", blocked)):
             print(f"\n{title}:")
             print("\n".join(line(i, w) for i, w in group) or "  (brak)")
         return 0
