@@ -55,6 +55,19 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
 
     public async Task<ConfirmOrderResult> ConfirmAsync(ConfirmOrderCommand cmd, CancellationToken ct = default)
     {
+        var result = await ConfirmCoreAsync(cmd, ct);
+        if (result.Success || result.Outcome == ConfirmOutcome.NotFound)
+            return result;
+        // Równoległe powtórzenie tego samego żądania: sesja, która zaczęła walidację przed zatwierdzeniem zwycięzcy, widzi już
+        // jego skutki (np. zajętą nazwę projektu albo potwierdzony stan) i odrzuciłaby żądanie. Wynik zwycięzcy z tym samym
+        // kluczem jest właściwą odpowiedzią (OP02-E), więc sprawdzamy klucz ponownie, zanim zgłosimy błąd.
+        _db.ChangeTracker.Clear();
+        var winner = await FindByKeyAsync(cmd.OrderId, cmd.RequestKey, ct);
+        return winner != null ? new(ConfirmOutcome.Repeated, winner.RecId, winner.ProjectRecId, Array.Empty<string>()) : result;
+    }
+
+    private async Task<ConfirmOrderResult> ConfirmCoreAsync(ConfirmOrderCommand cmd, CancellationToken ct)
+    {
         var order = await _db.SalesOrders.InCompany(cmd.DataAreaId).SingleOrDefaultAsync(o => o.RecId == cmd.OrderId, ct);
         if (order == null)
             return Fail(ConfirmOutcome.NotFound, "Zamówienie nie istnieje w tej spółce.");
