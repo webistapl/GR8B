@@ -213,6 +213,41 @@ public class PostgreSqlOperationRightsTests
         Assert.Equal(2, log.Count(l => l.Kind == "Assignment" && l.Source == "Role:Sprzedaż"));
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Role_template_keeps_revocations_and_reports_the_partial_result(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        var (dev1, _) = await CompaniesAsync(db);
+        await MemberAsync(db, "u1", dev1);
+        await using var app = db.NewApp();
+        var svc = new OperationRightService(app);
+        Assert.Equal(RightChangeResult.Changed, await svc.AddToMatrixAsync("Sprzedaż", Confirm, "adm"));
+        Assert.Equal(RightChangeResult.Changed, await svc.AddToMatrixAsync("Sprzedaż", OperationRights.SalesOrderMaintain, "adm"));
+        Assert.Equal(RightChangeResult.Changed, await svc.GrantAsync(dev1, "u1", Confirm, "adm", null));
+        uint version;
+        await using (var read = db.NewApp())
+            version = (await read.OperationRightAssignments.AsNoTracking().SingleAsync(a => a.RightCode == Confirm)).Version;
+        Assert.Equal(RightChangeResult.Changed, await svc.RevokeAsync(dev1, "u1", Confirm, "adm", version));
+
+        // jedno prawo nowe, drugie wcześniej cofnięte: nowe się nadaje, cofnięte zostaje cofnięte i jest wskazane
+        var result = await svc.ApplyRoleTemplateDetailedAsync(dev1, "u1", "Sprzedaż", "adm");
+        Assert.Equal((1, 0), (result.Granted, result.AlreadyHeld));
+        Assert.Equal(new[] { Confirm }, result.SkippedRevoked);
+        Assert.Empty(result.Failed);
+        Assert.Contains("Pominięto cofnięte prawa", result.Describe());
+        Assert.Contains(Confirm, result.Describe());
+        Assert.False(await svc.HasAsync("u1", "DEV1", Confirm));
+        Assert.True(await svc.HasAsync("u1", "DEV1", OperationRights.SalesOrderMaintain));
+
+        // ponowne zastosowanie niczego nie zmienia, a cofnięte prawo wraca tylko jawną decyzją z tokenem wersji
+        var again = await svc.ApplyRoleTemplateDetailedAsync(dev1, "u1", "Sprzedaż", "adm");
+        Assert.Equal((0, 1), (again.Granted, again.AlreadyHeld));
+        Assert.Equal(RightChangeResult.Conflict, await svc.GrantAsync(dev1, "u1", Confirm, "adm", null));
+    }
+
     private sealed record Session(HttpClient Client, string AccountId, string Token);
 
     [PostgreSqlTheory]
