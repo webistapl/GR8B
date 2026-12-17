@@ -40,5 +40,5 @@ Reguła dostępu do kart jest jawna i egzekwowana w serwisie (formularz tylko j�
 
 - Bez dodatkowego prawa odpowiedź to `Forbidden` (HTTP 403), nic się nie zapisuje, a lista wykonawców w formularzu zawiera tylko zgłaszającego. Własnej karty nie można też przepisać na inną osobę bez prawa.
 - Ślad: wykonawca (`ExecutorEmployeeId`) i autor wpisu (`CreatedByEmployeeId`/`CreatedByAccount`) są osobne; w dzienniku decyzji i zmian stanu zapisuje się osobę, która faktycznie działa (`ChangedBy*`).
-- Prawo `WorkExecution.SubmitForOthers` jest propozycją do uzgodnienia z właścicielem procesu.
+- Prawo `WorkExecution.SubmitForOthers` i opisana reguła zostały uzgodnione z właścicielem procesu (potwierdzenie w rozmowie z implementatorem, 2026-12-18).
 - Otwarte: system nie modeluje jeszcze przypisania pracowników do zlecenia pracy (zespół); dopóki go nie ma, każdy z prawem `WorkExecution.Submit` może zgłosić własną pracę do dowolnego zwolnionego zlecenia spółki. Czy ograniczyć to do przypisanych, wymaga decyzji biznesowej.
