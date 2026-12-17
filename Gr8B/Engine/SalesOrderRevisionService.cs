@@ -117,8 +117,13 @@ public sealed class SalesOrderRevisionService : ISalesOrderRevisionService
             return Fail(OrderActionOutcome.Invalid, "Podaj powód anulowania reszty.");
         if (qty <= 0)
             return Fail(OrderActionOutcome.Invalid, "Anulowana ilość musi być dodatnia.");
-        var order = await _db.SalesOrders.InCompany(dataAreaId).AsNoTracking().SingleOrDefaultAsync(o => o.RecId == orderId, ct);
-        if (order == null) return Fail(OrderActionOutcome.NotFound, "Zamówienie nie istnieje w tej spółce.");
+        if (!await _db.SalesOrders.InCompany(dataAreaId).AnyAsync(o => o.RecId == orderId, ct))
+            return Fail(OrderActionOutcome.NotFound, "Zamówienie nie istnieje w tej spółce.");
+
+        // Zapisy ilości zamówienia (realizacja, anulowanie reszty) serializują się na wierszu zamówienia; wykonanie liczone po blokadzie.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await OrderLocks.LockAsync(_db, orderId, ct);
+        var order = await _db.SalesOrders.InCompany(dataAreaId).AsNoTracking().SingleAsync(o => o.RecId == orderId, ct);
         var line = await _db.SalesOrderLines.SingleOrDefaultAsync(l => l.RecId == lineId && l.SalesOrderId == orderId, ct);
         if (line == null) return Fail(OrderActionOutcome.NotFound, "Pozycja nie należy do tego zamówienia.");
         var confirmed = await StatusIdAsync(OrderStatusCodes.Confirmed, ct);
@@ -143,7 +148,10 @@ public sealed class SalesOrderRevisionService : ISalesOrderRevisionService
             DataAreaId = dataAreaId, SalesOrderRecId = orderId, SalesOrderLineRecId = line.RecId, Qty = qty, AcceptedQtyAtTime = accepted,
             Reason = reason.Trim(), ActorAccount = actor.Account, ActorEmployeeId = actor.EmployeeId, CancelledDateTime = DateTime.UtcNow
         });
-        return await SaveAsync(ct);
+        var saved = await SaveAsync(ct);
+        if (saved.Success)
+            await tx.CommitAsync(ct);
+        return saved;
     }
 
     private void Log(SalesOrder order, string action, long from, long to, string? reason, OrderActor actor)

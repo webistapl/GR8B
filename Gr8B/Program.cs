@@ -49,7 +49,8 @@ builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("B
 builder.Services.AddScoped<AdminAccessGuard>();
 builder.Services.AddSingleton<Gr8B.Engine.IFinanceProfileGate, Gr8B.Engine.ConfigurationFinanceProfileGate>();
 builder.Services.AddScoped<Gr8B.Engine.ISalesOrderConfirmationService, Gr8B.Engine.SalesOrderConfirmationService>();
-builder.Services.AddSingleton<Gr8B.Engine.IOrderExecutionReader, Gr8B.Engine.NoExecutionReader>();
+builder.Services.AddScoped<Gr8B.Engine.IOrderExecutionReader, Gr8B.Engine.FulfillmentExecutionReader>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesFulfillmentService, Gr8B.Engine.SalesFulfillmentService>();
 builder.Services.AddScoped<Gr8B.Engine.ISalesOrderRevisionService, Gr8B.Engine.SalesOrderRevisionService>();
 builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();
 builder.Services.AddHttpContextAccessor();

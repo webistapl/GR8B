@@ -33,6 +33,10 @@
             projekt @ViewBag.Confirmation.ProjectNumber, wersja @ViewBag.Confirmation.VersionNo, potwierdził(a) @ViewBag.Confirmation.ConfirmedByAccount.
         </div>
     }
+    @if (ViewBag.IsConfirmed == true)
+    {
+        <a asp-controller="SalesFulfillments" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dziennik realizacji</a>
+    }
     @if (ViewBag.Progress != null && (ViewBag.IsConfirmed == true || ViewBag.IsRevision == true))
     {
         var p = (Gr8B.Engine.OrderProgressSummary)ViewBag.Progress;

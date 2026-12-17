@@ -30,3 +30,13 @@ Operacja `SalesOrders/Confirm` (serwis `SalesOrderConfirmationService`) potwierd
 # Agregacja ilości i stanu wykonania (TSK-028)
 
 `OrderProgress.Summarize` (czysta funkcja) liczy dla zamówienia: zamówiono, anulowano, zaakceptowano (netto), otwarta reszta = `max(0, zamówiono − anulowano − zaakceptowano)` oraz stan wykonania: niewykonane / wykonane częściowo / wykonane / reszta anulowana. Stan wykonania jest odrębny od stanu potwierdzenia (CONFIRMED/REVISION). Anulowana ilość nigdy nie jest liczona jako wykonanie (zamówiono 10, wykonano 4, anulowano 6 → wykonane 4, reszta 0, anulowane 6), a wykonanie ponad zamówioną ilość jest oznaczane, nie ukrywane. Karta zamówienia pokazuje te wartości. Odrzucanie zmian poniżej wykonania jest w `SalesOrderConfirmationService` i `EditLine` (TSK-027).
+
+## TSK-031 — dziennik realizacji (OP-03)
+
+- Wpis (`SalesFulfillment`) dotyczy jednego potwierdzonego zamówienia i ma numer per zamówienie oraz `RequestKey` (bezpieczne ponowienie). Pozycje: towar (miejsce/odbiorca dostawy) albo usługa (opis, osoba akceptująca), opcjonalnie dowód (np. WZ, protokół).
+- Zapis wymaga prawa `SalesFulfillment.Confirm`; dozwolony tylko dla zamówienia w stanie `CONFIRMED` (nie roboczego, nie `REVISION`).
+- Pozostała ilość = zamówiona − anulowana − zaakceptowana. Wpis z jedną błędną pozycją jest odrzucany w całości.
+- Współbieżność: ilości są serializowane blokadą wiersza zamówienia (`FOR UPDATE`), więc równoległe wpisy i anulowanie reszty nie przekroczą zamówionej ilości.
+- Sama produkcja, karta pracy ani dostawa nie tworzą dokumentu rozliczenia ani eksportu; do rozliczenia liczy się wyłącznie zaakceptowana ilość z dziennika.
+- Ograniczenie: korekty (storno z powodem) dochodzą w TSK-032; do tego czasu `FulfillmentExecutionReader` nie odejmuje cofnięć.
+- Testy: `PostgreSqlFulfillmentTests` (częściowa dostawa, nadrealizacja, atomowość, stan zamówienia, równoległość i ponowienia, CHECK-i, HTTP z prawem).

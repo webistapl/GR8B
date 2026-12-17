@@ -1,0 +1,16 @@
+@model Gr8B.ViewModels.FulfillmentListVM
+@{ ViewData["Title"] = "Dziennik realizacji"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Dziennik realizacji zamówienia @Model.OrderNumber</h1>
+    @if (Model.Entries.Count == 0) { <p class="text-muted">Brak potwierdzonej realizacji.</p> }
+    @foreach (var e in Model.Entries)
+    {
+        <div class="card mb-2"><div class="card-body py-2">
+            <strong>#@e.No</strong> &mdash; @e.ActualDate.ToString("yyyy-MM-dd"), potwierdził(a) @e.By
+            @if (!string.IsNullOrEmpty(e.Notes)) { <div class="text-muted">@e.Notes</div> }
+            <ul class="mb-0">@foreach (var l in e.Lines) { <li>@l</li> }</ul>
+        </div></div>
+    }
+    <a asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-primary">Potwierdź realizację</a>
+    <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-link">Wróć do zamówienia</a>
+</div>
