@@ -140,6 +140,7 @@ namespace Gr8B.Controllers
                 .Where(l => l.SalesOrderId == id && l.SalesLineStatus != CancelledLineStatus).OrderBy(l => l.LineNumber)
                 .Select(l => new RemainderLineVM { LineId = l.RecId, LineNumber = l.LineNumber, Ordered = l.Qty, Cancelled = l.QtyCancelled, Version = l.Version }).ToListAsync();
             foreach (var r in (List<RemainderLineVM>)ViewBag.RemainderLines) r.Accepted = accepted.GetValueOrDefault(r.LineId);
+            ViewBag.Progress = OrderProgress.Summarize(((List<RemainderLineVM>)ViewBag.RemainderLines).Select(r => new LineProgress(r.LineId, r.Ordered, r.Cancelled, r.Accepted)));
             ViewBag.History = await _context.SalesOrderStatusChanges.AsNoTracking().Where(c => c.SalesOrderRecId == id)
                 .OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).Take(50).ToListAsync();
             ViewBag.Cancellations = await _context.SalesOrderRemainderCancellations.AsNoTracking().Where(c => c.SalesOrderRecId == id)

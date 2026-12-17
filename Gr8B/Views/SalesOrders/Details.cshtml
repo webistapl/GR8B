@@ -33,6 +33,16 @@
             projekt @ViewBag.Confirmation.ProjectNumber, wersja @ViewBag.Confirmation.VersionNo, potwierdził(a) @ViewBag.Confirmation.ConfirmedByAccount.
         </div>
     }
+    @if (ViewBag.Progress != null && (ViewBag.IsConfirmed == true || ViewBag.IsRevision == true))
+    {
+        var p = (Gr8B.Engine.OrderProgressSummary)ViewBag.Progress;
+        <div class="alert alert-secondary">
+            Realizacja: <strong>@Gr8B.Engine.OrderProgress.Label(p.State)</strong> &mdash;
+            zamówiono @p.Ordered.ToString("0.####"), wykonano @p.Accepted.ToString("0.####"),
+            anulowano @p.Cancelled.ToString("0.####"), otwarta reszta @p.Open.ToString("0.####").
+            @if (p.OverExecuted) { <span class="text-danger"> Wykonanie przekracza zamówioną ilość &mdash; sprawdź dane.</span> }
+        </div>
+    }
     @if (ViewBag.IsConfirmed == true)
     {
         <form asp-action="Reopen" asp-route-id="@Model.RecId" method="post" class="form-inline mb-2">
