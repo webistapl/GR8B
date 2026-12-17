@@ -25,11 +25,11 @@ public sealed record ProductionResult(WorkOrderOutcome Outcome, long? Id, string
 /// <summary>Zapotrzebowanie na komponent w projekcie (suma planów niezanulowanych zleceń): ilości z planu, nie z ilości sprzedaży.</summary>
 public sealed record ComponentDemandRow(long ItemId, string ItemCode, long UnitId, decimal Required);
 
-public enum ProductionAction { Plan, Release, Cancel }
+public enum ProductionAction { Plan, Release, Complete, Close, Cancel }
 
 /// <summary>
-/// Postęp wykonania zlecenia produkcyjnego. US-025 podmieni czytnik; do tego czasu nic nie zostało wykonane, a anulowanie
-/// niewykonanej części nie pominie zgłoszonego wykonania.
+/// Postęp wykonania zlecenia produkcyjnego: anulowanie nie pominie zgłoszonego wykonania (niewycofane zgłoszenie operacji
+/// albo zgłoszenie wyniku niezałatwione odmownie i nieodwrócone).
 /// </summary>
 public interface IProductionProgressReader
 {
@@ -41,10 +41,22 @@ public sealed class NoProductionProgressReader : IProductionProgressReader
     public Task<bool> HasExecutionAsync(long productionOrderId, CancellationToken ct = default) => Task.FromResult(false);
 }
 
+public sealed class DbProductionProgressReader : IProductionProgressReader
+{
+    private readonly AppDbContext _db;
+    public DbProductionProgressReader(AppDbContext db) => _db = db;
+
+    public async Task<bool> HasExecutionAsync(long productionOrderId, CancellationToken ct = default)
+        => await _db.ProductionOperationReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == productionOrderId
+               && !_db.ProductionReportReversals.Any(v => v.OperationReportRecId == r.RecId), ct)
+           || await _db.ProductionOutputReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == productionOrderId && r.Status != ProductionReportStatuses.Rejected
+               && !_db.ProductionReportReversals.Any(v => v.OutputReportRecId == r.RecId), ct);
+}
+
 public static class ProductionRules
 {
-    /// <summary>Wykonanie (US-025) przyjmuje tylko zlecenie zwolnione.</summary>
-    public static bool AcceptsExecution(string status) => status == ProductionStatuses.Released;
+    /// <summary>Wykonanie (US-025) przyjmuje tylko zlecenie zwolnione albo rozpoczęte.</summary>
+    public static bool AcceptsExecution(string status) => status is ProductionStatuses.Released or ProductionStatuses.Started;
 }
 
 public interface IProductionService
@@ -70,7 +82,7 @@ public sealed class ProductionService : IProductionService
     {
         _db = db;
         _numbers = numbers;
-        _progress = progress ?? new NoProductionProgressReader();
+        _progress = progress ?? new DbProductionProgressReader(db);
     }
 
     private static ProductionResult Fail(WorkOrderOutcome outcome, params string[] errors) => new(outcome, null, null, errors);
@@ -290,7 +302,9 @@ public sealed class ProductionService : IProductionService
             {
                 ProductionAction.Plan => (new[] { ProductionStatuses.Created }, ProductionStatuses.Planned, "Plan"),
                 ProductionAction.Release => (new[] { ProductionStatuses.Planned }, ProductionStatuses.Released, "Release"),
-                _ => (new[] { ProductionStatuses.Created, ProductionStatuses.Planned, ProductionStatuses.Released }, ProductionStatuses.Cancelled, "Cancel")
+                ProductionAction.Complete => (new[] { ProductionStatuses.Started }, ProductionStatuses.Completed, "Complete"),
+                ProductionAction.Close => (new[] { ProductionStatuses.Completed }, ProductionStatuses.Closed, "Close"),
+                _ => (new[] { ProductionStatuses.Created, ProductionStatuses.Planned, ProductionStatuses.Released, ProductionStatuses.Started }, ProductionStatuses.Cancelled, "Cancel")
             };
             if (!allowed.Contains(order.Status))
             {
@@ -304,6 +318,18 @@ public sealed class ProductionService : IProductionService
                 var active = await _db.ProjTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(p => p.RecId == order.ProjectRecId).Select(p => p.IsActive).FirstOrDefaultAsync(ct);
                 if (!active) errors.Add("Projekt jest nieaktywny.");
             }
+            if (action is ProductionAction.Complete or ProductionAction.Close)
+            {
+                if (await _db.ProductionOutputReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == order.RecId && r.Status == ProductionReportStatuses.Reported
+                        && !_db.ProductionReportReversals.Any(v => v.OutputReportRecId == r.RecId), ct))
+                    errors.Add("Są zgłoszenia wyniku oczekujące na decyzję kierownika. Zatwierdź lub odrzuć je przed zmianą stanu.");
+            }
+            if (action == ProductionAction.Complete && errors.Count == 0)
+            {
+                var good = await ApprovedGoodAsync(order.RecId, ct);
+                if (good <= 0) errors.Add("Zakończyć można zlecenie z zatwierdzoną ilością dobrą większą od zera.");
+                else if (good < order.Qty && reason == null) errors.Add($"Zatwierdzono {good:0.####} z {order.Qty:0.####}. Podaj powód zakończenia z niedoborem.");
+            }
             if (action == ProductionAction.Cancel && await _progress.HasExecutionAsync(order.RecId, ct))
                 errors.Add("Zlecenie ma zgłoszone wykonanie; anulować można tylko niewykonaną część (obsługa w raportowaniu produkcji).");
             if (errors.Count > 0)
@@ -314,7 +340,7 @@ public sealed class ProductionService : IProductionService
             _db.Entry(order).Property(o => o.Version).OriginalValue = cmd.Version;
             var from = order.Status;
             order.Status = to;
-            order.StatusReason = action == ProductionAction.Cancel ? reason : order.StatusReason;
+            order.StatusReason = action is ProductionAction.Cancel or ProductionAction.Complete ? reason : order.StatusReason;
             _db.ProductionOrderStatusChanges.Add(Change(order, name, from, to, reason, cmd.EmployeeId, cmd.Account));
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -328,13 +354,17 @@ public sealed class ProductionService : IProductionService
         }
     }
 
+    private async Task<decimal> ApprovedGoodAsync(long orderId, CancellationToken ct)
+        => await _db.ProductionOutputReports.AsNoTracking().Where(r => r.ProductionOrderRecId == orderId && r.Status == ProductionReportStatuses.Approved
+            && !_db.ProductionReportReversals.Any(v => v.OutputReportRecId == r.RecId)).SumAsync(r => (decimal?)r.GoodQty, ct) ?? 0m;
+
     public async Task<ProductionResult> EnsureAcceptsExecutionAsync(string dataAreaId, long productionOrderId, CancellationToken ct = default)
     {
         var o = await _db.ProductionOrders.AsNoTracking().InCompany(dataAreaId).Where(x => x.RecId == productionOrderId).Select(x => new { x.RecId, x.OrderNo, x.Status }).FirstOrDefaultAsync(ct);
         if (o == null) return Fail(WorkOrderOutcome.NotFound, "Zlecenie produkcyjne nie istnieje w tej spółce.");
         return ProductionRules.AcceptsExecution(o.Status)
             ? new(WorkOrderOutcome.Ok, o.RecId, o.OrderNo, Array.Empty<string>())
-            : Fail(WorkOrderOutcome.Invalid, $"Wykonanie jest możliwe tylko dla zlecenia zwolnionego (obecny stan: {ProductionStatuses.Label(o.Status)}).");
+            : Fail(WorkOrderOutcome.Invalid, $"Wykonanie jest możliwe tylko dla zlecenia zwolnionego lub rozpoczętego (obecny stan: {ProductionStatuses.Label(o.Status)}).");
     }
 
     public async Task<IReadOnlyList<ComponentDemandRow>> ComponentDemandAsync(string dataAreaId, long projectId, CancellationToken ct = default)

@@ -22,6 +22,10 @@ public static class OperationRights
     public const string PurchaseReceiptReverse = "PurchaseReceipt.Reverse";
     public const string ProductionPlan = "Production.Plan";
     public const string ProductionRelease = "Production.Release";
+    public const string ProductionReport = "Production.Report";
+    public const string ProductionApprove = "Production.Approve";
+    public const string ProductionReverse = "Production.Reverse";
+    public const string ProductionSurplus = "Production.Surplus";
     public const string AccountingExportCreate = "AccountingExport.Create";
     public const string AccountingExportDownload = "AccountingExport.Download";
     public const string AccountingExportReconcile = "AccountingExport.Reconcile";
@@ -45,6 +49,10 @@ public static class OperationRights
         new(PurchaseReceiptReverse, "Odwrócenie przyjęcia zakupu"),
         new(ProductionPlan, "Planowanie produkcji (wzorce, zlecenia, anulowanie)"),
         new(ProductionRelease, "Zwolnienie zlecenia produkcyjnego do wykonania"),
+        new(ProductionReport, "Zgłaszanie wykonania operacji i wyniku produkcji"),
+        new(ProductionApprove, "Zatwierdzanie wyniku, zakończenie i zamknięcie zlecenia produkcyjnego"),
+        new(ProductionReverse, "Odwracanie zgłoszeń wykonania produkcji"),
+        new(ProductionSurplus, "Akceptacja nadwyżki produkcji ponad zlecenie"),
         new(AccountingExportCreate, "Utworzenie eksportu księgowego"),
         new(AccountingExportDownload, "Pobranie pliku eksportu"),
         new(AccountingExportReconcile, "Uzgodnienie eksportu"),

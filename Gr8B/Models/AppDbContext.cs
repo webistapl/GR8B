@@ -78,6 +78,9 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
     public virtual DbSet<ProductionOrderOperation> ProductionOrderOperations { get; set; }
     public virtual DbSet<ProductionOrderComponent> ProductionOrderComponents { get; set; }
     public virtual DbSet<ProductionOrderStatusChange> ProductionOrderStatusChanges { get; set; }
+    public virtual DbSet<ProductionOperationReport> ProductionOperationReports { get; set; }
+    public virtual DbSet<ProductionOutputReport> ProductionOutputReports { get; set; }
+    public virtual DbSet<ProductionReportReversal> ProductionReportReversals { get; set; }
 
     public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
 

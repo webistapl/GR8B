@@ -73,7 +73,23 @@ public class ProductionOrderDetailsVM
     public IReadOnlyList<(int No, string Name, decimal Hours)> Operations { get; set; } = Array.Empty<(int, string, decimal)>();
     public IReadOnlyList<(int No, string Item, string Unit, decimal Qty)> Components { get; set; } = Array.Empty<(int, string, string, decimal)>();
     public IReadOnlyList<string> History { get; set; } = Array.Empty<string>();
+    public Gr8B.Engine.ProductionSummary? Summary { get; set; }
+    public IReadOnlyList<ProductionReportRowVM> Reports { get; set; } = Array.Empty<ProductionReportRowVM>();
     public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+}
+
+public class ProductionReportRowVM
+{
+    public long Id { get; set; }
+    public bool IsOutput { get; set; }
+    public DateOnly Date { get; set; }
+    public DateTime Moment { get; set; }
+    public string Account { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string Status { get; set; } = "";
+    public bool Pending { get; set; }
+    public bool Approved { get; set; }
+    public string? ReversalReason { get; set; }
 }
 
 public class ProductionTemplateInput

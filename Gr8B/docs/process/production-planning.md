@@ -1,6 +1,6 @@
 # Planowanie produkcji wyrobu w projekcie (US-024, TSK-047, TSK-048)
 
-Zakres: wzorzec prostej BOM/marszruty, zlecenie produkcyjne z własnym planem operacji i komponentów, źródło sprzedaży, zwolnienie. Raportowanie wykonania i braków (US-025), pełne MRP, planowanie zdolności i księgowy WIP są poza zakresem.
+Zakres US-024: wzorzec prostej BOM/marszruty, zlecenie produkcyjne z własnym planem operacji i komponentów, źródło sprzedaży, zwolnienie. Pełne MRP, planowanie zdolności i księgowy WIP są poza zakresem.
 
 ## Model (nowe tabele; starych tabel `ProdOrder*`, `Route*`, `BOMLine` nie ruszam)
 
@@ -14,10 +14,10 @@ Stare tabele produkcyjne nie mają spółki, kluczy obcych ani spójnych typów 
 
 ## Reguły
 
-- Stany: Utworzone → Zaplanowane → Zwolnione; Anulowane (z dowolnego, z powodem, o ile nie zgłoszono wykonania). Stany Rozpoczęte/Zgłoszone/Zamknięte dojdą z raportowaniem (US-025). Plan wymaga co najmniej jednej operacji; zwolnienie wymaga aktywnego projektu i nie pomija planowania.
+- Stany: Utworzone → Zaplanowane → Zwolnione → Rozpoczęte → Zgłoszone jako zakończone → Zamknięte; Anulowane (z powodem, o ile nie zgłoszono wykonania). Rozpoczęte, zakończone i zamknięte opisuje sekcja US-025. Plan wymaga co najmniej jednej operacji; zwolnienie wymaga aktywnego projektu i nie pomija planowania.
 - Źródło sprzedaży: pozycja potwierdzonego, niezanulowanego zamówienia tego samego projektu i spółki, **tego samego wyrobu**. Łączna ilość niezanulowanych zleceń do jednej pozycji nie przekroczy jej ilości (zamówiono − anulowano); komunikat pokazuje istniejące zlecenia. Kontrola idzie pod blokadą zamówienia sprzedaży, więc równoległe zapisy nie przekroczą zapotrzebowania.
 - Komponenty mają własne ilości z planu; **nie** podlegają limitowi 1:1 względem sprzedaży. Zapotrzebowanie na komponenty projektu to suma planów niezanulowanych zleceń (`ComponentDemandAsync`).
-- Bramka dla wykonania: `EnsureAcceptsExecutionAsync` odrzuca zlecenie niezwolnione, anulowane i spoza spółki — z niej skorzysta US-025. `IProductionProgressReader` (domyślnie brak wykonania) zablokuje anulowanie zleceń z zgłoszonym wykonaniem.
+- Bramka dla wykonania: `EnsureAcceptsExecutionAsync` odrzuca zlecenie, które nie jest zwolnione lub rozpoczęte, oraz zlecenie spoza spółki. `IProductionProgressReader` blokuje anulowanie zleceń ze zgłoszonym wykonaniem.
 - Zlecenie nie jest dostawą ani wykonaniem sprzedaży: nie zmienia ilości rozliczalnej klienta.
 
 ## Prawa (propozycja do uzgodnienia z właścicielem procesu)
@@ -27,7 +27,21 @@ Stare tabele produkcyjne nie mają spółki, kluczy obcych ani spójnych typów 
 ## Ograniczenia i otwarte
 
 - Brak edycji planu po utworzeniu (korekta = anulowanie i nowe zlecenie); do uzgodnienia, czy potrzebna jest edycja w stanie Utworzone.
-- Operacje nie mają jeszcze stanowisk/zasobów i kosztu; nie wyceniam pracy (bramka P08). Powiązanie karty wykonania z operacją produkcji (OP11-B) wymaga US-025.
+- Operacje nie mają jeszcze stanowisk/zasobów i kosztu; nie wyceniam pracy (bramka P08). Powiązanie karty wykonania z operacją produkcji (OP11-B) nie jest jeszcze wykonane.
 - Stare tabele `ProdOrder*`/`Route*`/`BOMLine` pozostają nieużywane; ich losem (migracja lub usunięcie) powinien zdecydować właściciel procesu.
 
 Testy: `PostgreSqlProductionTests`. Migracja `ProductionPlanning`.
+
+## Raportowanie wykonania i braków (US-025, TSK-049, TSK-050)
+
+- **Dwa osobne dzienniki.** `ProductionOperationReport` — wykonanie operacji: data, jawnie podane godziny i znacznik „operacja zakończona”. `ProductionOutputReport` — wynik wyrobu: ilość dobra i braki. Zakończenie wszystkich operacji **nie** uznaje wyrobu za gotowy; wynik trzeba zgłosić i zatwierdzić osobno.
+- **Wynik wymaga decyzji kierownika.** Wykonawca zgłasza (Zgłoszony); kierownik zatwierdza albo odrzuca (powód obowiązkowy). Liczą się tylko zatwierdzone i nieodwrócone zgłoszenia. Autor, data, decydujący i powód zostają w wierszu; ilości są niezmienne, a decyzja jednorazowa (CHECK w bazie). Braki wymagają przyczyny.
+- **Nadwyżka.** Zatwierdzenie, które przekroczyłoby ilość zlecenia, wymaga jawnej decyzji (`acceptSurplus`) i dodatkowego prawa `Production.Surplus`; nadwyżka jest zapisana w zgłoszeniu (`SurplusQty`).
+- **Odwrócenie** (`ProductionReportReversal`): jedno na raport (indeksy unikalne), z powodem; dotyczy raportów operacji i zatwierdzonych wyników; wymaga prawa `Production.Reverse`. Oczekujących wyników się nie odwraca (zatwierdź lub odrzuć). Po zgłoszeniu zakończenia odwrócenia są zamknięte.
+- **Stany zlecenia.** Pierwsze zgłoszenie zmienia Zwolnione → Rozpoczęte (wpis „Start” w dzienniku). „Zgłoś zakończenie” (prawo `Production.Approve`) wymaga zatwierdzonej ilości dobrej > 0, braku zgłoszeń oczekujących na decyzję oraz powodu, gdy zatwierdzono mniej niż zlecono; „Zamknij” — po zakończeniu. Wykonanie przyjmuje tylko zlecenie zwolnione lub rozpoczęte z tej samej spółki, a operacja musi należeć do tego zlecenia (złożony FK). Cały zapis idzie pod blokadą wiersza zlecenia; powtórzenie z tym samym kluczem nie dubluje wpisu.
+- **Sprzedaż bez zmian (OP03-C).** Zakończona produkcja nie tworzy wykonania sprzedaży, dokumentu rozliczeniowego ani ilości do rozliczenia — jedynym źródłem jest potwierdzenie dostawy klientowi.
+- **Koszty (P08).** Godziny to czas zgłoszony, bez stawek i kosztu; wyceny produkcji nie ma, dopóki nie uzgodniono modelu kosztów.
+- **Prawa (propozycja):** `Production.Report`, `Production.Approve`, `Production.Reverse`, `Production.Surplus` — osobne, domyślnie odmowa.
+- Ograniczenia: brak zużycia komponentów i wydań materiałów (poza zakresem); anulowanie zlecenia ze zgłoszonym wykonaniem jest odrzucane (anulowanie niewykonanej części do doprecyzowania); brak raportu poza oknem Zwolnione/Rozpoczęte.
+
+Testy: `PostgreSqlProductionExecutionTests` (część klasy `PostgreSqlProductionTests`). Migracja `ProductionExecution`.

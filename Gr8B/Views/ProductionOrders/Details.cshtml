@@ -20,6 +20,73 @@
         <thead><tr><th>Nr</th><th>Operacja</th><th class="text-right">Plan (godz.)</th></tr></thead>
         <tbody>@foreach (var o in Model.Operations) { <tr><td>@o.No</td><td>@o.Name</td><td class="text-right">@o.Hours.ToString("0.##")</td></tr> }</tbody>
     </table>
+    @if (Model.Summary != null)
+    {
+        <div class="alert alert-secondary">
+            Zlecono @Model.Summary.PlannedQty.ToString("0.####"); zatwierdzone dobre <strong>@Model.Summary.ApprovedGood.ToString("0.####")</strong>, braki @Model.Summary.ApprovedScrap.ToString("0.####"),
+            nadwyżka @Model.Summary.SurplusQty.ToString("0.####"), oczekujące na decyzję: dobre @Model.Summary.PendingGood.ToString("0.####"), braki @Model.Summary.PendingScrap.ToString("0.####"); pozostało @Model.Summary.RemainingQty.ToString("0.####").
+            Zakończenie operacji nie oznacza gotowego wyrobu; wynik produkcji nie jest dostawą klientowi ani ilością do rozliczenia.
+        </div>
+        <h2 class="h5">Wykonanie operacji</h2>
+        <table class="table table-sm">
+            <thead><tr><th>Nr</th><th>Operacja</th><th class="text-right">Plan (godz.)</th><th class="text-right">Zgłoszono (godz.)</th><th>Zakończona</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var o in Model.Summary.Operations)
+            {
+                <tr><td>@o.No</td><td>@o.Name</td><td class="text-right">@o.PlannedHours.ToString("0.##")</td><td class="text-right">@o.ReportedHours.ToString("0.##")</td><td>@(o.Done ? "tak" : "nie")</td>
+                    <td>
+                    @if (Model.StatusCode is "Released" or "Started")
+                    {
+                        <form method="post" asp-action="ReportOperation" class="form-inline">
+                            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="operationId" value="@o.OperationId" /><input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+                            <input name="hours" class="form-control form-control-sm mr-1" style="width:5rem" placeholder="Godziny" />
+                            <label class="mr-1"><input type="checkbox" name="isFinal" value="true" /> koniec</label>
+                            <button class="btn btn-sm btn-outline-primary">Zgłoś</button>
+                        </form>
+                    }
+                    </td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (Model.StatusCode is "Released" or "Started")
+    {
+        <form method="post" asp-action="ReportOutput" class="form-inline mb-3">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+            <input name="goodQty" class="form-control form-control-sm mr-1" style="width:6rem" placeholder="Dobre" />
+            <input name="scrapQty" class="form-control form-control-sm mr-1" style="width:6rem" placeholder="Braki" />
+            <input name="scrapReason" class="form-control form-control-sm mr-1" style="width:12rem" placeholder="Przyczyna braków" />
+            <button class="btn btn-sm btn-primary">Zgłoś wynik</button>
+        </form>
+    }
+    <h2 class="h5">Zgłoszenia</h2>
+    <table class="table table-sm">
+        <thead><tr><th>Data</th><th>Zgłoszenie</th><th>Autor</th><th>Stan</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Reports)
+        {
+            <tr><td>@r.Date.ToString("yyyy-MM-dd")</td><td>@r.Text</td><td>@r.Account</td><td>@(r.ReversalReason != null ? "odwrócone: " + r.ReversalReason : r.Status)</td>
+                <td>
+                @if (r.IsOutput && r.Pending)
+                {
+                    <form method="post" asp-action="DecideOutput" class="form-inline">
+                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="reportId" value="@r.Id" />
+                        <input name="reason" class="form-control form-control-sm mr-1" style="width:8rem" placeholder="Powód (odrzucenie)" />
+                        <label class="mr-1"><input type="checkbox" name="acceptSurplus" value="true" /> nadwyżka</label>
+                        <button name="approve" value="true" class="btn btn-sm btn-success mr-1">Zatwierdź</button><button name="approve" value="false" class="btn btn-sm btn-outline-danger">Odrzuć</button>
+                    </form>
+                }
+                else if (r.ReversalReason == null && (!r.IsOutput || r.Approved) && Model.StatusCode is "Released" or "Started")
+                {
+                    <form method="post" asp-action="ReverseReport" class="form-inline">
+                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="reportId" value="@r.Id" /><input type="hidden" name="isOutput" value="@(r.IsOutput ? "true" : "false")" />
+                        <input name="reason" class="form-control form-control-sm mr-1" style="width:8rem" placeholder="Powód" /><button class="btn btn-sm btn-outline-danger">Odwróć</button>
+                    </form>
+                }
+                </td></tr>
+        }
+        </tbody>
+    </table>
     <h2 class="h5">Komponenty</h2>
     <table class="table table-sm">
         <thead><tr><th>Lp.</th><th>Kartoteka</th><th class="text-right">Wymagana ilość</th></tr></thead>
@@ -34,7 +101,18 @@
     {
         <form method="post" asp-action="Release" class="d-inline-block"><input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><button class="btn btn-success">Zwolnij do produkcji</button></form>
     }
-    @if (Model.StatusCode is "Created" or "Planned" or "Released")
+    @if (Model.StatusCode == "Started")
+    {
+        <form method="post" asp-action="Complete" class="d-inline-block">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" />
+            <input name="reason" class="form-control form-control-sm d-inline-block" style="width:14rem" placeholder="Powód (przy niedoborze)" /><button class="btn btn-sm btn-success">Zgłoś zakończenie</button>
+        </form>
+    }
+    @if (Model.StatusCode == "Completed")
+    {
+        <form method="post" asp-action="Close" class="d-inline-block"><input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><button class="btn btn-secondary">Zamknij zlecenie</button></form>
+    }
+    @if (Model.StatusCode is "Created" or "Planned" or "Released" or "Started")
     {
         <form method="post" asp-action="Cancel" class="d-inline-block">
             <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" />

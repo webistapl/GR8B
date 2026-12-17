@@ -17,13 +17,17 @@ public class ProductionOrdersController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IProductionService _service;
+    private readonly IProductionExecutionService _execution;
+    private readonly IOperationRightService _rights;
     private readonly IUserContextService _userContext;
     private readonly ICompanyContext _company;
 
-    public ProductionOrdersController(AppDbContext db, IProductionService service, IUserContextService userContext, ICompanyContext company)
+    public ProductionOrdersController(AppDbContext db, IProductionService service, IProductionExecutionService execution, IOperationRightService rights, IUserContextService userContext, ICompanyContext company)
     {
         _db = db;
         _service = service;
+        _execution = execution;
+        _rights = rights;
         _userContext = userContext;
         _company = company;
     }
@@ -87,6 +91,54 @@ public class ProductionOrdersController : Controller
 
     [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionPlan)]
     public Task<IActionResult> Cancel(long id, uint version, string? reason) => ActAsync(id, ProductionAction.Cancel, version, reason);
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionApprove)]
+    public Task<IActionResult> Complete(long id, uint version, string? reason) => ActAsync(id, ProductionAction.Complete, version, reason);
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionApprove)]
+    public Task<IActionResult> Close(long id, uint version) => ActAsync(id, ProductionAction.Close, version, null);
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionReport)]
+    public async Task<IActionResult> ReportOperation(long id, long operationId, decimal? hours, DateOnly? reportDate, bool isFinal, string? notes, Guid requestKey)
+        => await ExecAsync(id, hours == null
+            ? new ProductionResult(WorkOrderOutcome.Invalid, null, null, new[] { "Podaj godziny." })
+            : await _execution.ReportOperationAsync(new ReportOperationCommand(await _company.CodeAsync(), id, operationId, reportDate ?? Today(), hours.Value, isFinal, notes, requestKey,
+                await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionReport)]
+    public async Task<IActionResult> ReportOutput(long id, decimal? goodQty, decimal? scrapQty, string? scrapReason, DateOnly? reportDate, string? notes, Guid requestKey)
+        => await ExecAsync(id, await _execution.ReportOutputAsync(new ReportOutputCommand(await _company.CodeAsync(), id, reportDate ?? Today(), goodQty ?? 0m, scrapQty ?? 0m, scrapReason, notes, requestKey,
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
+
+    /// <summary>Decyzja kierownika o wyniku. Przyjęcie nadwyżki ponad zlecenie wymaga dodatkowo prawa Production.Surplus.</summary>
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionApprove)]
+    public async Task<IActionResult> DecideOutput(long id, long reportId, bool approve, bool acceptSurplus, string? reason)
+    {
+        var code = await _company.CodeAsync();
+        var actor = _userContext.RequireActor();
+        if (acceptSurplus && !await _rights.HasAsync(actor.AccountId, code, OperationRights.ProductionSurplus, HttpContext.RequestAborted))
+            return StatusCode(StatusCodes.Status403Forbidden);
+        return await ExecAsync(id, await _execution.DecideOutputAsync(new DecideOutputCommand(code, reportId, approve, acceptSurplus, reason,
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), actor.AccountId), HttpContext.RequestAborted));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.ProductionReverse)]
+    public async Task<IActionResult> ReverseReport(long id, long reportId, bool isOutput, string? reason)
+        => await ExecAsync(id, await _execution.ReverseAsync(new ReverseProductionReportCommand(await _company.CodeAsync(), reportId, isOutput, reason,
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
+
+    private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private async Task<IActionResult> ExecAsync(long id, ProductionResult result)
+    {
+        if (result.Success) return RedirectToAction(nameof(Details), new { id });
+        if (result.Outcome == WorkOrderOutcome.NotFound) return NotFound();
+        _db.ChangeTracker.Clear();
+        var vm = await DetailsAsync(id, result.Errors);
+        if (vm == null) return NotFound();
+        Response.StatusCode = StatusFor(result.Outcome);
+        return View("Details", vm);
+    }
 
     private async Task<IActionResult> ActAsync(long id, ProductionAction action, uint version, string? reason)
     {
@@ -161,7 +213,28 @@ public class ProductionOrdersController : Controller
             Responsible = await _db.Employees.AsNoTracking().Where(e => e.RecId == o.ResponsibleEmployeeId).Select(e => e.FirstName + " " + e.LastName).FirstOrDefaultAsync() ?? "",
             Operations = o.Operations.OrderBy(x => x.OperationNo).Select(x => (x.OperationNo, x.Name, x.PlannedHours)).ToList(),
             Components = o.Components.OrderBy(x => x.LineNo).Select(x => (x.LineNo, items.GetValueOrDefault(x.ItemId, ""), units.GetValueOrDefault(x.UnitId, ""), x.QtyRequired)).ToList(),
-            History = history, Errors = errors
+            History = history, Errors = errors, Summary = await _execution.SummaryAsync(code, id), Reports = await ReportRowsAsync(id)
         };
+    }
+
+    private async Task<IReadOnlyList<ProductionReportRowVM>> ReportRowsAsync(long id)
+    {
+        var ops = await _db.ProductionOperationReports.AsNoTracking().Where(r => r.ProductionOrderRecId == id).ToListAsync();
+        var opNames = await _db.ProductionOrderOperations.AsNoTracking().Where(o => o.ProductionOrderRecId == id).ToDictionaryAsync(o => o.RecId, o => o.OperationNo + " " + o.Name);
+        var outs = await _db.ProductionOutputReports.AsNoTracking().Where(r => r.ProductionOrderRecId == id).ToListAsync();
+        var reversed = await _db.ProductionReportReversals.AsNoTracking().Where(v => v.OperationReportRecId != null || v.OutputReportRecId != null).Select(v => new { v.OperationReportRecId, v.OutputReportRecId, v.Reason }).ToListAsync();
+        var rows = ops.Select(r => new ProductionReportRowVM
+        {
+            Id = r.RecId, IsOutput = false, Date = r.ReportDate, Account = r.ReportedByAccount, Moment = r.ReportedDateTime,
+            Text = $"operacja {opNames.GetValueOrDefault(r.OperationRecId, "")}: {r.Hours:0.##} godz.{(r.IsFinal ? ", zakończona" : "")}", Status = "Zgłoszone",
+            ReversalReason = reversed.FirstOrDefault(v => v.OperationReportRecId == r.RecId)?.Reason
+        }).Concat(outs.Select(r => new ProductionReportRowVM
+        {
+            Id = r.RecId, IsOutput = true, Date = r.ReportDate, Account = r.ReportedByAccount, Moment = r.ReportedDateTime,
+            Text = $"wynik: dobre {r.GoodQty:0.####}, braki {r.ScrapQty:0.####}{(r.ScrapReason != null ? " (" + r.ScrapReason + ")" : "")}{(r.SurplusQty > 0 ? ", nadwyżka " + r.SurplusQty.ToString("0.####") : "")}",
+            Status = ProductionReportStatuses.Label(r.Status) + (r.DecidedByAccount != null ? $" ({r.DecidedByAccount})" : ""), Pending = r.Status == ProductionReportStatuses.Reported, Approved = r.Status == ProductionReportStatuses.Approved,
+            ReversalReason = reversed.FirstOrDefault(v => v.OutputReportRecId == r.RecId)?.Reason
+        }));
+        return rows.OrderBy(r => r.Moment).ToList();
     }
 }

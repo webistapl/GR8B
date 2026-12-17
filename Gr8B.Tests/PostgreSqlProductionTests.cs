@@ -14,11 +14,11 @@ using static Gr8B.Tests.PostgreSqlWorkOrderTests;
 namespace Gr8B.Tests;
 
 /// <summary>US-024 / TSK-047, TSK-048: planowanie produkcji wyrobu w projekcie.</summary>
-public class PostgreSqlProductionTests
+public partial class PostgreSqlProductionTests
 {
     private const string Pwd = "Tests-Passw0rd!";
 
-    private sealed record Prod(Setup S, long Comp1, long Comp2);
+    internal sealed record Prod(Setup S, long Comp1, long Comp2);
 
     private static async Task<long> CloneItemAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, long source, string code)
     {
@@ -30,7 +30,7 @@ public class PostgreSqlProductionTests
         return item.RecId;
     }
 
-    private static async Task<Prod> SetupProdAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task<Prod> SetupProdAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         var s = await SetupAsync2(db);
         await using (var app = db.NewApp())
@@ -250,7 +250,7 @@ public class PostgreSqlProductionTests
             catch (PostgresException ex) { return ex.ConstraintName ?? ex.MessageText; }
         }
         Assert.Equal("CK_ProductionOrder_Qty", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Qty\" = 0 WHERE \"RecId\" = {order}"));
-        Assert.Equal("CK_ProductionOrder_Status", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Status\" = 'Started' WHERE \"RecId\" = {order}"));
+        Assert.Equal("CK_ProductionOrder_Status", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Status\" = 'Bogus' WHERE \"RecId\" = {order}"));
         Assert.Equal("CK_ProductionOrder_Reason", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Status\" = 'Cancelled' WHERE \"RecId\" = {order}"));
         Assert.Equal("FK_ProductionOrder_SalesOrderLine", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"SalesOrderLineRecId\" = 999999 WHERE \"RecId\" = {order}"));
         Assert.Equal("FK_ProductionOrder_Project", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"DataAreaId\" = 'DEV2' WHERE \"RecId\" = {order}"));
