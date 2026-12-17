@@ -54,6 +54,10 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<SettlementDraftLine> SettlementDraftLines { get; set; }
 
+    public virtual DbSet<WorkOrder> WorkOrders { get; set; }
+
+    public virtual DbSet<WorkOrderStatusChange> WorkOrderStatusChanges { get; set; }
+
     public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
 
     public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }

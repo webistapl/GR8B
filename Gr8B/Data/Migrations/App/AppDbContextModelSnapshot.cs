@@ -6622,6 +6622,171 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("WorkCenterResource", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.WorkOrder", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("CreatedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("PlannedEnd")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("PlannedHours")
+                        .HasColumnType("numeric(9, 2)");
+
+                    b.Property<DateOnly>("PlannedStart")
+                        .HasColumnType("date");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ResponsibleEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("SalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("WorkOrderNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_WorkOrder_DataAreaId_RecId");
+
+                    b.HasIndex("ResponsibleEmployeeId");
+
+                    b.HasIndex("SalesOrderLineRecId");
+
+                    b.HasIndex("DataAreaId", "ProjectRecId");
+
+                    b.HasIndex(new[] { "ProjectRecId" }, "IX_WorkOrder_Project");
+
+                    b.HasIndex(new[] { "DataAreaId", "WorkOrderNo" }, "UQ_WorkOrder_Company_No")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "DataAreaId", "RequestKey" }, "UQ_WorkOrder_Company_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("WorkOrder", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkOrder_Dates", "\"PlannedEnd\" >= \"PlannedStart\"");
+
+                            t.HasCheckConstraint("CK_WorkOrder_Hours", "\"PlannedHours\" IS NULL OR \"PlannedHours\" >= 0");
+
+                            t.HasCheckConstraint("CK_WorkOrder_Reason", "\"Status\" NOT IN ('OnHold','Cancelled') OR COALESCE(length(btrim(\"StatusReason\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_WorkOrder_Status", "\"Status\" IN ('Draft','Released','OnHold','Closed','Cancelled')");
+
+                            t.HasCheckConstraint("CK_WorkOrder_Text", "COALESCE(length(btrim(\"Name\")),0) > 0 AND COALESCE(length(btrim(\"Scope\")),0) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkOrderStatusChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ChangedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ChangedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("WorkOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "WorkOrderRecId" }, "IX_WorkOrderStatusChange_WorkOrder");
+
+                    b.ToTable("WorkOrderStatusChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkOrderStatusChange_Action", "\"Action\" IN ('Create','Release','Hold','Resume','Cancel','Close')");
+
+                            t.HasCheckConstraint("CK_WorkOrderStatusChange_Reason", "\"Action\" NOT IN ('Hold','Cancel') OR COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.CompanyMembership", b =>
                 {
                     b.HasOne("Gr8B.Models.Company", "Company")
@@ -7930,6 +8095,40 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_WorkCenterResource_WorkCenter");
 
                     b.Navigation("WorkCenter");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkOrder", b =>
+                {
+                    b.HasOne("Gr8B.Models.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsibleEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkOrder_Responsible");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_WorkOrder_SalesOrderLine");
+
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkOrder_Project");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkOrderStatusChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkOrderStatusChange_WorkOrder");
                 });
 
             modelBuilder.Entity("Gr8B.Models.AttachmentCategory", b =>

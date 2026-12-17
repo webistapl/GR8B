@@ -1,0 +1,17 @@
+@model IReadOnlyList<Gr8B.ViewModels.WorkOrderRowVM>
+@{ ViewData["Title"] = "Zlecenia pracy"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Zlecenia pracy</h1>
+    <table class="table table-sm">
+        <thead><tr><th>Numer</th><th>Zadanie</th><th>Projekt</th><th>Odpowiedzialny</th><th>Termin</th><th>Stan</th></tr></thead>
+        <tbody>
+        @foreach (var w in Model)
+        {
+            <tr><td><a asp-action="Details" asp-route-id="@w.Id">@w.No</a></td><td>@w.Name</td><td>@w.Project</td><td>@w.Responsible</td>
+                <td>@w.PlannedStart.ToString("yyyy-MM-dd") &ndash; @w.PlannedEnd.ToString("yyyy-MM-dd")</td><td>@w.Status</td></tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.Count == 0) { <p class="text-muted">Brak zleceń pracy.</p> }
+    <a asp-action="Create" class="btn btn-primary">Nowe zlecenie pracy</a>
+</div>
