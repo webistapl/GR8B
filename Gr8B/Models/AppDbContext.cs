@@ -69,6 +69,8 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
     public virtual DbSet<PurchOrderConfirmationLine> PurchOrderConfirmationLines { get; set; }
 
     public virtual DbSet<PurchOrderChange> PurchOrderChanges { get; set; }
+    public virtual DbSet<PurchOrderReceipt> PurchOrderReceipts { get; set; }
+    public virtual DbSet<PurchOrderReceiptReversal> PurchOrderReceiptReversals { get; set; }
 
     public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
 

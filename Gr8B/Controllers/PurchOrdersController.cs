@@ -17,13 +17,15 @@ public class PurchOrdersController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IPurchaseOrderService _service;
+    private readonly IPurchaseReceiptService _receipts;
     private readonly IUserContextService _userContext;
     private readonly ICompanyContext _company;
 
-    public PurchOrdersController(AppDbContext db, IPurchaseOrderService service, IUserContextService userContext, ICompanyContext company)
+    public PurchOrdersController(AppDbContext db, IPurchaseOrderService service, IPurchaseReceiptService receipts, IUserContextService userContext, ICompanyContext company)
     {
         _db = db;
         _service = service;
+        _receipts = receipts;
         _userContext = userContext;
         _company = company;
     }
@@ -99,6 +101,28 @@ public class PurchOrdersController : Controller
     [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
     public async Task<IActionResult> CancelDraft(long id, uint version, string? reason)
         => await ActAsync(id, await _service.CancelDraftAsync(await ActionAsync(id, version, reason), HttpContext.RequestAborted));
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseReceiptRegister)]
+    public async Task<IActionResult> Receive(long id, long lineId, decimal? qty, DateOnly? receiptDate, Guid requestKey, string? documentRef, string? notes)
+        => await ActAsync(id, qty == null
+            ? new PurchaseResult(WorkOrderOutcome.Invalid, null, null, new[] { "Podaj ilość przyjęcia." })
+            : await _receipts.ReceiveAsync(new ReceivePurchaseCommand(await _company.CodeAsync(), id, lineId, qty.Value, receiptDate ?? DateOnly.FromDateTime(DateTime.UtcNow), requestKey,
+                documentRef, notes, await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseReceiptReverse)]
+    public async Task<IActionResult> ReverseReceipt(long id, long receiptId, string? reason)
+        => await ActAsync(id, await _receipts.ReverseAsync(new ReversePurchaseReceiptCommand(await _company.CodeAsync(), receiptId, reason,
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
+
+    /// <summary>Miary zakupów projektu: zobowiązanie, przyjęcie i (jeszcze nieobecne) rozliczenie rozdzielone; bez kosztu i marży.</summary>
+    [HttpGet]
+    public async Task<IActionResult> ProjectMeasures(long projectId)
+    {
+        var code = await _company.CodeAsync();
+        var project = await _db.ProjTables.AsNoTracking().InCompany(code).Where(p => p.RecId == projectId).Select(p => p.ProjId + " - " + p.ProjName).FirstOrDefaultAsync();
+        if (project == null) return NotFound();
+        return View(new PurchaseMeasuresVM { Project = project, Rows = await _receipts.MeasuresAsync(code, projectId, HttpContext.RequestAborted) });
+    }
 
     private async Task<PurchaseActionCommand> ActionAsync(long id, uint version, string? reason)
         => new(await _company.CodeAsync(), id, version, reason, await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId);
@@ -176,8 +200,14 @@ public class PurchOrdersController : Controller
             .Select(l => new { l.RecId, Label = l.SalesOrder.SalesOrderId + " / poz. " + l.LineNumber }).ToDictionaryAsync(l => l.RecId, l => l.Label);
         var confirmations = await _db.PurchOrderConfirmations.AsNoTracking().Where(c => c.PurchOrderRecId == id).OrderBy(c => c.VersionNo).ToListAsync();
         var changes = await _db.PurchOrderChanges.AsNoTracking().Where(c => c.PurchOrderRecId == id).OrderBy(c => c.RecId).ToListAsync();
+        var receipts = await _db.PurchOrderReceipts.AsNoTracking().Where(r => r.PurchOrderRecId == id).OrderBy(r => r.RecId).ToListAsync();
+        var receiptIds = receipts.Select(r => r.RecId).ToList();
+        var reversals = await _db.PurchOrderReceiptReversals.AsNoTracking().Where(r => receiptIds.Contains(r.ReceiptRecId)).ToDictionaryAsync(r => r.ReceiptRecId);
+        var lineNumbers = o.Lines.ToDictionary(l => l.RecId, l => l.LineNumber);
         var history = confirmations.Select(c => (c.ConfirmedDateTime, $"potwierdzenie v{c.VersionNo}: {c.TotalAmount:0.00} (data {c.ConfirmationDate:yyyy-MM-dd}, {c.ConfirmedByAccount})"))
             .Concat(changes.Select(c => (c.ChangedDateTime, $"{c.Action}{(c.Qty != null ? " " + c.Qty.Value.ToString("0.####") : "")}: {c.Reason} ({c.ChangedByAccount})")))
+            .Concat(receipts.Select(r => (r.ReceivedDateTime, $"przyjęcie poz. {lineNumbers.GetValueOrDefault(r.PurchOrderLineRecId)}: {r.Qty:0.####} (data {r.ReceiptDate:yyyy-MM-dd}{(r.DocumentRef != null ? ", dok. " + r.DocumentRef : "")}, {r.ReceivedByAccount})")))
+            .Concat(reversals.Values.Select(r => (r.ReversedDateTime, $"odwrócenie przyjęcia #{r.ReceiptRecId}: {r.Reason} ({r.ReversedByAccount})")))
             .OrderBy(x => x.Item1).Select(x => $"{x.Item1:yyyy-MM-dd HH:mm} UTC, {x.Item2}").ToList();
         return new PurchaseOrderDetailsVM
         {
@@ -186,6 +216,11 @@ public class PurchOrdersController : Controller
             Project = await _db.ProjTables.AsNoTracking().Where(p => p.RecId == o.ProjId).Select(p => p.ProjId + " - " + p.ProjName).FirstOrDefaultAsync() ?? "",
             Currency = await _db.CurrencyTables.AsNoTracking().Where(c => c.RecId == o.CurrencyCode).Select(c => c.CurrencyCode).FirstOrDefaultAsync() ?? "",
             Total = o.Lines.Sum(l => l.TotalAmount), ConfirmedVersions = confirmations.Count, History = history, Errors = errors,
+            Receipts = receipts.Select(r => new PurchaseReceiptRowVM
+            {
+                Id = r.RecId, LineNo = lineNumbers.GetValueOrDefault(r.PurchOrderLineRecId), Qty = r.Qty, Date = r.ReceiptDate, DocumentRef = r.DocumentRef, Account = r.ReceivedByAccount,
+                Reversed = reversals.ContainsKey(r.RecId)
+            }).ToList(),
             Lines = o.Lines.OrderBy(l => l.LineNumber).Select(l => new PurchaseLineRowVM
             {
                 Id = l.RecId, No = l.LineNumber, Item = items.GetValueOrDefault(l.ItemId, ""), Unit = units.GetValueOrDefault(l.Unit ?? 0, ""), Qty = l.QtyOrdered ?? 0m,

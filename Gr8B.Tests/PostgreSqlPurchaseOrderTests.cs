@@ -13,7 +13,7 @@ using static Gr8B.Tests.PostgreSqlWorkOrderTests;
 namespace Gr8B.Tests;
 
 /// <summary>US-022 / TSK-043, TSK-044: zamówienia zakupu projektu — relacje, zapotrzebowanie, potwierdzenie i ochrona historii.</summary>
-public class PostgreSqlPurchaseOrderTests
+public partial class PostgreSqlPurchaseOrderTests
 {
     private const string Pwd = "Tests-Passw0rd!";
 

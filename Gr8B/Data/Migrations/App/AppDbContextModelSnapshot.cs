@@ -4113,6 +4113,118 @@ namespace Gr8B.Data.Migrations.App
                         });
                 });
 
+            modelBuilder.Entity("Gr8B.Models.PurchOrderReceipt", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("DocumentRef")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("PurchOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PurchOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<DateOnly>("ReceiptDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReceivedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ReceivedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReceivedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_PurchOrderReceipt_Company_RecId");
+
+                    b.HasIndex("DataAreaId", "PurchOrderRecId");
+
+                    b.HasIndex(new[] { "PurchOrderLineRecId" }, "IX_PurchOrderReceipt_Line");
+
+                    b.HasIndex(new[] { "PurchOrderRecId", "RequestKey" }, "UQ_PurchOrderReceipt_Order_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("PurchOrderReceipt", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderReceipt_Qty", "\"Qty\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderReceiptReversal", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("ReceiptRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReversedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ReversedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReversedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "ReceiptRecId");
+
+                    b.HasIndex(new[] { "ReceiptRecId" }, "UQ_PurchOrderReceiptReversal_Receipt")
+                        .IsUnique();
+
+                    b.ToTable("PurchOrderReceiptReversal", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderReceiptReversal_Reason", "COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.RiskLevel", b =>
                 {
                     b.Property<long>("RecId")
@@ -7847,6 +7959,35 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_PurchOrderLine_Unit");
 
                     b.Navigation("PurchOrder");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderReceipt", b =>
+                {
+                    b.HasOne("Gr8B.Models.PurchOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderReceipt_Line");
+
+                    b.HasOne("Gr8B.Models.PurchOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "PurchOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderReceipt_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderReceiptReversal", b =>
+                {
+                    b.HasOne("Gr8B.Models.PurchOrderReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ReceiptRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderReceiptReversal_Receipt");
                 });
 
             modelBuilder.Entity("Gr8B.Models.RouteOperation", b =>

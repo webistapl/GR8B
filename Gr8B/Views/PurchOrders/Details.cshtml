@@ -22,6 +22,15 @@
             <tr><td>@l.No</td><td>@l.Item (@l.Unit)</td><td class="text-right">@l.Qty.ToString("0.####")</td><td class="text-right">@l.Cancelled.ToString("0.####")</td><td class="text-right">@l.Received.ToString("0.####")</td>
                 <td class="text-right">@l.Price.ToString("0.00")</td><td class="text-right">@l.Total.ToString("0.00")</td><td>@l.Source</td>
                 <td>
+                @if (Model.StatusCode == 1 && l.Qty - l.Cancelled - l.Received > 0)
+                {
+                    <form method="post" asp-action="Receive" class="form-inline mb-1">
+                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="lineId" value="@l.Id" /><input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+                        <input name="qty" class="form-control form-control-sm mr-1" style="width:5rem" placeholder="Ilość" />
+                        <input name="documentRef" class="form-control form-control-sm mr-1" style="width:8rem" placeholder="Dokument" />
+                        <button class="btn btn-sm btn-outline-success">Przyjmij</button>
+                    </form>
+                }
                 @if (Model.StatusCode is 1 or 2 && l.Qty - l.Cancelled - l.Received > 0)
                 {
                     <form method="post" asp-action="CancelRemainder" class="form-inline">
@@ -59,6 +68,26 @@
         </form>
     }
     </div>
+    <h2 class="h5">Przyjęcia</h2>
+    <table class="table table-sm">
+        <thead><tr><th>Nr</th><th>Poz.</th><th class="text-right">Ilość</th><th>Data</th><th>Dokument</th><th>Przyjął</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Receipts)
+        {
+            <tr><td>@r.Id</td><td>@r.LineNo</td><td class="text-right">@r.Qty.ToString("0.####")</td><td>@r.Date.ToString("yyyy-MM-dd")</td><td>@r.DocumentRef</td><td>@r.Account</td>
+                <td>
+                @if (r.Reversed) { <span class="text-muted">odwrócone</span> }
+                else
+                {
+                    <form method="post" asp-action="ReverseReceipt" class="form-inline">
+                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="receiptId" value="@r.Id" />
+                        <input name="reason" class="form-control form-control-sm mr-1" style="width:10rem" placeholder="Powód" /><button class="btn btn-sm btn-outline-danger">Odwróć</button>
+                    </form>
+                }
+                </td></tr>
+        }
+        </tbody>
+    </table>
     <h2 class="h5">Historia</h2>
     <ul>@foreach (var h in Model.History) { <li>@h</li> }</ul>
     <a asp-action="Index" class="btn btn-link">Lista zamówień</a>

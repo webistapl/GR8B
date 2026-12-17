@@ -94,5 +94,23 @@ public class PurchaseOrderDetailsVM
     public int ConfirmedVersions { get; set; }
     public IReadOnlyList<PurchaseLineRowVM> Lines { get; set; } = Array.Empty<PurchaseLineRowVM>();
     public IReadOnlyList<string> History { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<PurchaseReceiptRowVM> Receipts { get; set; } = Array.Empty<PurchaseReceiptRowVM>();
     public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
+}
+
+public class PurchaseReceiptRowVM
+{
+    public long Id { get; set; }
+    public int LineNo { get; set; }
+    public decimal Qty { get; set; }
+    public DateOnly Date { get; set; }
+    public string? DocumentRef { get; set; }
+    public string Account { get; set; } = "";
+    public bool Reversed { get; set; }
+}
+
+public class PurchaseMeasuresVM
+{
+    public string Project { get; set; } = "";
+    public IReadOnlyList<Gr8B.Engine.PurchaseMeasureRow> Rows { get; set; } = Array.Empty<Gr8B.Engine.PurchaseMeasureRow>();
 }
