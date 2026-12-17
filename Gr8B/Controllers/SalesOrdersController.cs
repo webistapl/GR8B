@@ -29,6 +29,8 @@ namespace Gr8B.Controllers
         private readonly IUserContextService _userContext;
         private readonly Gr8B.Companies.ICompanyContext _company;
         private readonly ISalesOrderConfirmationService _confirmation;
+        private readonly ISalesOrderRevisionService _revision;
+        private readonly IOrderExecutionReader _execution;
 
         public SalesOrdersController(
             AppDbContext context,
@@ -37,9 +39,13 @@ namespace Gr8B.Controllers
             ILogger<SalesOrdersController> logger,
             IUserContextService userContext,
             Gr8B.Companies.ICompanyContext company,
-            ISalesOrderConfirmationService? confirmation = null)
+            ISalesOrderConfirmationService? confirmation = null,
+            ISalesOrderRevisionService? revision = null,
+            IOrderExecutionReader? execution = null)
         {
             _confirmation = confirmation!;
+            _revision = revision!;
+            _execution = execution ?? new NoExecutionReader();
             _company = company;
             _userContext = userContext;
             _context = context;
@@ -125,6 +131,19 @@ namespace Gr8B.Controllers
                     c.ConfirmationDate, c.VersionNo, c.ConfirmedByAccount,
                     ProjectNumber = _context.ProjTables.Where(p => p.RecId == c.ProjectRecId).Select(p => p.ProjId).FirstOrDefault()
                 }).FirstOrDefaultAsync();
+            ViewBag.IsConfirmed = await IsStatusAsync(header, OrderStatusCodes.Confirmed);
+            ViewBag.IsRevision = await IsStatusAsync(header, OrderStatusCodes.Revision);
+            ViewBag.OrderVersion = header.Version;
+            var lineIds = lines.Select(l => l.RecId).ToList();
+            var accepted = await _execution.AcceptedQtyAsync(lineIds, HttpContext.RequestAborted);
+            ViewBag.RemainderLines = await _context.SalesOrderLines.AsNoTracking()
+                .Where(l => l.SalesOrderId == id && l.SalesLineStatus != CancelledLineStatus).OrderBy(l => l.LineNumber)
+                .Select(l => new RemainderLineVM { LineId = l.RecId, LineNumber = l.LineNumber, Ordered = l.Qty, Cancelled = l.QtyCancelled, Version = l.Version }).ToListAsync();
+            foreach (var r in (List<RemainderLineVM>)ViewBag.RemainderLines) r.Accepted = accepted.GetValueOrDefault(r.LineId);
+            ViewBag.History = await _context.SalesOrderStatusChanges.AsNoTracking().Where(c => c.SalesOrderRecId == id)
+                .OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).Take(50).ToListAsync();
+            ViewBag.Cancellations = await _context.SalesOrderRemainderCancellations.AsNoTracking().Where(c => c.SalesOrderRecId == id)
+                .OrderByDescending(c => c.CancelledDateTime).Take(50).ToListAsync();
             ViewBag.Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemName)
                 .Select(i => new { i.RecId, Text = i.ItemId + " - " + i.ItemName }).ToListAsync();
 
@@ -348,14 +367,17 @@ namespace Gr8B.Controllers
             var order = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             if (order == null) return NotFound();
             if (!await IsEditableAsync(order))
-                return Conflict("Potwierdzić można tylko zamówienie robocze.");
+                return Conflict("Potwierdzić można tylko zamówienie robocze albo otwarte do zmiany warunków.");
+            var revision = await IsStatusAsync(order, OrderStatusCodes.Revision);
             var input = new OrderConfirmInput
             {
                 OrderId = order.RecId, Version = order.Version, RequestKey = Guid.NewGuid(),
                 ConfirmationDate = DateOnly.FromDateTime(DateTime.UtcNow), ProjectMode = order.ProjId != null ? "existing" : "new",
                 ExistingProjectId = order.ProjId, NewProjectPriorityId = await _context.ProjectPrioryties.Where(p => p.IsActive).OrderBy(p => p.RecId).Select(p => (long?)p.RecId).FirstOrDefaultAsync(), NewProjectName = "Projekt " + order.SalesOrderId, NewProjectManagerId = order.SalesRepId
             };
-            return View(await BuildConfirmVmAsync(order, input, Array.Empty<string>()));
+            var vmOut = await BuildConfirmVmAsync(order, input, Array.Empty<string>());
+            vmOut.IsRevision = revision;
+            return View(vmOut);
         }
 
         [HttpPost]
@@ -372,13 +394,14 @@ namespace Gr8B.Controllers
                 Response.StatusCode = StatusCodes.Status400BadRequest;
                 return View(vm);
             }
-            var useNew = input.ProjectMode == "new";
-            if (!useNew && input.ProjectMode != "existing")
+            var isRevision = await IsStatusAsync(order, OrderStatusCodes.Revision);
+            var useNew = !isRevision && input.ProjectMode == "new";
+            if (!isRevision && !useNew && input.ProjectMode != "existing")
                 return BadRequest("Nieprawidłowy wybór projektu.");
 
             var result = await _confirmation.ConfirmAsync(new ConfirmOrderCommand(
                 code, input.OrderId, input.Version, input.RequestKey, input.ConfirmationDate!.Value, input.Notes,
-                useNew ? null : input.ExistingProjectId,
+                useNew || isRevision ? null : input.ExistingProjectId,
                 useNew ? new ProjectDraft(input.NewProjectName, input.NewProjectManagerId, AsUtc(input.NewProjectStart?.ToDateTime(TimeOnly.MinValue)), AsUtc(input.NewProjectEnd?.ToDateTime(TimeOnly.MinValue)), input.NewProjectPriorityId) : null,
                 await GetCurrentEmployeeIdAsync(), _userContext.RequireActor().AccountId));
             if (result.Success)
@@ -387,6 +410,7 @@ namespace Gr8B.Controllers
             _context.ChangeTracker.Clear();
             var fresh = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == input.OrderId);
             var model = await BuildConfirmVmAsync(fresh ?? order, input, result.Errors);
+            model.IsRevision = isRevision;
             Response.StatusCode = result.Outcome switch
             {
                 ConfirmOutcome.Conflict => StatusCodes.Status409Conflict,
@@ -395,6 +419,39 @@ namespace Gr8B.Controllers
                 _ => StatusCodes.Status400BadRequest
             };
             return View(model);
+        }
+
+        private OrderActor CurrentActor(long employeeId) => new(employeeId, _userContext.RequireActor().AccountId);
+
+        // OP-02/OP-04 (TSK-027): zmiana potwierdzonych warunków i anulowanie reszty to jawne akcje z powodem, nie edycja stanu.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesOrderConfirm)]
+        public async Task<IActionResult> Reopen(long id, uint version, string? reason)
+            => await ActionResultAsync(id, await _revision.ReopenAsync(await _company.CodeAsync(), id, version, reason, CurrentActor(await GetCurrentEmployeeIdAsync())));
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesOrderConfirm)]
+        public async Task<IActionResult> RevertRevision(long id, uint version, string? reason)
+            => await ActionResultAsync(id, await _revision.RevertRevisionAsync(await _company.CodeAsync(), id, version, reason, CurrentActor(await GetCurrentEmployeeIdAsync())));
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesOrderConfirm)]
+        public async Task<IActionResult> CancelRemainder(long id, long lineId, uint lineVersion, decimal qty, string? reason)
+            => await ActionResultAsync(id, await _revision.CancelRemainderAsync(await _company.CodeAsync(), id, lineId, lineVersion, qty, reason, CurrentActor(await GetCurrentEmployeeIdAsync())));
+
+        private async Task<IActionResult> ActionResultAsync(long id, OrderActionResult result)
+        {
+            await Task.CompletedTask;
+            return result.Outcome switch
+            {
+                OrderActionOutcome.Done => RedirectToAction(nameof(Details), new { id }),
+                OrderActionOutcome.NotFound => NotFound(string.Join(" ", result.Errors)),
+                OrderActionOutcome.Conflict => Conflict(string.Join(" ", result.Errors)),
+                _ => BadRequest(string.Join(" ", result.Errors))
+            };
         }
 
         private async Task<OrderConfirmVM> BuildConfirmVmAsync(SalesOrder order, OrderConfirmInput input, IReadOnlyList<string> errors)
@@ -449,7 +506,8 @@ namespace Gr8B.Controllers
         {
             var salesOrder = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
             if (salesOrder == null) return NotFound();
-            if (!await IsEditableAsync(salesOrder)) return Conflict(LockedMessage);
+            if (!await IsEditableAsync(salesOrder) || await _context.SalesOrderConfirmations.AnyAsync(c => c.SalesOrderRecId == id))
+                return Conflict(LockedMessage);
             if (salesOrder.Version != version)
                 return Conflict("Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i sprawdź je przed usunięciem.");
 
@@ -531,7 +589,11 @@ namespace Gr8B.Controllers
 
         /// <summary>Pozycje można zmieniać tylko w zamówieniu roboczym (status domyślny); dalsze stany obsługują osobne zadania.</summary>
         private async Task<bool> IsEditableAsync(SalesOrder order)
-            => await _context.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.IsDefault);
+            => await _context.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus
+                && (s.IsDefault || s.StatusCode == OrderStatusCodes.Revision));
+
+        private async Task<bool> IsStatusAsync(SalesOrder order, string code)
+            => await _context.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.StatusCode == code);
 
         private static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage)
             => decimal.Round(qty * price * (1 - discountPercentage / 100m), 2, MidpointRounding.AwayFromZero);
@@ -634,6 +696,9 @@ namespace Gr8B.Controllers
                 return Conflict(new { error = "Pozycja jest anulowana i nie można jej zmieniać." });
             if (entity.Version != dto.Version)
                 return Conflict(new { error = LineConflictMessage });
+            var done = (await _execution.AcceptedQtyAsync(new[] { entity.RecId }, HttpContext.RequestAborted)).GetValueOrDefault(entity.RecId);
+            if (dto.Qty < done + entity.QtyCancelled)
+                return Conflict(new { error = $"Ilość nie może spaść poniżej wykonania ({done:0.####}) i anulowanej reszty ({entity.QtyCancelled:0.####})." });
 
             _context.Entry(entity).Property(l => l.Version).OriginalValue = dto.Version;
             entity.Qty = dto.Qty;
@@ -672,6 +737,8 @@ namespace Gr8B.Controllers
                 return Conflict(new { error = "Pozycje można anulować tylko w zamówieniu roboczym." });
             if (entity.SalesLineStatus == CancelledLineStatus)
                 return Conflict(new { error = "Pozycja jest już anulowana." });
+            if ((await _execution.AcceptedQtyAsync(new[] { entity.RecId }, HttpContext.RequestAborted)).GetValueOrDefault(entity.RecId) > 0)
+                return Conflict(new { error = "Pozycja ma zaakceptowane wykonanie; można anulować tylko niewykonaną resztę (OP-04)." });
             if (entity.Version != version)
                 return Conflict(new { error = LineConflictMessage });
 

@@ -31,15 +31,17 @@ public interface ISalesOrderConfirmationService
 /// </summary>
 public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationService
 {
-    public const string ConfirmedStatusCode = "CONFIRMED";
+    public const string ConfirmedStatusCode = OrderStatusCodes.Confirmed;
     public const int CancelledLineStatus = 7;
 
     private readonly AppDbContext _db;
     private readonly INumberSequenceService _numbers;
     private readonly IFinanceProfileGate _gate;
+    private readonly IOrderExecutionReader _execution;
 
-    public SalesOrderConfirmationService(AppDbContext db, INumberSequenceService numbers, IFinanceProfileGate gate)
+    public SalesOrderConfirmationService(AppDbContext db, INumberSequenceService numbers, IFinanceProfileGate gate, IOrderExecutionReader? execution = null)
     {
+        _execution = execution ?? new NoExecutionReader();
         _db = db;
         _numbers = numbers;
         _gate = gate;
@@ -57,18 +59,25 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         if (order == null)
             return Fail(ConfirmOutcome.NotFound, "Zamówienie nie istnieje w tej spółce.");
 
-        var previous = await FindByKeyAsync(order.RecId, cmd.RequestKey, ct);
-        if (previous != null)
-            return new(ConfirmOutcome.Repeated, previous.RecId, previous.ProjectRecId, Array.Empty<string>());
+        var repeated = await FindByKeyAsync(order.RecId, cmd.RequestKey, ct);
+        if (repeated != null)
+            return new(ConfirmOutcome.Repeated, repeated.RecId, repeated.ProjectRecId, Array.Empty<string>());
 
         var confirmed = await _db.SalesOrderStatuses.AsNoTracking()
-            .Where(s => s.StatusCode == ConfirmedStatusCode && s.IsActive).Select(s => (long?)s.RecId).FirstOrDefaultAsync(ct);
+            .Where(s => s.StatusCode == OrderStatusCodes.Confirmed && s.IsActive).Select(s => (long?)s.RecId).FirstOrDefaultAsync(ct);
         if (confirmed == null)
             return Fail(ConfirmOutcome.Invalid, $"Brak aktywnego stanu zamówienia {ConfirmedStatusCode} w słowniku.");
         if (order.SalesOrderStatus == confirmed)
-            return Fail(ConfirmOutcome.Conflict, "Zamówienie jest już potwierdzone. Zmiana warunków wymaga osobnej operacji nowej wersji.");
-        if (!await _db.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.IsDefault, ct))
-            return Fail(ConfirmOutcome.Invalid, "Potwierdzić można tylko zamówienie robocze.");
+            return Fail(ConfirmOutcome.Conflict, "Zamówienie jest już potwierdzone. Zmiana warunków wymaga otwarcia nowej wersji.");
+        var fromStatus = order.SalesOrderStatus;
+        var isDraft = await _db.SalesOrderStatuses.AnyAsync(s => s.RecId == fromStatus && s.IsDefault, ct);
+        var isRevision = await _db.SalesOrderStatuses.AnyAsync(s => s.RecId == fromStatus && s.StatusCode == OrderStatusCodes.Revision, ct);
+        var last = await _db.SalesOrderConfirmations.AsNoTracking().Where(c => c.SalesOrderRecId == order.RecId)
+            .OrderByDescending(c => c.VersionNo).FirstOrDefaultAsync(ct);
+        if (!isDraft && !isRevision)
+            return Fail(ConfirmOutcome.Invalid, "Potwierdzić można tylko zamówienie robocze albo otwarte do zmiany warunków.");
+        if (isRevision != (last != null))
+            return Fail(ConfirmOutcome.Invalid, "Stan zamówienia jest niespójny z dziennikiem potwierdzeń.");
 
         var gate = await _gate.RejectionAsync(cmd.DataAreaId, ct);
         if (gate != null)
@@ -104,13 +113,16 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
                 errors.Add(label + "kwota nie zgadza się z ilością, ceną i rabatem. Zapisz pozycję ponownie.");
         }
 
-        await ValidateProjectChoiceAsync(cmd, order, errors, ct);
+        if (isRevision)
+            await ValidateRevisionAsync(order, last!, lines, errors, ct);
+        else
+            await ValidateProjectChoiceAsync(cmd, order, errors, ct);
         if (errors.Count > 0)
             return new(ConfirmOutcome.Invalid, null, null, errors);
 
         // Numer projektu jest rezerwowany dopiero po walidacji; luki w numeracji są dopuszczalne (kontrakt numeracji).
         string? newProjectNumber = null;
-        if (cmd.NewProject != null)
+        if (!isRevision && cmd.NewProject != null)
         {
             try
             {
@@ -126,8 +138,10 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         try
         {
             long projectId;
-            var created = cmd.NewProject != null;
-            if (created)
+            var created = !isRevision && cmd.NewProject != null;
+            if (isRevision)
+                projectId = last!.ProjectRecId;
+            else if (created)
             {
                 var draft = cmd.NewProject!;
                 var project = new ProjTable
@@ -148,7 +162,7 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             var total = lines.Sum(l => l.TotalLineAmount ?? 0m);
             var confirmation = new SalesOrderConfirmation
             {
-                DataAreaId = cmd.DataAreaId, SalesOrderRecId = order.RecId, VersionNo = 1, RequestKey = cmd.RequestKey,
+                DataAreaId = cmd.DataAreaId, SalesOrderRecId = order.RecId, VersionNo = (last?.VersionNo ?? 0) + 1, RequestKey = cmd.RequestKey,
                 ConfirmationDate = cmd.ConfirmationDate, ConfirmedDateTime = now, ConfirmedByEmployeeId = cmd.EmployeeId,
                 ConfirmedByAccount = cmd.Account, ProjectRecId = projectId, ProjectCreated = created, CustId = order.CustId!.Value,
                 CurrencyCode = order.CurrencyCode!.Value, TotalAmount = total, SalesOrderNumber = order.SalesOrderId,
@@ -162,6 +176,12 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
                 }).ToList()
             };
             _db.SalesOrderConfirmations.Add(confirmation);
+            _db.SalesOrderStatusChanges.Add(new SalesOrderStatusChange
+            {
+                DataAreaId = cmd.DataAreaId, SalesOrderRecId = order.RecId, Action = isRevision ? "Reconfirm" : "Confirm",
+                FromStatus = fromStatus, ToStatus = confirmed.Value, Reason = string.IsNullOrWhiteSpace(cmd.Notes) ? null : cmd.Notes.Trim(),
+                ActorAccount = cmd.Account, ActorEmployeeId = cmd.EmployeeId, ChangedDateTime = now
+            });
 
             // Wersja z formularza jest wartością oryginalną: równoległa zmiana lub potwierdzenie kończy się konfliktem.
             _db.Entry(order).Property(o => o.Version).OriginalValue = cmd.Version;
@@ -183,6 +203,30 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             if (winner != null)
                 return new(ConfirmOutcome.Repeated, winner.RecId, winner.ProjectRecId, Array.Empty<string>());
             return Fail(ConfirmOutcome.Conflict, "Zamówienie zostało zmienione lub potwierdzone przez inną osobę. Odśwież stronę i sprawdź je ponownie.");
+        }
+    }
+
+    /// <summary>
+    /// Nowa wersja potwierdzenia: ten sam klient i projekt co w poprzedniej wersji, a ilości nie spadają poniżej
+    /// zaakceptowanego wykonania i anulowanej reszty. Pozycja z wykonaniem nie może zostać anulowana.
+    /// </summary>
+    private async Task ValidateRevisionAsync(SalesOrder order, SalesOrderConfirmation last, List<SalesOrderLine> activeLines, List<string> errors, CancellationToken ct)
+    {
+        if (order.CustId != last.CustId) errors.Add("Nie można zmienić klienta potwierdzonego zamówienia.");
+        if (order.ProjId != last.ProjectRecId) errors.Add("Nie można zmienić projektu potwierdzonego zamówienia.");
+        var all = await _db.SalesOrderLines.AsNoTracking().Where(l => l.SalesOrderId == order.RecId).ToListAsync(ct);
+        var accepted = await _execution.AcceptedQtyAsync(all.Select(l => l.RecId).ToList(), ct);
+        if (order.CurrencyCode != last.CurrencyCode && accepted.Values.Any(q => q > 0))
+            errors.Add("Nie można zmienić waluty zamówienia, które ma zaakceptowane wykonanie.");
+        foreach (var l in all)
+        {
+            var done = accepted.GetValueOrDefault(l.RecId);
+            if (l.SalesLineStatus == CancelledLineStatus)
+            {
+                if (done > 0) errors.Add($"Pozycja {l.LineNumber}: nie można anulować pozycji z zaakceptowanym wykonaniem ({done:0.####}).");
+            }
+            else if (l.Qty < done + l.QtyCancelled)
+                errors.Add($"Pozycja {l.LineNumber}: ilość {l.Qty:0.####} jest mniejsza niż wykonanie {done:0.####} i anulowana reszta {l.QtyCancelled:0.####}.");
         }
     }
 

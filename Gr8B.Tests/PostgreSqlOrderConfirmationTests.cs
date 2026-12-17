@@ -19,7 +19,7 @@ public class PostgreSqlOrderConfirmationTests
 {
     private const string Pwd = "Tests-Passw0rd!";
 
-    private sealed class OpenGate : IFinanceProfileGate
+    internal sealed class OpenGate : IFinanceProfileGate
     {
         public Func<Task>? BeforeReturn { get; init; }
         public async Task<string?> RejectionAsync(string dataAreaId, CancellationToken ct = default)
@@ -29,7 +29,7 @@ public class PostgreSqlOrderConfirmationTests
         }
     }
 
-    private sealed class Ctx
+    internal sealed class Ctx
     {
         public required PostgreSqlCompanyKeysTests.TemporaryDb Db { get; init; }
         public required PostgreSqlCompanyKeysTests.Fixtures F { get; init; }
@@ -41,7 +41,7 @@ public class PostgreSqlOrderConfirmationTests
         public int BaseProjects { get; init; }
     }
 
-    private static async Task<Ctx> SetupAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task<Ctx> SetupAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         var f = await db.SeedAsync();
         var employee = await db.AddEmployeeAsync();
@@ -51,6 +51,7 @@ public class PostgreSqlOrderConfirmationTests
         await using var app = db.NewApp();
         var item = await app.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.RecId == quotationLine);
         var unit = await app.InventTables.AsNoTracking().Where(i => i.RecId == item.ItemId).Select(i => i.UnitId).SingleAsync();
+        app.SalesOrderStatuses.Add(new SalesOrderStatus { StatusId = 3, StatusCode = OrderStatusCodes.Revision, StatusName = "Zmiana warunków", IsActive = true, IsDefault = false });
         var confirmed = new SalesOrderStatus { StatusId = 2, StatusCode = SalesOrderConfirmationService.ConfirmedStatusCode, StatusName = "Potwierdzone", IsActive = true, IsDefault = false };
         app.SalesOrderStatuses.Add(confirmed);
         app.NumberSequences.Add(new NumberSequence
@@ -62,7 +63,7 @@ public class PostgreSqlOrderConfirmationTests
     }
 
     /// <summary>Zamówienie robocze z walutą i dwiema pozycjami (2 x 10 x 90% = 18 oraz 1 x 5 = 5; razem 23).</summary>
-    private static async Task<long> OrderAsync(Ctx c, string number, long? cust = null, string company = "DEV1", bool lines = true)
+    internal static async Task<long> OrderAsync(Ctx c, string number, long? cust = null, string company = "DEV1", bool lines = true)
     {
         var id = await c.Db.AddOrderAsync(company, number, cust ?? c.F.Cust1, null, c.Employee);
         await using var app = c.Db.NewApp();
@@ -77,26 +78,26 @@ public class PostgreSqlOrderConfirmationTests
         return id;
     }
 
-    private static SalesOrderLine Line(long order, int no, decimal qty, decimal price, decimal pct, Ctx c) => new()
+    internal static SalesOrderLine Line(long order, int no, decimal qty, decimal price, decimal pct, Ctx c) => new()
     {
         SalesOrderId = order, ItemId = c.Item, UnitId = c.Unit, LineNumber = no, Qty = qty, QtyOrdered = qty, SalesPrice = price,
         DiscountPercentage = pct, TotalLineAmount = SalesOrderConfirmationService.LineTotal(qty, price, pct), CreatedDateTime = DateTime.UtcNow
     };
 
-    private static ConfirmOrderCommand Cmd(Ctx c, long order, uint version, Guid? key = null, long? existing = null, string? newName = "", string company = "DEV1")
+    internal static ConfirmOrderCommand Cmd(Ctx c, long order, uint version, Guid? key = null, long? existing = null, string? newName = "", string company = "DEV1")
         => new(company, order, version, key ?? Guid.NewGuid(), new DateOnly(2026, 12, 20), "uwagi", existing,
             existing == null ? new ProjectDraft(newName == "" ? "Projekt " + order : newName, null, null, null, c.Priority) : null, c.Employee, "editor");
 
-    private static async Task<uint> VersionAsync(Ctx c, long order)
+    internal static async Task<uint> VersionAsync(Ctx c, long order)
     {
         await using var app = c.Db.NewApp();
         return (await app.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).Version;
     }
 
-    private static SalesOrderConfirmationService Service(AppDbContext app, IFinanceProfileGate? gate = null)
-        => new(app, new NumberSequenceService(app), gate ?? new OpenGate());
+    internal static SalesOrderConfirmationService Service(AppDbContext app, IFinanceProfileGate? gate = null, IOrderExecutionReader? execution = null)
+        => new(app, new NumberSequenceService(app), gate ?? new OpenGate(), execution);
 
-    private static async Task<(int Projects, int Confirmations)> CountsAsync(Ctx c)
+    internal static async Task<(int Projects, int Confirmations)> CountsAsync(Ctx c)
     {
         await using var app = c.Db.NewApp();
         return (await app.ProjTables.CountAsync() - c.BaseProjects, await app.SalesOrderConfirmations.CountAsync());

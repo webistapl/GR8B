@@ -4946,6 +4946,11 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<decimal>("Qty")
                         .HasColumnType("numeric(18, 4)");
 
+                    b.Property<decimal>("QtyCancelled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18, 4)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal?>("QtyOrdered")
                         .HasColumnType("numeric(18, 4)");
 
@@ -5006,7 +5011,10 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex(new[] { "SalesOrderId", "LineNumber" }, "UQ_SalesOrderLine_Order_LineNumber")
                         .IsUnique();
 
-                    b.ToTable("SalesOrderLine", "erp");
+                    b.ToTable("SalesOrderLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesOrderLine_QtyCancelled", "\"QtyCancelled\" >= 0 AND \"QtyCancelled\" <= \"Qty\"");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.SalesOrderLineStatus", b =>
@@ -5078,6 +5086,62 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("SalesOrderLineStatus", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SalesOrderRemainderCancellation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<decimal>("AcceptedQtyAtTime")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<string>("ActorAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ActorEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CancelledDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("SalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "SalesOrderRecId");
+
+                    b.HasIndex(new[] { "SalesOrderLineRecId" }, "IX_SalesOrderRemainderCancellation_Line");
+
+                    b.ToTable("SalesOrderRemainderCancellation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesOrderRemainderCancellation_Qty", "\"Qty\" > 0");
+
+                            t.HasCheckConstraint("CK_SalesOrderRemainderCancellation_Reason", "COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.SalesOrderStatus", b =>
                 {
                     b.Property<long>("RecId")
@@ -5121,6 +5185,64 @@ namespace Gr8B.Data.Migrations.App
                         .IsUnique();
 
                     b.ToTable("SalesOrderStatus", "erp");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderStatusChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ActorAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ActorEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("FromStatus")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ToStatus")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "SalesOrderRecId");
+
+                    b.HasIndex(new[] { "SalesOrderRecId", "ChangedDateTime" }, "IX_SalesOrderStatusChange_Order_Changed");
+
+                    b.ToTable("SalesOrderStatusChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesOrderStatusChange_Action", "\"Action\" IN ('Confirm','Reconfirm','Reopen','RevertRevision')");
+
+                            t.HasCheckConstraint("CK_SalesOrderStatusChange_Reason", "\"Action\" IN ('Confirm','Reconfirm') OR COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.SalesQuotationLine", b =>
@@ -7126,6 +7248,35 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("CreatedByNavigation");
 
                     b.Navigation("ModifiedByNavigation");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderRemainderCancellation", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderRemainderCancellation_Line");
+
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderRemainderCancellation_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesOrderStatusChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesOrderStatusChange_Order");
                 });
 
             modelBuilder.Entity("Gr8B.Models.SalesQuotationLine", b =>

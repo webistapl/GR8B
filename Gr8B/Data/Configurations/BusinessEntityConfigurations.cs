@@ -2164,7 +2164,8 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("SalesOrderLine");
+        entity.ToTable("SalesOrderLine", t => t.HasCheckConstraint("CK_SalesOrderLine_QtyCancelled", "\"QtyCancelled\" >= 0 AND \"QtyCancelled\" <= \"Qty\""));
+        entity.Property(e => e.QtyCancelled).HasColumnType("numeric(18, 4)").HasDefaultValue(0m);
 
         entity.HasIndex(e => e.ItemId, "IX_SalesOrderLine_ItemId");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin

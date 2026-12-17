@@ -34,6 +34,12 @@
             <input type="date" class="form-control" id="ConfirmationDate" name="ConfirmationDate" value="@Model.Input.ConfirmationDate?.ToString("yyyy-MM-dd")" />
         </div>
 
+        @if (Model.IsRevision)
+        {
+            <div class="alert alert-info">Nowa wersja potwierdzenia zachowuje klienta i projekt poprzedniej wersji. Ilości nie mogą spaść poniżej wykonania ani anulowanej reszty.</div>
+        }
+        else
+        {
         <fieldset class="form-group">
             <legend class="h6">Projekt</legend>
             <div class="form-check">
@@ -72,6 +78,7 @@
                 <small class="text-muted">Projekt zostanie utworzony dopiero po potwierdzeniu, w tej samej operacji.</small>
             </div>
         </fieldset>
+        }
 
         <div class="form-group">
             <label for="Notes">Uwagi potwierdzenia</label>

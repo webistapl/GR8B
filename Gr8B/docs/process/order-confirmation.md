@@ -17,3 +17,12 @@ Operacja `SalesOrders/Confirm` (serwis `SalesOrderConfirmationService`) potwierd
 - Reguł profilu finansowego nie wymyślano; zatwierdzanie profilu to #116.
 - Brak pojęcia „faza/stan projektu dopuszczający nowe zamówienia” w słownikach: wymagany jest tylko aktywny projekt tego klienta; wyjątki dla wstrzymanych i zamkniętych projektów wymagają uzgodnienia.
 - Poziom podatku i rozliczenie nie należą do tego zadania.
+
+# Zmiana potwierdzonych warunków i anulowanie reszty (TSK-027 / OP-04)
+
+- **Stany zmieniają akcje, nie edycja:** `Reopen` (CONFIRMED → REVISION, powód obowiązkowy), `Confirm` ponownie (REVISION → CONFIRMED, nowa wersja potwierdzenia, ten klient i projekt), `RevertRevision` (odrzucenie zmian: pozycje i nagłówek wracają do ostatniego potwierdzenia, dodane w trakcie pozycje są usuwane). Każda akcja trafia do dziennika `SalesOrderStatusChange`; CHECK w bazie wymaga powodu dla Reopen/RevertRevision. Wymagane prawo: `SalesOrder.Confirm`.
+- **Stare potwierdzenie jest niezmienne:** nowa wersja to nowy wiersz dziennika z własną migawką.
+- **Wykonanie jako dolna granica:** `IOrderExecutionReader` zwraca zaakceptowaną ilość pozycji. Ponowne potwierdzenie odrzuca ilość poniżej wykonania i anulowanej reszty, anulowanie pozycji z wykonaniem, zmianę klienta, projektu i (przy wykonaniu) waluty. Do czasu dzienników realizacji (TSK-031) implementacja zwraca 0; TSK-031 podmienia ją na prawdziwy odczyt.
+- **OP-04, anulowanie reszty:** `CancelRemainder` zwiększa `SalesOrderLine.QtyCancelled` (zamówiona ilość i potwierdzenia bez zmian), tylko do niewykonanej reszty `ilość − wykonanie − anulowano`, z powodem, w dzienniku `SalesOrderRemainderCancellation`; token wersji pozycji zapobiega podwójnemu anulowaniu, CHECK w bazie pilnuje `0 ≤ anulowano ≤ zamówiono`. Wykonane ilości dalej wymagają rozliczenia.
+- **Brak swobodnego CRUD stanu i usunięcia:** stan nie jest polem formularza; potwierdzone zamówienie (i jego pozycje) nie da się usunąć fizycznie (FK z dziennika) ani przez kontroler.
+- **Poza zakresem (brak danych w repo):** czynne zlecenia zakupu/produkcji przypisane do anulowanej reszty (kryterium US-014 nr 4) wymagają powiązań, których jeszcze nie ma; do czasu ich wprowadzenia operacja nie sprawdza takich przypisań.

@@ -21,7 +21,6 @@ public class OrderConfirmInput
     public string? Notes { get; set; }
 
     /// <summary>„existing” albo „new”.</summary>
-    [Required(ErrorMessage = "Wybierz istniejący projekt albo utwórz nowy.")]
     public string? ProjectMode { get; set; }
 
     public long? ExistingProjectId { get; set; }
@@ -38,6 +37,9 @@ public class OrderConfirmVM
 {
     public OrderConfirmInput Input { get; set; } = new();
     public string OrderNumber { get; set; } = "";
+
+    /// <summary>Ponowne potwierdzenie zmienionych warunków: projekt i klient pozostają z poprzedniej wersji.</summary>
+    public bool IsRevision { get; set; }
     public string CustomerName { get; set; } = "";
     public string CurrencyCode { get; set; } = "";
     public decimal Total { get; set; }
@@ -56,4 +58,15 @@ public class OrderConfirmLineVM
     public string Unit { get; set; } = "";
     public decimal Price { get; set; }
     public decimal Total { get; set; }
+}
+
+public class RemainderLineVM
+{
+    public long LineId { get; set; }
+    public int LineNumber { get; set; }
+    public decimal Ordered { get; set; }
+    public decimal Accepted { get; set; }
+    public decimal Cancelled { get; set; }
+    public uint Version { get; set; }
+    public decimal Open => Ordered - Accepted - Cancelled;
 }
