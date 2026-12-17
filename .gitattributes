@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Skrypt inicjalizacji PostgreSQL jest uruchamiany przez kontener Linux.
+/deploy/staging/init-db.sh text eol=lf
