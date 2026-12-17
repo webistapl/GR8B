@@ -1,6 +1,6 @@
 # Zlecenia pracy projektu (US-026, OP-11)
 
-Zakres: TSK-051 (model i karta zlecenia) i TSK-052 (zwolnienie, wstrzymanie, zamknięcie) z FE-12 / EP-05. Karty wykonania i akceptacja (US-027, TSK-053/054) oraz zakupy i produkcja (FE-10, FE-11) nie są częścią tej zmiany.
+Zakres: TSK-051 (model i karta zlecenia), TSK-052 (zwolnienie, wstrzymanie, zamknięcie), TSK-053 i TSK-054 (karty wykonania, akceptacja, odwrócenie, agregacja) z FE-12 / EP-05. Zakupy i produkcja (FE-10, FE-11) nie są częścią tej zmiany.
 
 ## Zasady
 
@@ -9,8 +9,21 @@ Zakres: TSK-051 (model i karta zlecenia) i TSK-052 (zwolnienie, wstrzymanie, zam
 - Stany: `Draft → Released ⇄ OnHold`, `Draft/Released/OnHold → Cancelled`, `Released/OnHold → Closed`. Powód jest wymagany przy wstrzymaniu i anulowaniu (także CHECK w bazie). Stany końcowe: `Closed`, `Cancelled`.
 - Treść edytuje się tylko w stanie roboczym. Każda zmiana stanu idzie z tokiem wersji (xmin); przestarzała wersja daje konflikt. Zmiany stanu trafiają do dziennika `WorkOrderStatusChange` (tylko dopisywanie).
 - `WorkOrderRules.AcceptsExecution` — nowe wykonanie jest dopuszczalne wyłącznie na zleceniu zwolnionym; wstrzymanie blokuje je od razu.
-- Zamknięcie sprawdza niezaakceptowane karty przez `IWorkCardReader`. Do czasu US-027 domyślna implementacja zgłasza 0; moduł kart podmienia ją, a zamknięcie nie pominie otwartych kart (brak trybu „zamknij mimo to" — wymagałby decyzji właściciela procesu).
+- Zamknięcie sprawdza niezaakceptowane karty przez `IWorkCardReader` (implementacja `WorkCardReader` liczy karty robocze, przekazane i odrzucone), a zamknięcie nie pominie otwartych kart (brak trybu „zamknij mimo to" — wymagałby decyzji właściciela procesu).
 - Prawa: tworzenie i edycja — `Project.Maintain`; zwolnienie, wstrzymanie, wznowienie, anulowanie i zamknięcie — `WorkOrder.Release`.
 - Zlecenie pracy nie jest dostawą ani wykonaniem sprzedaży klientowi i nie zmienia ilości rozliczalnej.
 
 Testy: `PostgreSqlWorkOrderTests`.
+
+## US-027 — karty wykonania pracy (TSK-053, TSK-054)
+
+- `WorkExecutionCard` (odrębna od istniejących kart produkcyjnych `WorkCard`): numer w obrębie zlecenia, **wykonawca** i **autor wpisu** rozdzielone, data pracy, jawny czas trwania (0 < h ≤ 24), opcjonalnie ilość z jednostką (razem), wynik i komentarz. Minimalny tryb P08 = jawny czas trwania bez stawek, wyceny i kosztu; ostateczne potwierdzenie trybu należy do właściciela procesu (P08 pozostaje otwarte dla rejestratora i kosztu).
+- Cykl: `Draft → Submitted → Approved | Rejected`; `Rejected → (poprawa) → Submitted`; `Draft/Rejected/Submitted → Withdrawn` (powód). Przekazana karta jest zablokowana do edycji. Odrzucenie wymaga powodu i nie zmienia wpisanego czasu. Decyzje trafiają do dziennika `WorkExecutionReview`.
+- Nowa karta i przekazanie tylko na zleceniu zwolnionym (wstrzymanie blokuje od razu); decyzja o już przekazanej karcie jest możliwa także na zleceniu wstrzymanym.
+- Korekta zaakceptowanej karty = odwrócenie z powodem (`WorkExecutionReversal`, jedno na kartę) i nowy wpis; oryginał zostaje. Zatwierdzona praca = suma godzin kart zaakceptowanych i nieodwróconych, każda karta raz (`IWorkExecutionReader`).
+- Numeracja kart i decyzje serializują się blokadą wiersza zlecenia; zmiany kontroluje token wersji karty.
+- Prawa: edycja i przekazanie — `WorkExecution.Submit`; akceptacja, odrzucenie, odwrócenie — `WorkExecution.Approve` (to samo konto może mieć oba).
+- Akceptacja karty nie tworzy wykonania sprzedaży (`SalesFulfillment`), dokumentu roboczego rozliczenia ani faktury (OP11-E).
+- Poza zakresem: powiązanie karty z operacją produkcji (OP11-B) — wymaga modelu produkcji z US-024; koszt i stawki.
+
+Testy: `PostgreSqlWorkExecutionTests`.

@@ -33,5 +33,6 @@
     </div>
     <h2 class="h5">Historia</h2>
     <ul>@foreach (var h in Model.History) { <li>@h</li> }</ul>
+    <a asp-controller="WorkExecutions" asp-action="Index" asp-route-workOrderId="@Model.Id" class="btn btn-outline-primary">Karty wykonania</a>
     <a asp-action="Index" class="btn btn-link">Lista zleceń</a>
 </div>

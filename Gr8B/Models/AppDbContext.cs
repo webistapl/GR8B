@@ -58,6 +58,12 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<WorkOrderStatusChange> WorkOrderStatusChanges { get; set; }
 
+    public virtual DbSet<WorkExecutionCard> WorkExecutionCards { get; set; }
+
+    public virtual DbSet<WorkExecutionReview> WorkExecutionReviews { get; set; }
+
+    public virtual DbSet<WorkExecutionReversal> WorkExecutionReversals { get; set; }
+
     public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
 
     public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }

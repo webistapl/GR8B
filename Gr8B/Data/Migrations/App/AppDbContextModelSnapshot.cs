@@ -6622,6 +6622,191 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("WorkCenterResource", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionCard", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<int>("CardNo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("CreatedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("ExecutorEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Hours")
+                        .HasColumnType("numeric(9, 2)");
+
+                    b.Property<decimal?>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("UnitCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.Property<long>("WorkOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("ExecutorEmployeeId");
+
+                    b.HasIndex("DataAreaId", "WorkOrderRecId");
+
+                    b.HasIndex(new[] { "WorkOrderRecId", "CardNo" }, "UQ_WorkExecutionCard_Order_No")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "WorkOrderRecId", "RequestKey" }, "UQ_WorkExecutionCard_Order_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("WorkExecutionCard", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkExecutionCard_Hours", "\"Hours\" > 0 AND \"Hours\" <= 24");
+
+                            t.HasCheckConstraint("CK_WorkExecutionCard_No", "\"CardNo\" >= 1");
+
+                            t.HasCheckConstraint("CK_WorkExecutionCard_Qty", "(\"Qty\" IS NULL AND \"UnitCode\" IS NULL) OR (\"Qty\" > 0 AND COALESCE(length(btrim(\"UnitCode\")),0) > 0)");
+
+                            t.HasCheckConstraint("CK_WorkExecutionCard_Reason", "\"Status\" NOT IN ('Rejected','Withdrawn') OR COALESCE(length(btrim(\"StatusReason\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_WorkExecutionCard_Result", "COALESCE(length(btrim(\"Result\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_WorkExecutionCard_Status", "\"Status\" IN ('Draft','Submitted','Approved','Rejected','Withdrawn')");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionReversal", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("CardRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReversedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ReversedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReversedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "CardRecId" }, "UQ_WorkExecutionReversal_Card")
+                        .IsUnique();
+
+                    b.ToTable("WorkExecutionReversal", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkExecutionReversal_Reason", "COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionReview", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("CardRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ChangedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ChangedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "CardRecId" }, "IX_WorkExecutionReview_Card");
+
+                    b.ToTable("WorkExecutionReview", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkExecutionReview_Action", "\"Action\" IN ('Submit','Approve','Reject','Withdraw')");
+
+                            t.HasCheckConstraint("CK_WorkExecutionReview_Reason", "\"Action\" NOT IN ('Reject','Withdraw') OR COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.WorkOrder", b =>
                 {
                     b.Property<long>("RecId")
@@ -8095,6 +8280,44 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_WorkCenterResource_WorkCenter");
 
                     b.Navigation("WorkCenter");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionCard", b =>
+                {
+                    b.HasOne("Gr8B.Models.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("ExecutorEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkExecutionCard_Executor");
+
+                    b.HasOne("Gr8B.Models.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "WorkOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkExecutionCard_WorkOrder");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionReversal", b =>
+                {
+                    b.HasOne("Gr8B.Models.WorkExecutionCard", null)
+                        .WithMany()
+                        .HasForeignKey("CardRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkExecutionReversal_Card");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.WorkExecutionReview", b =>
+                {
+                    b.HasOne("Gr8B.Models.WorkExecutionCard", null)
+                        .WithMany()
+                        .HasForeignKey("CardRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_WorkExecutionReview_Card");
                 });
 
             modelBuilder.Entity("Gr8B.Models.WorkOrder", b =>

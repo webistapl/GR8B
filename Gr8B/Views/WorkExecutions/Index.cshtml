@@ -1,0 +1,37 @@
+@model Gr8B.ViewModels.WorkExecutionListVM
+@{ ViewData["Title"] = "Karty wykonania"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Karty wykonania — zlecenie @Model.WorkOrderNo (@Model.WorkOrderStatus)</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <p>Zatwierdzona praca: <strong>@Model.ApprovedHours.ToString("0.##") h</strong>@(Model.PlannedHours != null ? " z planowanych " + Model.PlannedHours.Value.ToString("0.##") + " h" : ""),
+       karty nierozstrzygnięte: @Model.UnresolvedCards. Akceptacja karty nie jest dostawą ani wykonaniem sprzedaży klientowi.</p>
+    @foreach (var c in Model.Cards)
+    {
+        <div class="card mb-2"><div class="card-body py-2">
+            <strong>#@c.No</strong> &mdash; @c.Status @(string.IsNullOrEmpty(c.StatusReason) ? "" : "(" + c.StatusReason + ")"),
+            @c.WorkDate.ToString("yyyy-MM-dd"), @c.Hours.ToString("0.##") h @c.Quantity, wykonawca @c.Executor, wpisał(a) @c.Author
+            @if (c.ReversalReason != null) { <span class="badge badge-danger">odwrócona: @c.ReversalReason</span> }
+            <div>@c.Result</div>
+            <ul class="small text-muted mb-1">@foreach (var h in c.History) { <li>@h</li> }</ul>
+            @if (c.Status is "Draft" or "Rejected") { <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">Edytuj</a> }
+            @foreach (var (action, label, needsReason, from) in new[] {
+                ("Submit", "Przekaż", false, "Draft,Rejected"), ("Approve", "Akceptuj", false, "Submitted"), ("Reject", "Odrzuć", true, "Submitted"),
+                ("Withdraw", "Wycofaj", true, "Draft,Rejected,Submitted"), ("Reverse", "Odwróć", true, "Approved") })
+            {
+                if (!from.Split(',').Contains(c.Status) || (action == "Reverse" && c.ReversalReason != null)) { continue; }
+                <form method="post" asp-action="@action" class="d-inline-block mr-1">
+                    <input type="hidden" name="id" value="@c.Id" /><input type="hidden" name="version" value="@c.Version" />
+                    @if (needsReason) { <input name="reason" class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Powód" maxlength="500" /> }
+                    <button class="btn btn-sm btn-outline-secondary">@label</button>
+                </form>
+            }
+        </div></div>
+    }
+    @if (Model.Cards.Count == 0) { <p class="text-muted">Brak kart wykonania.</p> }
+    @if (Model.CanAdd) { <a asp-action="Create" asp-route-workOrderId="@Model.WorkOrderId" class="btn btn-primary">Nowa karta</a> }
+    else { <span class="text-muted">Zlecenie nie przyjmuje nowego wykonania w tym stanie.</span> }
+    <a asp-controller="WorkOrders" asp-action="Details" asp-route-id="@Model.WorkOrderId" class="btn btn-link">Wróć do zlecenia</a>
+</div>

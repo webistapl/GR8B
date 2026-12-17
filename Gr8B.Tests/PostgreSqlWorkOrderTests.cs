@@ -15,9 +15,9 @@ namespace Gr8B.Tests;
 public class PostgreSqlWorkOrderTests
 {
     private const string Pwd = "Tests-Passw0rd!";
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+    internal static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-    private static async Task<Ctx> SetupWithNumbersAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task<Ctx> SetupWithNumbersAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         var c = await SetupAsync(db);
         await using var app = db.NewApp();
@@ -27,23 +27,23 @@ public class PostgreSqlWorkOrderTests
         return c;
     }
 
-    private static WorkOrderDraft Draft(Ctx c, long? project = null, long? source = null, string? name = "Montaż", string? scope = "Zakres prac", decimal? hours = 8m)
+    internal static WorkOrderDraft Draft(Ctx c, long? project = null, long? source = null, string? name = "Montaż", string? scope = "Zakres prac", decimal? hours = 8m)
         => new(project ?? c.F.Proj1, name, scope, c.Employee, Today, Today.AddDays(5), hours, source);
 
-    private static async Task<WorkOrderResult> Create(Ctx c, WorkOrderDraft data, Guid? key = null, string company = "DEV1")
+    internal static async Task<WorkOrderResult> Create(Ctx c, WorkOrderDraft data, Guid? key = null, string company = "DEV1")
     {
         await using var app = c.Db.NewApp();
         return await new WorkOrderService(app, new NumberSequenceService(app)).CreateAsync(new CreateWorkOrderCommand(company, key ?? Guid.NewGuid(), data, c.Employee, "mgr"));
     }
 
-    private static async Task<WorkOrderResult> Do(Ctx c, long id, WorkOrderAction action, string? reason = null, uint? version = null, IWorkCardReader? cards = null, string company = "DEV1")
+    internal static async Task<WorkOrderResult> Do(Ctx c, long id, WorkOrderAction action, string? reason = null, uint? version = null, IWorkCardReader? cards = null, string company = "DEV1")
     {
         await using var app = c.Db.NewApp();
         var v = version ?? (await app.WorkOrders.AsNoTracking().SingleAsync(w => w.RecId == id)).Version;
         return await new WorkOrderService(app, new NumberSequenceService(app), cards).TransitionAsync(new WorkOrderTransition(company, id, v, action, reason, c.Employee, "mgr"));
     }
 
-    private static async Task<WorkOrder> ReadAsync(Ctx c, long id)
+    internal static async Task<WorkOrder> ReadAsync(Ctx c, long id)
     {
         await using var app = c.Db.NewApp();
         return await app.WorkOrders.AsNoTracking().SingleAsync(w => w.RecId == id);

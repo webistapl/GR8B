@@ -17,3 +17,14 @@ internal static class OrderLocks
         await db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM {table} WHERE \"RecId\" = {{0}} FOR UPDATE", new object[] { orderId }, ct);
     }
 }
+
+/// <summary>Blokada zlecenia pracy na czas transakcji; serializuje numerację kart i przejścia zależne od stanu zlecenia.</summary>
+internal static class WorkOrderLocks
+{
+    public static async Task LockAsync(AppDbContext db, long workOrderId, CancellationToken ct)
+    {
+        var entity = db.Model.FindEntityType(typeof(Gr8B.Models.WorkOrder))!;
+        var table = $"\"{entity.GetSchema()}\".\"{entity.GetTableName()}\"";
+        await db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM {table} WHERE \"RecId\" = {{0}} FOR UPDATE", new object[] { workOrderId }, ct);
+    }
+}
