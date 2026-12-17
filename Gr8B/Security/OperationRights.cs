@@ -16,6 +16,8 @@ public static class OperationRights
     public const string SalesProposalPrepare = "SalesProposal.Prepare";
     public const string SalesProposalApprove = "SalesProposal.Approve";
     public const string SalesProposalCancel = "SalesProposal.Cancel";
+    public const string PurchaseOrderMaintain = "PurchaseOrder.Maintain";
+    public const string PurchaseOrderConfirm = "PurchaseOrder.Confirm";
     public const string AccountingExportCreate = "AccountingExport.Create";
     public const string AccountingExportDownload = "AccountingExport.Download";
     public const string AccountingExportReconcile = "AccountingExport.Reconcile";
@@ -33,6 +35,8 @@ public static class OperationRights
         new(SalesProposalPrepare, "Przygotowanie propozycji rozliczenia"),
         new(SalesProposalApprove, "Zatwierdzenie rozliczenia"),
         new(SalesProposalCancel, "Anulowanie propozycji rozliczenia"),
+        new(PurchaseOrderMaintain, "Prowadzenie zamówień zakupu projektu"),
+        new(PurchaseOrderConfirm, "Potwierdzenie i zmiana warunków zamówienia zakupu"),
         new(AccountingExportCreate, "Utworzenie eksportu księgowego"),
         new(AccountingExportDownload, "Pobranie pliku eksportu"),
         new(AccountingExportReconcile, "Uzgodnienie eksportu"),

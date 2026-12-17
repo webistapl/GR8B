@@ -1,72 +1,65 @@
-﻿@model Gr8B.Models.PurchOrder
-
-@{
-    ViewData["Title"] = "Details";
-}
-
-<h1>Details</h1>
-
-<div>
-    <h4>PurchOrder</h4>
-    <hr />
+@model Gr8B.ViewModels.PurchaseOrderDetailsVM
+@{ ViewData["Title"] = "Zamówienie zakupu " + Model.Number; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Zamówienie zakupu @Model.Number</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
     <dl class="row">
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.PurchOrderId)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.PurchOrderId)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Description)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Description)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.VendId)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.VendId)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.CreatedDate)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.CreatedDate)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.ConfirmedDeliveryDate)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.ConfirmedDeliveryDate)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.DeliveryDate)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.DeliveryDate)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.PurchOrderStatus)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.PurchOrderStatus)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.Memo)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.Memo)
-        </dd>
-        <dt class = "col-sm-2">
-            @Html.DisplayNameFor(model => model.ProjId)
-        </dt>
-        <dd class = "col-sm-10">
-            @Html.DisplayFor(model => model.ProjId)
-        </dd>
+        <dt class="col-sm-3">Stan</dt><dd class="col-sm-9">@Model.Status (potwierdzenia: @Model.ConfirmedVersions)</dd>
+        <dt class="col-sm-3">Dostawca</dt><dd class="col-sm-9">@Model.Vendor</dd>
+        <dt class="col-sm-3">Projekt</dt><dd class="col-sm-9">@Model.Project</dd>
+        <dt class="col-sm-3">Waluta</dt><dd class="col-sm-9">@Model.Currency</dd>
+        <dt class="col-sm-3">Wartość</dt><dd class="col-sm-9">@Model.Total.ToString("0.00") @Model.Currency (netto, bez księgowania)</dd>
+        <dt class="col-sm-3">Opis</dt><dd class="col-sm-9">@Model.Description</dd>
     </dl>
-</div>
-<div>
-    <a asp-action="Edit" asp-route-id="@Model.RecId">Edit</a> |
-    <a asp-action="Index">Back to List</a>
+    <table class="table table-sm">
+        <thead><tr><th>Lp.</th><th>Kartoteka</th><th class="text-right">Ilość</th><th class="text-right">Anulowano</th><th class="text-right">Przyjęto</th><th class="text-right">Cena</th><th class="text-right">Wartość</th><th>Zapotrzebowanie</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var l in Model.Lines)
+        {
+            <tr><td>@l.No</td><td>@l.Item (@l.Unit)</td><td class="text-right">@l.Qty.ToString("0.####")</td><td class="text-right">@l.Cancelled.ToString("0.####")</td><td class="text-right">@l.Received.ToString("0.####")</td>
+                <td class="text-right">@l.Price.ToString("0.00")</td><td class="text-right">@l.Total.ToString("0.00")</td><td>@l.Source</td>
+                <td>
+                @if (Model.StatusCode is 1 or 2 && l.Qty - l.Cancelled - l.Received > 0)
+                {
+                    <form method="post" asp-action="CancelRemainder" class="form-inline">
+                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><input type="hidden" name="lineId" value="@l.Id" />
+                        <input name="qty" class="form-control form-control-sm mr-1" style="width:5rem" placeholder="Ilość" />
+                        <input name="reason" class="form-control form-control-sm mr-1" style="width:10rem" placeholder="Powód" />
+                        <button class="btn btn-sm btn-outline-danger">Anuluj resztę</button>
+                    </form>
+                }
+                </td></tr>
+        }
+        </tbody>
+    </table>
+    <div class="mb-3">
+    @if (Model.StatusCode is 0 or 2) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Edytuj</a> }
+    @if (Model.StatusCode is 0 or 2)
+    {
+        <form method="post" asp-action="Confirm" class="d-inline-block">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+            <button class="btn btn-success">Potwierdź zamówienie</button>
+        </form>
+    }
+    @if (Model.StatusCode == 1)
+    {
+        <form method="post" asp-action="Reopen" class="d-inline-block">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" />
+            <input name="reason" class="form-control form-control-sm d-inline-block" style="width:14rem" placeholder="Powód zmiany warunków" /><button class="btn btn-sm btn-outline-secondary">Zmień warunki</button>
+        </form>
+    }
+    @if (Model.StatusCode == 0)
+    {
+        <form method="post" asp-action="CancelDraft" class="d-inline-block">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" />
+            <input name="reason" class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Powód" /><button class="btn btn-sm btn-danger">Anuluj zamówienie</button>
+        </form>
+    }
+    </div>
+    <h2 class="h5">Historia</h2>
+    <ul>@foreach (var h in Model.History) { <li>@h</li> }</ul>
+    <a asp-action="Index" class="btn btn-link">Lista zamówień</a>
 </div>

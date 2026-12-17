@@ -3759,8 +3759,25 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<DateTime?>("ConfirmedDeliveryDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("CreatedByEmployeeId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("CreatedDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CurrencyCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTime?>("DeliveryDate")
                         .HasColumnType("date");
@@ -3772,7 +3789,7 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<string>("Memo")
                         .HasColumnType("text");
 
-                    b.Property<long?>("ProjId")
+                    b.Property<long>("ProjId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("PurchOrderId")
@@ -3782,12 +3799,238 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<int>("PurchOrderStatus")
                         .HasColumnType("integer");
 
-                    b.Property<long?>("VendId")
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("VendId")
+                        .HasColumnType("bigint");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_PurchOrder_DataAreaId_RecId");
+
+                    b.HasIndex("CurrencyCode");
+
+                    b.HasIndex("VendId");
+
+                    b.HasIndex("DataAreaId", "ProjId");
+
+                    b.HasIndex(new[] { "ProjId" }, "IX_PurchOrder_Project");
+
+                    b.HasIndex(new[] { "DataAreaId", "PurchOrderId" }, "UQ_PurchOrder_Company_Number")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "DataAreaId", "RequestKey" }, "UQ_PurchOrder_Company_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("PurchOrder", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrder_Number", "COALESCE(length(btrim(\"PurchOrderId\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_PurchOrder_Status", "\"PurchOrderStatus\" IN (0,1,2,3)");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ChangedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ChangedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("PurchOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PurchOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "PurchOrderRecId" }, "IX_PurchOrderChange_Order");
+
+                    b.ToTable("PurchOrderChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderChange_Action", "\"Action\" IN ('Reopen','CancelRemainder','CancelDraft')");
+
+                            t.HasCheckConstraint("CK_PurchOrderChange_Qty", "\"Qty\" IS NULL OR \"Qty\" > 0");
+
+                            t.HasCheckConstraint("CK_PurchOrderChange_Reason", "COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderConfirmation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<DateOnly>("ConfirmationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ConfirmedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ConfirmedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ConfirmedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CurrencyCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PurchOrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("PurchOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<long>("VendId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "PurchOrderRecId");
+
+                    b.HasIndex(new[] { "PurchOrderRecId", "RequestKey" }, "UQ_PurchOrderConfirmation_Order_RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "PurchOrderRecId", "VersionNo" }, "UQ_PurchOrderConfirmation_Order_Version")
+                        .IsUnique();
+
+                    b.ToTable("PurchOrderConfirmation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderConfirmation_Version", "\"VersionNo\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderConfirmationLine", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("ConfirmationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<decimal>("DiscountPercentage")
+                        .HasColumnType("numeric(5, 2)");
+
+                    b.Property<string>("ItemCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<long>("PurchOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<long?>("SourceSalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(19, 4)");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("UnitId")
                         .HasColumnType("bigint");
 
                     b.HasKey("RecId");
 
-                    b.ToTable("PurchOrder", "erp");
+                    b.HasIndex("PurchOrderLineRecId");
+
+                    b.HasIndex(new[] { "ConfirmationRecId" }, "IX_PurchOrderConfirmationLine_Confirmation");
+
+                    b.ToTable("PurchOrderConfirmationLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderConfirmationLine_Qty", "\"Qty\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.PurchOrderLine", b =>
@@ -3810,10 +4053,13 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<decimal>("DiscountPercentage")
                         .HasColumnType("numeric(5, 2)");
 
-                    b.Property<int>("ItemId")
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LineNumber")
                         .HasColumnType("integer");
 
-                    b.Property<decimal?>("Price")
+                    b.Property<decimal>("Price")
                         .HasColumnType("numeric(19, 4)");
 
                     b.Property<long>("PurchOrderId")
@@ -3822,7 +4068,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<int>("PurchOrderLineStatus")
                         .HasColumnType("integer");
 
-                    b.Property<decimal?>("QtyOrdered")
+                    b.Property<decimal>("QtyCancelled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18, 4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("QtyOrdered")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
@@ -3836,12 +4087,30 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("numeric(19, 4)");
 
-                    b.Property<long?>("Unit")
+                    b.Property<long>("Unit")
                         .HasColumnType("bigint");
 
                     b.HasKey("RecId");
 
-                    b.ToTable("PurchOrderLine", "erp");
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("Unit");
+
+                    b.HasIndex(new[] { "RefSalesOrderLine" }, "IX_PurchOrderLine_Source");
+
+                    b.HasIndex(new[] { "PurchOrderId", "LineNumber" }, "UQ_PurchOrderLine_Order_Number")
+                        .IsUnique();
+
+                    b.ToTable("PurchOrderLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchOrderLine_Executed", "\"QtyCancelled\" >= 0 AND COALESCE(\"QtyRecieved\",0) >= 0 AND \"QtyCancelled\" + COALESCE(\"QtyRecieved\",0) <= \"QtyOrdered\"");
+
+                            t.HasCheckConstraint("CK_PurchOrderLine_Number", "\"LineNumber\" >= 1");
+
+                            t.HasCheckConstraint("CK_PurchOrderLine_Price", "\"Price\" >= 0 AND \"DiscountAmount\" >= 0 AND \"DiscountPercentage\" BETWEEN 0 AND 100 AND \"TotalAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_PurchOrderLine_Qty", "\"QtyOrdered\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.RiskLevel", b =>
@@ -7483,6 +7752,103 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.PurchOrder", b =>
+                {
+                    b.HasOne("Gr8B.Models.CurrencyTable", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrder_Currency");
+
+                    b.HasOne("Gr8B.Models.VendTable", null)
+                        .WithMany()
+                        .HasForeignKey("VendId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrder_Vendor");
+
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrder_Project");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.PurchOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchOrderRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderChange_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderConfirmation", b =>
+                {
+                    b.HasOne("Gr8B.Models.PurchOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "PurchOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderConfirmation_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderConfirmationLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.PurchOrderConfirmation", "Confirmation")
+                        .WithMany("Lines")
+                        .HasForeignKey("ConfirmationRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderConfirmationLine_Confirmation");
+
+                    b.HasOne("Gr8B.Models.PurchOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderConfirmationLine_Line");
+
+                    b.Navigation("Confirmation");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderLine_Item");
+
+                    b.HasOne("Gr8B.Models.PurchOrder", "PurchOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderLine_Order");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("RefSalesOrderLine")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PurchOrderLine_SourceSalesLine");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("Unit")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderLine_Unit");
+
+                    b.Navigation("PurchOrder");
+                });
+
             modelBuilder.Entity("Gr8B.Models.RouteOperation", b =>
                 {
                     b.HasOne("Gr8B.Models.WorkCenterGroup", "WorkCenter")
@@ -8616,6 +8982,16 @@ namespace Gr8B.Data.Migrations.App
             modelBuilder.Entity("Gr8B.Models.ProjectTag", b =>
                 {
                     b.Navigation("ProjectTagLinks");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderConfirmation", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Gr8B.Models.RiskLevel", b =>

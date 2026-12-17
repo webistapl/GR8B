@@ -1655,13 +1655,35 @@ internal sealed class PurchOrderConfiguration : IEntityTypeConfiguration<PurchOr
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("PurchOrder");
+        entity.ToTable("PurchOrder", t =>
+        {
+            t.HasCheckConstraint("CK_PurchOrder_Status", "\"PurchOrderStatus\" IN (0,1,2,3)");
+            t.HasCheckConstraint("CK_PurchOrder_Number", "COALESCE(length(btrim(\"PurchOrderId\")),0) > 0");
+        });
 
         entity.Property(e => e.ConfirmedDeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.CreatedDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.Description).HasMaxLength(50);
         entity.Property(e => e.PurchOrderId).HasMaxLength(20);
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.CreatedByAccount).HasMaxLength(450);
+        entity.Property(e => e.VendId).IsRequired();
+        entity.Property(e => e.ProjId).IsRequired();
+        entity.Property(e => e.CurrencyCode).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_PurchOrder_DataAreaId_RecId");
+        entity.HasIndex(e => new { e.DataAreaId, e.PurchOrderId }, "UQ_PurchOrder_Company_Number").IsUnique();
+        entity.HasIndex(e => new { e.DataAreaId, e.RequestKey }, "UQ_PurchOrder_Company_RequestKey").IsUnique();
+        entity.HasIndex(e => e.ProjId, "IX_PurchOrder_Project");
+        entity.HasOne<VendTable>().WithMany().HasForeignKey(e => e.VendId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Vendor");
+        entity.HasOne<ProjTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.ProjId })
+            .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Project");
+        entity.HasOne<CurrencyTable>().WithMany().HasForeignKey(e => e.CurrencyCode)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Currency");
     }
 }
 
@@ -1671,14 +1693,33 @@ internal sealed class PurchOrderLineConfiguration : IEntityTypeConfiguration<Pur
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("PurchOrderLine");
+        entity.ToTable("PurchOrderLine", t =>
+        {
+            t.HasCheckConstraint("CK_PurchOrderLine_Qty", "\"QtyOrdered\" > 0");
+            t.HasCheckConstraint("CK_PurchOrderLine_Price", "\"Price\" >= 0 AND \"DiscountAmount\" >= 0 AND \"DiscountPercentage\" BETWEEN 0 AND 100 AND \"TotalAmount\" >= 0");
+            t.HasCheckConstraint("CK_PurchOrderLine_Executed", "\"QtyCancelled\" >= 0 AND COALESCE(\"QtyRecieved\",0) >= 0 AND \"QtyCancelled\" + COALESCE(\"QtyRecieved\",0) <= \"QtyOrdered\"");
+            t.HasCheckConstraint("CK_PurchOrderLine_Number", "\"LineNumber\" >= 1");
+        });
 
         entity.Property(e => e.ConfirmDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DiscountAmount).HasColumnType("numeric(19, 4)");
         entity.Property(e => e.DiscountPercentage).HasColumnType("numeric(5, 2)");
-        entity.Property(e => e.Price).HasColumnType("numeric(19, 4)");
+        entity.Property(e => e.Price).HasColumnType("numeric(19, 4)").IsRequired();
         entity.Property(e => e.TotalAmount).HasColumnType("numeric(19, 4)");
+        entity.Property(e => e.QtyOrdered).IsRequired();
+        entity.Property(e => e.Unit).IsRequired();
+        entity.Property(e => e.QtyCancelled).HasColumnType("numeric(18, 4)").HasDefaultValue(0m);
+        entity.HasIndex(e => new { e.PurchOrderId, e.LineNumber }, "UQ_PurchOrderLine_Order_Number").IsUnique();
+        entity.HasIndex(e => e.RefSalesOrderLine, "IX_PurchOrderLine_Source");
+        entity.HasOne(e => e.PurchOrder).WithMany(o => o.Lines).HasForeignKey(e => e.PurchOrderId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Order");
+        entity.HasOne<InventTable>().WithMany().HasForeignKey(e => e.ItemId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Item");
+        entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.Unit)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Unit");
+        entity.HasOne<SalesOrderLine>().WithMany().HasForeignKey(e => e.RefSalesOrderLine)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_SourceSalesLine");
     }
 }
 

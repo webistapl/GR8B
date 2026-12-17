@@ -58,6 +58,7 @@ builder.Services.AddScoped<Gr8B.Engine.WorkCardReader>();
 builder.Services.AddScoped<Gr8B.Engine.IWorkCardReader>(sp => sp.GetRequiredService<Gr8B.Engine.WorkCardReader>());
 builder.Services.AddScoped<Gr8B.Engine.IWorkExecutionReader>(sp => sp.GetRequiredService<Gr8B.Engine.WorkCardReader>());
 builder.Services.AddScoped<Gr8B.Engine.IWorkCardService, Gr8B.Engine.WorkCardService>();
+builder.Services.AddScoped<Gr8B.Engine.IPurchaseOrderService, Gr8B.Engine.PurchaseOrderService>();
 builder.Services.AddScoped<Gr8B.Engine.IWorkOrderService, Gr8B.Engine.WorkOrderService>();
 builder.Services.AddScoped<Gr8B.Engine.ISalesOrderRevisionService, Gr8B.Engine.SalesOrderRevisionService>();
 builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();

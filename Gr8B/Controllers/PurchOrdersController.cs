@@ -1,156 +1,197 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using Gr8B.Companies;
+using Gr8B.Engine;
+using Gr8B.Models;
+using Gr8B.Security;
+using Gr8B.ViewModels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using Gr8B.Models;
 
-namespace Gr8B.Controllers
+namespace Gr8B.Controllers;
+
+/// <summary>Zamówienia zakupu projektu (US-022) w aktywnej spółce. Zapis przechodzi przez serwis; prawa: PurchaseOrder.Maintain / PurchaseOrder.Confirm.</summary>
+[Authorize]
+[RequireCompany]
+public class PurchOrdersController : Controller
 {
-    public class PurchOrdersController : Controller
+    private readonly AppDbContext _db;
+    private readonly IPurchaseOrderService _service;
+    private readonly IUserContextService _userContext;
+    private readonly ICompanyContext _company;
+
+    public PurchOrdersController(AppDbContext db, IPurchaseOrderService service, IUserContextService userContext, ICompanyContext company)
     {
-        private readonly AppDbContext _context;
+        _db = db;
+        _service = service;
+        _userContext = userContext;
+        _company = company;
+    }
 
-        public PurchOrdersController(AppDbContext context)
+    [HttpGet]
+    public async Task<IActionResult> Index()
+    {
+        var code = await _company.CodeAsync();
+        var rows = await _db.PurchOrders.AsNoTracking().InCompany(code).OrderByDescending(o => o.RecId).Select(o => new PurchaseOrderRowVM
         {
-            _context = context;
-        }
+            Id = o.RecId, Number = o.PurchOrderId, Status = PurchaseStatuses.Label(o.PurchOrderStatus), Total = o.Lines.Sum(l => l.TotalAmount),
+            Vendor = _db.VendTables.Where(v => v.RecId == o.VendId).Select(v => v.VendName).FirstOrDefault() ?? "",
+            Project = _db.ProjTables.Where(p => p.RecId == o.ProjId).Select(p => p.ProjName).FirstOrDefault() ?? ""
+        }).ToListAsync();
+        return View(rows);
+    }
 
-        // GET: PurchOrders
-        public async Task<IActionResult> Index()
+    [HttpGet]
+    public async Task<IActionResult> Details(long id)
+    {
+        var vm = await DetailsAsync(id, Array.Empty<string>());
+        return vm == null ? NotFound() : View(vm);
+    }
+
+    [HttpGet]
+    [RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
+    public async Task<IActionResult> Create(long? projectId)
+        => View("Form", await FormAsync(new PurchaseOrderInput { RequestKey = Guid.NewGuid(), ProjectId = projectId, Lines = BlankLines(3) }, null, Array.Empty<string>()));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
+    public async Task<IActionResult> Create(PurchaseOrderInput input) => await SaveAsync(input);
+
+    [HttpGet]
+    [RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
+    public async Task<IActionResult> Edit(long id)
+    {
+        var o = await _db.PurchOrders.AsNoTracking().InCompany(await _company.CodeAsync()).Include(x => x.Lines).FirstOrDefaultAsync(x => x.RecId == id);
+        if (o == null) return NotFound();
+        if (o.PurchOrderStatus is not (PurchaseStatuses.Draft or PurchaseStatuses.Revision)) return RedirectToAction(nameof(Details), new { id });
+        var lines = o.Lines.OrderBy(l => l.LineNumber).Select(l => new PurchaseLineForm
         {
-            return View(await _context.PurchOrders.ToListAsync());
-        }
-
-        // GET: PurchOrders/Details/5
-        public async Task<IActionResult> Details(long? id)
+            LineId = l.RecId, ItemId = l.ItemId, Qty = l.QtyOrdered, Price = l.Price, DiscountPercent = l.DiscountPercentage, DiscountAmount = l.DiscountAmount,
+            SourceSalesLineId = l.RefSalesOrderLine, DeliveryDate = l.DeliveryDate == null ? null : DateOnly.FromDateTime(l.DeliveryDate.Value)
+        }).ToList();
+        lines.AddRange(BlankLines(2));
+        return View("Form", await FormAsync(new PurchaseOrderInput
         {
-            if (id == null)
-            {
-                return NotFound();
-            }
+            Id = o.RecId, Version = o.Version, VendorId = o.VendId, ProjectId = o.ProjId, CurrencyId = o.CurrencyCode, Description = o.Description, Memo = o.Memo,
+            DeliveryDate = o.DeliveryDate == null ? null : DateOnly.FromDateTime(o.DeliveryDate.Value), Lines = lines
+        }, o.PurchOrderId, Array.Empty<string>()));
+    }
 
-            var purchOrder = await _context.PurchOrders
-                .FirstOrDefaultAsync(m => m.RecId == id);
-            if (purchOrder == null)
-            {
-                return NotFound();
-            }
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
+    public async Task<IActionResult> Edit(PurchaseOrderInput input) => await SaveAsync(input);
 
-            return View(purchOrder);
-        }
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseOrderConfirm)]
+    public async Task<IActionResult> Confirm(long id, uint version, Guid requestKey, DateOnly? confirmationDate, string? notes)
+        => await ActAsync(id, await _service.ConfirmAsync(new ConfirmPurchaseCommand(await _company.CodeAsync(), id, version, requestKey,
+            confirmationDate ?? DateOnly.FromDateTime(DateTime.UtcNow), notes, await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted));
 
-        // GET: PurchOrders/Create
-        public IActionResult Create()
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseOrderConfirm)]
+    public async Task<IActionResult> Reopen(long id, uint version, string? reason)
+        => await ActAsync(id, await _service.ReopenAsync(await ActionAsync(id, version, reason), HttpContext.RequestAborted));
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseOrderConfirm)]
+    public async Task<IActionResult> CancelRemainder(long id, uint version, long lineId, decimal? qty, string? reason)
+        => await ActAsync(id, await _service.CancelRemainderAsync((await ActionAsync(id, version, reason)) with { LineId = lineId, Qty = qty }, HttpContext.RequestAborted));
+
+    [HttpPost, ValidateAntiForgeryToken, RequireOperationRight(OperationRights.PurchaseOrderMaintain)]
+    public async Task<IActionResult> CancelDraft(long id, uint version, string? reason)
+        => await ActAsync(id, await _service.CancelDraftAsync(await ActionAsync(id, version, reason), HttpContext.RequestAborted));
+
+    private async Task<PurchaseActionCommand> ActionAsync(long id, uint version, string? reason)
+        => new(await _company.CodeAsync(), id, version, reason, await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId);
+
+    private async Task<IActionResult> ActAsync(long id, PurchaseResult result)
+    {
+        if (result.Success) return RedirectToAction(nameof(Details), new { id });
+        if (result.Outcome == WorkOrderOutcome.NotFound) return NotFound();
+        _db.ChangeTracker.Clear();
+        var vm = await DetailsAsync(id, result.Errors);
+        if (vm == null) return NotFound();
+        Response.StatusCode = StatusFor(result.Outcome);
+        return View("Details", vm);
+    }
+
+    private async Task<IActionResult> SaveAsync(PurchaseOrderInput input)
+    {
+        if (!ModelState.IsValid)
+            return await FormErrorAsync(input, ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList(), StatusCodes.Status400BadRequest);
+        var lines = input.Lines.Where(l => l.ItemId != null || l.Qty != null || l.Price != null || l.LineId != null).ToList();
+        if (lines.Any(l => l.ItemId == null || l.Qty == null || l.Price == null))
+            return await FormErrorAsync(input, new[] { "Każda wypełniona pozycja wymaga kartoteki, ilości i ceny." }, StatusCodes.Status400BadRequest);
+        var result = await _service.SaveAsync(new SavePurchaseCommand(await _company.CodeAsync(), input.Id, input.Version, input.RequestKey,
+            new PurchaseHeaderInput(input.VendorId!.Value, input.ProjectId!.Value, input.CurrencyId!.Value, input.DeliveryDate, input.Description, input.Memo),
+            lines.Select(l => new PurchaseLineInput(l.LineId, l.ItemId!.Value, l.Qty!.Value, l.Price!.Value, l.DiscountPercent ?? 0m, l.DiscountAmount ?? 0m, l.SourceSalesLineId, l.DeliveryDate)).ToList(),
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted);
+        if (result.Success) return RedirectToAction(nameof(Details), new { id = result.OrderId });
+        if (result.Outcome == WorkOrderOutcome.NotFound) return NotFound();
+        return await FormErrorAsync(input, result.Errors, StatusFor(result.Outcome));
+    }
+
+    private static int StatusFor(WorkOrderOutcome outcome) => outcome switch
+    {
+        WorkOrderOutcome.Conflict => StatusCodes.Status409Conflict,
+        WorkOrderOutcome.NotFound => StatusCodes.Status404NotFound,
+        _ => StatusCodes.Status400BadRequest
+    };
+
+    private static List<PurchaseLineForm> BlankLines(int n) => Enumerable.Range(0, n).Select(_ => new PurchaseLineForm()).ToList();
+
+    private async Task<IActionResult> FormErrorAsync(PurchaseOrderInput input, IReadOnlyList<string> errors, int status)
+    {
+        _db.ChangeTracker.Clear();
+        Response.StatusCode = status;
+        return View("Form", await FormAsync(input, null, errors));
+    }
+
+    private async Task<PurchaseOrderFormVM> FormAsync(PurchaseOrderInput input, string? number, IReadOnlyList<string> errors)
+    {
+        var code = await _company.CodeAsync();
+        var demands = new List<SelectListItem>();
+        if (input.ProjectId != null)
+            demands = (await _service.DemandAsync(code, input.ProjectId.Value, input.Id, HttpContext.RequestAborted))
+                .Select(d => new SelectListItem($"{d.Label}: zapotrzebowanie {d.Demand:0.####}, zlecono {d.Assigned:0.####}{(d.Assignments.Count > 0 ? " [" + string.Join("; ", d.Assignments) + "]" : "")}", d.SalesOrderLineId.ToString())).ToList();
+        return new PurchaseOrderFormVM
         {
-            return View();
-        }
+            Input = input, Number = number, Errors = errors, Demands = demands,
+            Vendors = await _db.VendTables.AsNoTracking().OrderBy(v => v.VendName).Select(v => new SelectListItem(v.VendName, v.RecId.ToString())).ToListAsync(),
+            Projects = await _db.ProjTables.AsNoTracking().InCompany(code).Where(p => p.IsActive).OrderBy(p => p.ProjName).Select(p => new SelectListItem(p.ProjId + " - " + p.ProjName, p.RecId.ToString())).ToListAsync(),
+            Currencies = await _db.CurrencyTables.AsNoTracking().OrderBy(c => c.CurrencyCode).Select(c => new SelectListItem(c.CurrencyCode, c.RecId.ToString())).ToListAsync(),
+            Items = await _db.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync()
+        };
+    }
 
-        // POST: PurchOrders/Create
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("RecId,PurchOrderId,Description,VendId,CreatedDate,ConfirmedDeliveryDate,DeliveryDate,PurchOrderStatus,Memo,ProjId")] PurchOrder purchOrder)
+    private async Task<PurchaseOrderDetailsVM?> DetailsAsync(long id, IReadOnlyList<string> errors)
+    {
+        var code = await _company.CodeAsync();
+        var o = await _db.PurchOrders.AsNoTracking().InCompany(code).Include(x => x.Lines).FirstOrDefaultAsync(x => x.RecId == id);
+        if (o == null) return null;
+        var itemIds = o.Lines.Select(l => l.ItemId).Distinct().ToList();
+        var sourceIds = o.Lines.Where(l => l.RefSalesOrderLine != null).Select(l => l.RefSalesOrderLine!.Value).Distinct().ToList();
+        var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId + " - " + i.ItemName);
+        var units = await _db.UnitTables.AsNoTracking().ToDictionaryAsync(u => u.RecId, u => u.UnitId);
+        var sources = await _db.SalesOrderLines.AsNoTracking().Where(l => sourceIds.Contains(l.RecId))
+            .Select(l => new { l.RecId, Label = l.SalesOrder.SalesOrderId + " / poz. " + l.LineNumber }).ToDictionaryAsync(l => l.RecId, l => l.Label);
+        var confirmations = await _db.PurchOrderConfirmations.AsNoTracking().Where(c => c.PurchOrderRecId == id).OrderBy(c => c.VersionNo).ToListAsync();
+        var changes = await _db.PurchOrderChanges.AsNoTracking().Where(c => c.PurchOrderRecId == id).OrderBy(c => c.RecId).ToListAsync();
+        var history = confirmations.Select(c => (c.ConfirmedDateTime, $"potwierdzenie v{c.VersionNo}: {c.TotalAmount:0.00} (data {c.ConfirmationDate:yyyy-MM-dd}, {c.ConfirmedByAccount})"))
+            .Concat(changes.Select(c => (c.ChangedDateTime, $"{c.Action}{(c.Qty != null ? " " + c.Qty.Value.ToString("0.####") : "")}: {c.Reason} ({c.ChangedByAccount})")))
+            .OrderBy(x => x.Item1).Select(x => $"{x.Item1:yyyy-MM-dd HH:mm} UTC, {x.Item2}").ToList();
+        return new PurchaseOrderDetailsVM
         {
-            if (ModelState.IsValid)
+            Id = o.RecId, Version = o.Version, StatusCode = o.PurchOrderStatus, Number = o.PurchOrderId, Status = PurchaseStatuses.Label(o.PurchOrderStatus), Description = o.Description, Memo = o.Memo,
+            Vendor = await _db.VendTables.AsNoTracking().Where(v => v.RecId == o.VendId).Select(v => v.VendName).FirstOrDefaultAsync() ?? "",
+            Project = await _db.ProjTables.AsNoTracking().Where(p => p.RecId == o.ProjId).Select(p => p.ProjId + " - " + p.ProjName).FirstOrDefaultAsync() ?? "",
+            Currency = await _db.CurrencyTables.AsNoTracking().Where(c => c.RecId == o.CurrencyCode).Select(c => c.CurrencyCode).FirstOrDefaultAsync() ?? "",
+            Total = o.Lines.Sum(l => l.TotalAmount), ConfirmedVersions = confirmations.Count, History = history, Errors = errors,
+            Lines = o.Lines.OrderBy(l => l.LineNumber).Select(l => new PurchaseLineRowVM
             {
-                _context.Add(purchOrder);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
-            }
-            return View(purchOrder);
-        }
-
-        // GET: PurchOrders/Edit/5
-        public async Task<IActionResult> Edit(long? id)
-        {
-            if (id == null)
-            {
-                return NotFound();
-            }
-
-            var purchOrder = await _context.PurchOrders.FindAsync(id);
-            if (purchOrder == null)
-            {
-                return NotFound();
-            }
-            return View(purchOrder);
-        }
-
-        // POST: PurchOrders/Edit/5
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, [Bind("RecId,PurchOrderId,Description,VendId,CreatedDate,ConfirmedDeliveryDate,DeliveryDate,PurchOrderStatus,Memo,ProjId")] PurchOrder purchOrder)
-        {
-            if (id != purchOrder.RecId)
-            {
-                return NotFound();
-            }
-
-            if (ModelState.IsValid)
-            {
-                try
-                {
-                    _context.Update(purchOrder);
-                    await _context.SaveChangesAsync();
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    if (!PurchOrderExists(purchOrder.RecId))
-                    {
-                        return NotFound();
-                    }
-                    else
-                    {
-                        throw;
-                    }
-                }
-                return RedirectToAction(nameof(Index));
-            }
-            return View(purchOrder);
-        }
-
-        // GET: PurchOrders/Delete/5
-        public async Task<IActionResult> Delete(long? id)
-        {
-            if (id == null)
-            {
-                return NotFound();
-            }
-
-            var purchOrder = await _context.PurchOrders
-                .FirstOrDefaultAsync(m => m.RecId == id);
-            if (purchOrder == null)
-            {
-                return NotFound();
-            }
-
-            return View(purchOrder);
-        }
-
-        // POST: PurchOrders/Delete/5
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(long id)
-        {
-            var purchOrder = await _context.PurchOrders.FindAsync(id);
-            if (purchOrder != null)
-            {
-                _context.PurchOrders.Remove(purchOrder);
-            }
-
-            await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Index));
-        }
-
-        private bool PurchOrderExists(long id)
-        {
-            return _context.PurchOrders.Any(e => e.RecId == id);
-        }
+                Id = l.RecId, No = l.LineNumber, Item = items.GetValueOrDefault(l.ItemId, ""), Unit = units.GetValueOrDefault(l.Unit ?? 0, ""), Qty = l.QtyOrdered ?? 0m,
+                Cancelled = l.QtyCancelled, Received = l.QtyRecieved ?? 0m, Price = l.Price ?? 0m, Total = l.TotalAmount,
+                Source = l.RefSalesOrderLine == null ? "bez zapotrzebowania sprzedaży" : sources.GetValueOrDefault(l.RefSalesOrderLine.Value, "")
+            }).ToList()
+        };
     }
 }
