@@ -21,15 +21,36 @@ Manifest LibMan (`Gr8B/libman.json`) zawiera teraz wyłącznie pięć zachowanyc
 
 Zachowano: `css/sb-admin-2(.min).css`, `js/sb-admin-2(.min).js`, `js/csrf.js`, `LICENSE` i `README.md` szablonu (licencja MIT wymaga zachowania noty), `lib/bootstrap`, `lib/chart.js`, `lib/jquery`, `lib/jquery-validate`, `lib/jquery-validation-unobtrusive`.
 
-## Ustalenia poza zakresem (nie naprawiane tutaj)
+## Naprawy z US-036 (zgłoszenie #149)
 
-Test `StaticAssetReferenceTests` porównuje odwołania `~/...` z plikami (z rozróżnianiem wielkości liter, jak w CI na Linuksie). Wykrył cztery odwołania, które nie wskazują istniejących plików. Są jawną listą bazową testu; naprawa każdego z nich zmieni wynik testu, więc lista będzie musiała zostać zaktualizowana.
+Cztery odwołania z poprzedniej wersji tego dokumentu zostały naprawione, a lista znanych braków w `StaticAssetReferenceTests` jest pusta.
 
-| Odwołanie | Widok | Problem |
-|---|---|---|
-| `lib/jquery-validation/dist/jquery.validate.min.js` oraz `lib/jquery-validation-unobtrusive/dist/...` | `_ValidationScriptsPartial.cshtml` (używana w ok. 25 widokach) | pliki są w `lib/jquery-validate/` i w `lib/jquery-validation-unobtrusive/` bez podkatalogu `dist` – walidacja po stronie klienta się nie ładuje |
-| `lib/Chart.js/chart.umd.js` | `Home/Index.cshtml` | zatwierdzony katalog nazywa się `lib/chart.js`, a manifest LibMan odtwarza `lib/Chart.js`; na Linuksie bez `libman restore` plik nie istnieje |
-| `lib/bootstrap/dist/js/bootstrap.bundle.min.js` | `Home/Index.cshtml` | plik leży w `lib/bootstrap/js/`; strona ładuje także Bootstrap z CDN |
+| Odwołanie | Naprawa |
+|---|---|
+| `_ValidationScriptsPartial.cshtml` (jQuery Validation, unobtrusive) | ścieżki wskazują `lib/jquery-validate/jquery.validate.min.js` i `lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js` (bez `dist`); znika też `SyntaxError` po odpowiedzi HTML zamiast JS |
+| `Home/Index.cshtml`: Chart.js | `lib/chart.js/chart.umd.js`; manifest LibMan odtwarza teraz `wwwroot/lib/chart.js/` (było `Chart.js`), więc czysty restore i checkout na Linuksie wskazują ten sam katalog |
+| `Home/Index.cshtml`: Bootstrap | usunięto zakomentowane lokalne odwołanie oraz trzeci, zbędny bundle 5.3.3 z CDN; Bootstrap 5 ładuje już `_Layout` |
+| `User/Index.cshtml`: AJAX | po poprawnym zapisie jest jeden toast sukcesu i modal się zamyka |
+
+Przyczyna błędu AJAX: bundle Bootstrap 4.6.2 ładowany na końcu `_Layout` nadpisuje globalny obiekt `window.bootstrap` wersją 4, która nie ma `getInstance`. Wyjątek po sukcesie trafiał do `.catch`, stąd drugi toast „Nieoczekiwany błąd serwera” i otwarty modal. Widok zamyka teraz modal przez `data-bs-dismiss` (data API Bootstrapa 5) i oddziela obsługę sukcesu od błędu (`.then(ok, err)`). Wymaga to nadal osobnego, uzgodnionego ujednolicenia wersji Bootstrap (poniżej); ta zmiana go nie wprowadza. Zastąpiono też przestarzałą opcję Toastify `backgroundColor` przez `style.background`.
+
+Liczniki wiadomości: `BaseController` ustawiał `ViewBag.UnreadMessages = 88`, którego nie czytał żaden widok, więc usunięto go. `MessageController.UnreadedMessages` zwraca stałe `8`; akcja i częściowy widok są oznaczone jako DEMO (nie podłączone do `MessageService`), a zbędny napis testowy usunięto.
+
+Poza zakresem: żądanie `/favicon.ico` kończy się 404 (aplikacja nie ma favicony); to jedyny pozostały 404 w smoke.
+
+## Smoke US-036 na izolowanym PostgreSQL
+
+Wykonano na SHA gałęzi `fix/us-036-static-assets` (commit PR), nowa instancja `postgres:17` z `docker-compose.yml` (profil `tests`, dane w pamięci, projekt `gr8b-us036`), migracje `dotnet ef database update` dla `AuthDbContext` i `AppDbContext`, administrator przez `--bootstrap-admin` z hasłem w zmiennej środowiskowej, spółka DEV1 z `tools/dev-seed-companies.sql` i dodatkowa rola `User`. Aplikacja w Development na `127.0.0.1:5199`, Google Chrome (headless) przez `GR8B_SMOKE_BROWSER`, macOS Apple Silicon. Skrypt `Gr8B.Tests/smoke/smoke.js`.
+
+| Scenariusz | Wynik |
+|---|---|
+| Logowanie z błędnym hasłem | komunikat „Nieprawidłowy login lub hasło.”, wszystkie lokalne zasoby 200 |
+| Logowanie poprawne | przekierowanie na `/` (Home z PostgreSQL, nie 500) |
+| `/Admin/Roles/Create`, pusta nazwa | `jQuery.validator` i unobtrusive załadowane (200), walidacja „Role name is required”, brak 404 i `SyntaxError` |
+| `/User`: modal, zapis AJAX z tokenem | `POST /User/AjaxCreate` 200, dokładnie jeden toast sukcesu, modal zamknięty, brak błędów konsoli; ten sam POST bez tokenu 400 |
+| `/Home` | tytuł „GR8B - Dashboard”, `Chart` załadowany z `/lib/chart.js/chart.umd.js` (200), oba wykresy zainicjowane, bez błędów konsoli |
+
+Czysty LibMan: kopia manifestu w pustym katalogu, LibMan 3.0.71 `libman restore` odtwarza 5 bibliotek, w tym `chart.js` pod tą samą nazwą co w repozytorium; porównanie z `wwwroot/lib` wykazało tylko różnice końców linii (CRLF/LF) w pliku unobtrusive oraz wielkość liter w nazwie jednego pliku lokalizacji (`messages_bn_BD`). Rozróżnianie wielkości liter, jak na Linuksie, sprawdza `StaticAssetReferenceTests`. Nie sprawdzano przeglądarek Windows ani Edge.
 
 ## Dla architekta
 
