@@ -20,6 +20,8 @@ public static class OperationRights
     public const string PurchaseOrderConfirm = "PurchaseOrder.Confirm";
     public const string PurchaseReceiptRegister = "PurchaseReceipt.Register";
     public const string PurchaseReceiptReverse = "PurchaseReceipt.Reverse";
+    public const string ProductionPlan = "Production.Plan";
+    public const string ProductionRelease = "Production.Release";
     public const string AccountingExportCreate = "AccountingExport.Create";
     public const string AccountingExportDownload = "AccountingExport.Download";
     public const string AccountingExportReconcile = "AccountingExport.Reconcile";
@@ -41,6 +43,8 @@ public static class OperationRights
         new(PurchaseOrderConfirm, "Potwierdzenie i zmiana warunków zamówienia zakupu"),
         new(PurchaseReceiptRegister, "Rejestracja przyjęcia zakupu do projektu"),
         new(PurchaseReceiptReverse, "Odwrócenie przyjęcia zakupu"),
+        new(ProductionPlan, "Planowanie produkcji (wzorce, zlecenia, anulowanie)"),
+        new(ProductionRelease, "Zwolnienie zlecenia produkcyjnego do wykonania"),
         new(AccountingExportCreate, "Utworzenie eksportu księgowego"),
         new(AccountingExportDownload, "Pobranie pliku eksportu"),
         new(AccountingExportReconcile, "Uzgodnienie eksportu"),

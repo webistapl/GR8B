@@ -39,3 +39,14 @@ internal static class PurchOrderLocks
         await db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM {table} WHERE \"RecId\" = {{0}} FOR UPDATE", new object[] { purchOrderId }, ct);
     }
 }
+
+/// <summary>Blokada zlecenia produkcyjnego na czas transakcji; serializuje przejścia stanu i (docelowo) raportowanie wykonania.</summary>
+internal static class ProductionOrderLocks
+{
+    public static async Task LockAsync(AppDbContext db, long productionOrderId, CancellationToken ct)
+    {
+        var entity = db.Model.FindEntityType(typeof(Gr8B.Models.ProductionOrder))!;
+        var table = $"\"{entity.GetSchema()}\".\"{entity.GetTableName()}\"";
+        await db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM {table} WHERE \"RecId\" = {{0}} FOR UPDATE", new object[] { productionOrderId }, ct);
+    }
+}

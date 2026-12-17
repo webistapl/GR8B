@@ -1,0 +1,48 @@
+@model Gr8B.ViewModels.ProductionOrderDetailsVM
+@{ ViewData["Title"] = "Zlecenie produkcyjne " + Model.No; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Zlecenie produkcyjne @Model.No</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <dl class="row">
+        <dt class="col-sm-3">Stan</dt><dd class="col-sm-9">@Model.Status@(Model.StatusReason != null ? " (" + Model.StatusReason + ")" : "")</dd>
+        <dt class="col-sm-3">Projekt</dt><dd class="col-sm-9">@Model.Project</dd>
+        <dt class="col-sm-3">Wyrób</dt><dd class="col-sm-9">@Model.Item — @Model.Qty.ToString("0.####") @Model.Unit</dd>
+        <dt class="col-sm-3">Źródło sprzedaży</dt><dd class="col-sm-9">@Model.Source</dd>
+        <dt class="col-sm-3">Plan z</dt><dd class="col-sm-9">@Model.Template (kopia; zmiany wzorca nie zmieniają tego planu)</dd>
+        <dt class="col-sm-3">Termin</dt><dd class="col-sm-9">@Model.PlannedStart.ToString("yyyy-MM-dd") &ndash; @Model.PlannedEnd.ToString("yyyy-MM-dd")</dd>
+        <dt class="col-sm-3">Odpowiedzialny</dt><dd class="col-sm-9">@Model.Responsible</dd>
+    </dl>
+    <h2 class="h5">Operacje</h2>
+    <table class="table table-sm">
+        <thead><tr><th>Nr</th><th>Operacja</th><th class="text-right">Plan (godz.)</th></tr></thead>
+        <tbody>@foreach (var o in Model.Operations) { <tr><td>@o.No</td><td>@o.Name</td><td class="text-right">@o.Hours.ToString("0.##")</td></tr> }</tbody>
+    </table>
+    <h2 class="h5">Komponenty</h2>
+    <table class="table table-sm">
+        <thead><tr><th>Lp.</th><th>Kartoteka</th><th class="text-right">Wymagana ilość</th></tr></thead>
+        <tbody>@foreach (var c in Model.Components) { <tr><td>@c.No</td><td>@c.Item</td><td class="text-right">@c.Qty.ToString("0.####") @c.Unit</td></tr> }</tbody>
+    </table>
+    <div class="mb-3">
+    @if (Model.StatusCode == "Created")
+    {
+        <form method="post" asp-action="Plan" class="d-inline-block"><input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><button class="btn btn-primary">Zaplanuj</button></form>
+    }
+    @if (Model.StatusCode == "Planned")
+    {
+        <form method="post" asp-action="Release" class="d-inline-block"><input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><button class="btn btn-success">Zwolnij do produkcji</button></form>
+    }
+    @if (Model.StatusCode is "Created" or "Planned" or "Released")
+    {
+        <form method="post" asp-action="Cancel" class="d-inline-block">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" />
+            <input name="reason" class="form-control form-control-sm d-inline-block" style="width:12rem" placeholder="Powód" /><button class="btn btn-sm btn-danger">Anuluj zlecenie</button>
+        </form>
+    }
+    </div>
+    <h2 class="h5">Historia</h2>
+    <ul>@foreach (var h in Model.History) { <li>@h</li> }</ul>
+    <a asp-action="Index" class="btn btn-link">Lista zleceń</a>
+</div>

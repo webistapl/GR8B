@@ -71,6 +71,13 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
     public virtual DbSet<PurchOrderChange> PurchOrderChanges { get; set; }
     public virtual DbSet<PurchOrderReceipt> PurchOrderReceipts { get; set; }
     public virtual DbSet<PurchOrderReceiptReversal> PurchOrderReceiptReversals { get; set; }
+    public virtual DbSet<ProductionTemplate> ProductionTemplates { get; set; }
+    public virtual DbSet<ProductionTemplateOperation> ProductionTemplateOperations { get; set; }
+    public virtual DbSet<ProductionTemplateComponent> ProductionTemplateComponents { get; set; }
+    public virtual DbSet<ProductionOrder> ProductionOrders { get; set; }
+    public virtual DbSet<ProductionOrderOperation> ProductionOrderOperations { get; set; }
+    public virtual DbSet<ProductionOrderComponent> ProductionOrderComponents { get; set; }
+    public virtual DbSet<ProductionOrderStatusChange> ProductionOrderStatusChanges { get; set; }
 
     public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
 

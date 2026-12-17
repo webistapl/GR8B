@@ -17,9 +17,9 @@ public partial class PostgreSqlPurchaseOrderTests
 {
     private const string Pwd = "Tests-Passw0rd!";
 
-    private sealed record Setup(Ctx C, long Vendor, long Project, long SourceProject, long SourceLine);
+    internal sealed record Setup(Ctx C, long Vendor, long Project, long SourceProject, long SourceLine);
 
-    private static async Task<Setup> SetupAsync2(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task<Setup> SetupAsync2(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         var c = await SetupWithNumbersAsync(db);
         await using (var app = db.NewApp())
@@ -40,7 +40,7 @@ public partial class PostgreSqlPurchaseOrderTests
     }
 
     // Zamówienie sprzedaży SO-P1 ma pozycję 1 na 2 szt. po 10 z rabatem 10% (zapotrzebowanie = 2).
-    private static async Task<(long Project, long Line)> ConfirmedOrderAsync(Ctx c, string number)
+    internal static async Task<(long Project, long Line)> ConfirmedOrderAsync(Ctx c, string number)
     {
         var id = await OrderAsync(c, number);
         await using (var app = c.Db.NewApp())

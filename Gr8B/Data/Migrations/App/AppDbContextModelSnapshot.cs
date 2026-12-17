@@ -3218,6 +3218,387 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("ProdOrderLine", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.ProductionOrder", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("CreatedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateOnly>("PlannedEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("PlannedStart")
+                        .HasColumnType("date");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ResponsibleEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("SalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long?>("TemplateRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_ProductionOrder_Company_RecId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ResponsibleEmployeeId");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex("DataAreaId", "ProjectRecId");
+
+                    b.HasIndex("DataAreaId", "TemplateRecId");
+
+                    b.HasIndex(new[] { "ProjectRecId" }, "IX_ProductionOrder_Project");
+
+                    b.HasIndex(new[] { "SalesOrderLineRecId" }, "IX_ProductionOrder_SalesLine");
+
+                    b.HasIndex(new[] { "DataAreaId", "OrderNo" }, "UQ_ProductionOrder_Company_No")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "DataAreaId", "RequestKey" }, "UQ_ProductionOrder_Company_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("ProductionOrder", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionOrder_Dates", "\"PlannedEnd\" >= \"PlannedStart\"");
+
+                            t.HasCheckConstraint("CK_ProductionOrder_Qty", "\"Qty\" > 0");
+
+                            t.HasCheckConstraint("CK_ProductionOrder_Reason", "\"Status\" <> 'Cancelled' OR COALESCE(length(btrim(\"StatusReason\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_ProductionOrder_Status", "\"Status\" IN ('Created','Planned','Released','Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderComponent", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ProductionOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("QtyRequired")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex(new[] { "ProductionOrderRecId", "LineNo" }, "UQ_ProductionOrderComponent_Order_No")
+                        .IsUnique();
+
+                    b.ToTable("ProductionOrderComponent", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionOrderComponent_No", "\"LineNo\" > 0");
+
+                            t.HasCheckConstraint("CK_ProductionOrderComponent_Qty", "\"QtyRequired\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderOperation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("OperationNo")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PlannedHours")
+                        .HasColumnType("numeric(9, 2)");
+
+                    b.Property<long>("ProductionOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "ProductionOrderRecId", "OperationNo" }, "UQ_ProductionOrderOperation_Order_No")
+                        .IsUnique();
+
+                    b.ToTable("ProductionOrderOperation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionOrderOperation_Hours", "\"PlannedHours\" >= 0");
+
+                            t.HasCheckConstraint("CK_ProductionOrderOperation_Name", "COALESCE(length(btrim(\"Name\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_ProductionOrderOperation_No", "\"OperationNo\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderStatusChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ChangedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ChangedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("ProductionOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "ProductionOrderRecId" }, "IX_ProductionOrderStatusChange_Order");
+
+                    b.ToTable("ProductionOrderStatusChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionOrderStatusChange_Action", "\"Action\" IN ('Create','Plan','Release','Cancel')");
+
+                            t.HasCheckConstraint("CK_ProductionOrderStatusChange_Reason", "\"Action\" <> 'Cancel' OR COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplate", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<decimal>("BaseQty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_ProductionTemplate_Company_RecId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex(new[] { "DataAreaId", "ItemId", "VersionNo" }, "UQ_ProductionTemplate_Company_Item_Version")
+                        .IsUnique();
+
+                    b.ToTable("ProductionTemplate", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionTemplate_BaseQty", "\"BaseQty\" > 0");
+
+                            t.HasCheckConstraint("CK_ProductionTemplate_Name", "COALESCE(length(btrim(\"Name\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_ProductionTemplate_Version", "\"VersionNo\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplateComponent", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<long>("TemplateRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex(new[] { "TemplateRecId", "LineNo" }, "UQ_ProductionTemplateComponent_Template_No")
+                        .IsUnique();
+
+                    b.ToTable("ProductionTemplateComponent", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionTemplateComponent_No", "\"LineNo\" > 0");
+
+                            t.HasCheckConstraint("CK_ProductionTemplateComponent_Qty", "\"Qty\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplateOperation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("OperationNo")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PlannedHours")
+                        .HasColumnType("numeric(9, 2)");
+
+                    b.Property<long>("TemplateRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "TemplateRecId", "OperationNo" }, "UQ_ProductionTemplateOperation_Template_No")
+                        .IsUnique();
+
+                    b.ToTable("ProductionTemplateOperation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionTemplateOperation_Hours", "\"PlannedHours\" >= 0");
+
+                            t.HasCheckConstraint("CK_ProductionTemplateOperation_Name", "COALESCE(length(btrim(\"Name\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_ProductionTemplateOperation_No", "\"OperationNo\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.ProjActivity", b =>
                 {
                     b.Property<long>("RecId")
@@ -7714,6 +8095,139 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("WorkCenterResource");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.ProductionOrder", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrder_Item");
+
+                    b.HasOne("Gr8B.Models.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsibleEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrder_Responsible");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ProductionOrder_SalesOrderLine");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrder_Unit");
+
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrder_Project");
+
+                    b.HasOne("Gr8B.Models.ProductionTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "TemplateRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ProductionOrder_Template");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderComponent", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrderComponent_Item");
+
+                    b.HasOne("Gr8B.Models.ProductionOrder", null)
+                        .WithMany("Components")
+                        .HasForeignKey("ProductionOrderRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrderComponent_Order");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrderComponent_Unit");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderOperation", b =>
+                {
+                    b.HasOne("Gr8B.Models.ProductionOrder", null)
+                        .WithMany("Operations")
+                        .HasForeignKey("ProductionOrderRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrderOperation_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrderStatusChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionOrderRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrderStatusChange_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplate", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionTemplate_Item");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplateComponent", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionTemplateComponent_Item");
+
+                    b.HasOne("Gr8B.Models.ProductionTemplate", null)
+                        .WithMany("Components")
+                        .HasForeignKey("TemplateRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionTemplateComponent_Template");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionTemplateComponent_Unit");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplateOperation", b =>
+                {
+                    b.HasOne("Gr8B.Models.ProductionTemplate", null)
+                        .WithMany("Operations")
+                        .HasForeignKey("TemplateRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionTemplateOperation_Template");
+                });
+
             modelBuilder.Entity("Gr8B.Models.ProjActivity", b =>
                 {
                     b.HasOne("Gr8B.Models.ProjTable", "Proj")
@@ -9070,6 +9584,20 @@ namespace Gr8B.Data.Migrations.App
             modelBuilder.Entity("Gr8B.Models.ProdOrderLine", b =>
                 {
                     b.Navigation("WorkCards");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionOrder", b =>
+                {
+                    b.Navigation("Components");
+
+                    b.Navigation("Operations");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProductionTemplate", b =>
+                {
+                    b.Navigation("Components");
+
+                    b.Navigation("Operations");
                 });
 
             modelBuilder.Entity("Gr8B.Models.ProjGroup", b =>
