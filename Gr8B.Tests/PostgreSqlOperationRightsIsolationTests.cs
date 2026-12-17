@@ -12,7 +12,8 @@ namespace Gr8B.Tests;
 /// <summary>TSK-066: macierz praw, odebranie uprawnień i próby eskalacji między spółkami na prawdziwym PostgreSQL i przez HTTP.</summary>
 public class PostgreSqlOperationRightsIsolationTests
 {
-    private const string Pwd = "Tests-Passw0rd!";
+    // Hasło generowane przy każdym uruchomieniu testu; w repozytorium nie ma stałego hasła.
+    private static readonly string Pwd = "Aa1!" + Guid.NewGuid().ToString("N");
     private const string Confirm = OperationRights.SalesFulfillmentConfirm;
     private const string Approve = OperationRights.SalesProposalApprove;
 

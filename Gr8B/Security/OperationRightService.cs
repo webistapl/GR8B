@@ -9,6 +9,20 @@ public enum RightChangeResult { Changed, Unchanged, NotFound, Invalid, Conflict 
 /// Prawa operacji w spółce (US-035). Kontrola czyta bazę przy każdym wywołaniu (bez pamięci podręcznej):
 /// cofnięcie prawa lub członkostwa działa od następnej operacji, także w zadaniu w tle. Admin nie jest obejściem.
 /// </summary>
+/// <summary>Wynik zastosowania szablonu roli: co nadano, co już było, co pominięto jako cofnięte i co się nie zapisało.</summary>
+public sealed record RoleTemplateResult(int Granted, int AlreadyHeld, IReadOnlyList<string> SkippedRevoked, IReadOnlyList<string> Failed)
+{
+    public string Describe()
+    {
+        var parts = new List<string> { $"Nadano: {Granted}, już posiadane: {AlreadyHeld}." };
+        if (SkippedRevoked.Count > 0)
+            parts.Add($"Pominięto cofnięte prawa (ponowne nadanie wymaga jawnej decyzji przy prawie): {string.Join(", ", SkippedRevoked)}.");
+        if (Failed.Count > 0)
+            parts.Add($"Nie zapisano (odśwież stronę i ponów): {string.Join(", ", Failed)}.");
+        return string.Join(" ", parts);
+    }
+}
+
 public interface IOperationRightService
 {
     /// <summary>Prawo przysługuje, gdy spółka jest aktywna, konto jest jej aktywnym członkiem i ma aktywny przydział. Inaczej odmowa.</summary>
@@ -19,6 +33,8 @@ public interface IOperationRightService
     Task<RightChangeResult> RevokeAsync(long companyRecId, string userId, string right, string actorId, uint version, CancellationToken ct = default);
 
     /// <summary>Nadaje kontu w spółce wszystkie prawa szablonu roli, których jeszcze nie ma (każde jako osobny, audytowany przydział).</summary>
+    Task<RoleTemplateResult> ApplyRoleTemplateDetailedAsync(long companyRecId, string userId, string roleName, string actorId, CancellationToken ct = default);
+
     Task<int> ApplyRoleTemplateAsync(long companyRecId, string userId, string roleName, string actorId, CancellationToken ct = default);
 
     Task<RightChangeResult> AddToMatrixAsync(string roleName, string right, string actorId, CancellationToken ct = default);
@@ -108,14 +124,33 @@ public sealed class OperationRightService : IOperationRightService
     }
 
     public async Task<int> ApplyRoleTemplateAsync(long companyRecId, string userId, string roleName, string actorId, CancellationToken ct = default)
+        => (await ApplyRoleTemplateDetailedAsync(companyRecId, userId, roleName, actorId, ct)).Granted;
+
+    /// <summary>
+    /// Szablon roli nadaje brakujące prawa, ale nie wznawia cofniętych: ponowne nadanie to jawna decyzja z tokenem wersji
+    /// (<see cref="GrantAsync"/>). Wynik wymienia prawa nadane, już posiadane, pominięte jako cofnięte oraz te, których zapis się nie powiódł.
+    /// </summary>
+    public async Task<RoleTemplateResult> ApplyRoleTemplateDetailedAsync(long companyRecId, string userId, string roleName, string actorId, CancellationToken ct = default)
     {
         var rights = await _db.RoleOperationRights.AsNoTracking()
             .Where(r => r.RoleName == roleName).Select(r => r.RightCode).OrderBy(r => r).ToListAsync(ct);
-        var changed = 0;
+        var revoked = (await _db.OperationRightAssignments.AsNoTracking()
+            .Where(a => a.CompanyRecId == companyRecId && a.UserId == userId && a.RevokedDateTime != null && rights.Contains(a.RightCode))
+            .Select(a => a.RightCode).ToListAsync(ct)).ToHashSet();
+        int granted = 0, held = 0;
+        var skipped = new List<string>();
+        var failed = new List<string>();
         foreach (var right in rights)
-            if (await GrantAsync(companyRecId, userId, right, actorId, null, "Role:" + roleName, ct) == RightChangeResult.Changed)
-                changed++;
-        return changed;
+        {
+            if (revoked.Contains(right)) { skipped.Add(right); continue; }
+            switch (await GrantAsync(companyRecId, userId, right, actorId, null, "Role:" + roleName, ct))
+            {
+                case RightChangeResult.Changed: granted++; break;
+                case RightChangeResult.Unchanged: held++; break;
+                default: failed.Add(right); break;
+            }
+        }
+        return new RoleTemplateResult(granted, held, skipped, failed);
     }
 
     public async Task<RightChangeResult> AddToMatrixAsync(string roleName, string right, string actorId, CancellationToken ct = default)

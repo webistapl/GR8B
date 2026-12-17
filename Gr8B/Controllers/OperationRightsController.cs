@@ -102,7 +102,8 @@ public class OperationRightsController : Controller
     public async Task<IActionResult> ApplyRole(long id, string userId, string role)
     {
         if (string.IsNullOrWhiteSpace(role)) return BadRequest("Wskaż rolę.");
-        await _rights.ApplyRoleTemplateAsync(id, userId, role, Actor);
+        var result = await _rights.ApplyRoleTemplateDetailedAsync(id, userId, role, Actor);
+        TempData["RightsMessage"] = result.Describe();
         return RedirectToAction(nameof(Member), new { id, userId });
     }
 
