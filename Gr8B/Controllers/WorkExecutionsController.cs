@@ -18,17 +18,23 @@ public class WorkExecutionsController : Controller
     private readonly AppDbContext _db;
     private readonly IWorkCardService _service;
     private readonly IWorkExecutionReader _reader;
+    private readonly IOperationRightService _rights;
     private readonly IUserContextService _userContext;
     private readonly ICompanyContext _company;
 
-    public WorkExecutionsController(AppDbContext db, IWorkCardService service, IWorkExecutionReader reader, IUserContextService userContext, ICompanyContext company)
+    public WorkExecutionsController(AppDbContext db, IWorkCardService service, IWorkExecutionReader reader, IOperationRightService rights, IUserContextService userContext, ICompanyContext company)
     {
         _db = db;
         _service = service;
         _reader = reader;
+        _rights = rights;
         _userContext = userContext;
         _company = company;
     }
+
+    /// <summary>Czy zalogowany ma prawo działać w imieniu innego pracownika (zapis i zmiana cudzych kart).</summary>
+    private async Task<bool> ActsForOthersAsync()
+        => await _rights.HasAsync(_userContext.RequireActor().AccountId, await _company.CodeAsync(), OperationRights.WorkExecutionSubmitForOthers, HttpContext.RequestAborted);
 
     [HttpGet]
     public async Task<IActionResult> Index(long workOrderId)
@@ -57,7 +63,7 @@ public class WorkExecutionsController : Controller
         if (!ModelState.IsValid)
             return await FormErrorAsync(input, ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList(), StatusCodes.Status400BadRequest);
         var result = await _service.CreateAsync(new CreateWorkCardCommand(await _company.CodeAsync(), input.WorkOrderId, input.RequestKey, ToDraft(input),
-            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted);
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId, await ActsForOthersAsync()), HttpContext.RequestAborted);
         return result.Success ? RedirectToAction(nameof(Index), new { workOrderId = input.WorkOrderId }) : await FormErrorAsync(input, result.Errors, StatusFor(result.Outcome));
     }
 
@@ -67,6 +73,8 @@ public class WorkExecutionsController : Controller
     {
         var c = await _db.WorkExecutionCards.AsNoTracking().InCompany(await _company.CodeAsync()).FirstOrDefaultAsync(x => x.RecId == id);
         if (c == null) return NotFound();
+        if (!WorkCardAccess.MayAct(await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), c.ExecutorEmployeeId, await ActsForOthersAsync()))
+            return StatusCode(StatusCodes.Status403Forbidden);
         var form = await FormAsync(new WorkExecutionInput
         {
             WorkOrderId = c.WorkOrderRecId, CardId = c.RecId, Version = c.Version, ExecutorEmployeeId = c.ExecutorEmployeeId, WorkDate = c.WorkDate,
@@ -84,7 +92,7 @@ public class WorkExecutionsController : Controller
         if (!ModelState.IsValid)
             return await FormErrorAsync(input, ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList(), StatusCodes.Status400BadRequest);
         var result = await _service.UpdateAsync(new UpdateWorkCardCommand(await _company.CodeAsync(), input.CardId.Value, input.Version, ToDraft(input),
-            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted);
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId, await ActsForOthersAsync()), HttpContext.RequestAborted);
         if (result.Success) return RedirectToAction(nameof(Index), new { workOrderId = input.WorkOrderId });
         if (result.Outcome == WorkOrderOutcome.NotFound) return NotFound();
         return await FormErrorAsync(input, result.Errors, StatusFor(result.Outcome));
@@ -109,7 +117,7 @@ public class WorkExecutionsController : Controller
     {
         var code = await _company.CodeAsync();
         var result = await _service.TransitionAsync(new WorkCardTransition(code, id, version, action, reason,
-            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted);
+            await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId, await ActsForOthersAsync()), HttpContext.RequestAborted);
         var orderId = await _db.WorkExecutionCards.AsNoTracking().InCompany(code).Where(c => c.RecId == id).Select(c => (long?)c.WorkOrderRecId).FirstOrDefaultAsync();
         if (orderId == null) return NotFound();
         if (result.Success) return RedirectToAction(nameof(Index), new { workOrderId = orderId });
@@ -124,6 +132,7 @@ public class WorkExecutionsController : Controller
     {
         WorkOrderOutcome.Conflict => StatusCodes.Status409Conflict,
         WorkOrderOutcome.NotFound => StatusCodes.Status404NotFound,
+        WorkOrderOutcome.Forbidden => StatusCodes.Status403Forbidden,
         _ => StatusCodes.Status400BadRequest
     };
 
@@ -142,7 +151,9 @@ public class WorkExecutionsController : Controller
     {
         var no = await _db.WorkOrders.AsNoTracking().InCompany(await _company.CodeAsync()).Where(w => w.RecId == input.WorkOrderId).Select(w => w.WorkOrderNo).FirstOrDefaultAsync();
         if (no == null) return null;
-        var employees = await _db.Employees.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.LastName)
+        var self = await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted);
+        var others = await ActsForOthersAsync();
+        var employees = await _db.Employees.AsNoTracking().Where(e => e.IsActive && (others || e.RecId == self)).OrderBy(e => e.LastName)
             .Select(e => new SelectListItem(e.FirstName + " " + e.LastName, e.RecId.ToString())).ToListAsync();
         return new WorkExecutionFormVM { Input = input, WorkOrderNo = no, Employees = employees, Errors = errors };
     }

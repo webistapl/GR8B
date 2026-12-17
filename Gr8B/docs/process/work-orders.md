@@ -27,3 +27,18 @@ Testy: `PostgreSqlWorkOrderTests`.
 - Poza zakresem: powiązanie karty z operacją produkcji (OP11-B) — wymaga modelu produkcji z US-024; koszt i stawki.
 
 Testy: `PostgreSqlWorkExecutionTests`.
+
+### Zakres wykonawcy i działanie w cudzym imieniu (uwaga z review #171)
+
+Reguła dostępu do kart jest jawna i egzekwowana w serwisie (formularz tylko ją odzwierciedla):
+
+| Operacja | Wykonawca = zgłaszający | Wykonawca ≠ zgłaszający |
+|---|---|---|
+| Zapis nowej karty | `WorkExecution.Submit` | + `WorkExecution.SubmitForOthers` |
+| Edycja, zmiana wykonawcy, przekazanie, wycofanie | `WorkExecution.Submit` | + `WorkExecution.SubmitForOthers` |
+| Akceptacja, odrzucenie, odwrócenie | `WorkExecution.Approve` (bez zmian) | `WorkExecution.Approve` |
+
+- Bez dodatkowego prawa odpowiedź to `Forbidden` (HTTP 403), nic się nie zapisuje, a lista wykonawców w formularzu zawiera tylko zgłaszającego. Własnej karty nie można też przepisać na inną osobę bez prawa.
+- Ślad: wykonawca (`ExecutorEmployeeId`) i autor wpisu (`CreatedByEmployeeId`/`CreatedByAccount`) są osobne; w dzienniku decyzji i zmian stanu zapisuje się osobę, która faktycznie działa (`ChangedBy*`).
+- Prawo `WorkExecution.SubmitForOthers` jest propozycją do uzgodnienia z właścicielem procesu.
+- Otwarte: system nie modeluje jeszcze przypisania pracowników do zlecenia pracy (zespół); dopóki go nie ma, każdy z prawem `WorkExecution.Submit` może zgłosić własną pracę do dowolnego zwolnionego zlecenia spółki. Czy ograniczyć to do przypisanych, wymaga decyzji biznesowej.

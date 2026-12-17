@@ -5,7 +5,7 @@ using Npgsql;
 
 namespace Gr8B.Engine;
 
-public enum WorkOrderOutcome { Ok, Repeated, Invalid, Conflict, NotFound }
+public enum WorkOrderOutcome { Ok, Repeated, Invalid, Conflict, NotFound, Forbidden }
 
 public sealed record WorkOrderResult(WorkOrderOutcome Outcome, long? WorkOrderId, string? WorkOrderNo, IReadOnlyList<string> Errors)
 {

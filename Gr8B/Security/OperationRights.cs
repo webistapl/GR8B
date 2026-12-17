@@ -32,6 +32,7 @@ public static class OperationRights
     public const string WorkOrderRelease = "WorkOrder.Release";
     public const string WorkExecutionSubmit = "WorkExecution.Submit";
     public const string WorkExecutionApprove = "WorkExecution.Approve";
+    public const string WorkExecutionSubmitForOthers = "WorkExecution.SubmitForOthers";
 
     public static readonly IReadOnlyList<OperationRightInfo> All = new OperationRightInfo[]
     {
@@ -59,6 +60,7 @@ public static class OperationRights
         new(WorkOrderRelease, "Zwolnienie zlecenia pracy"),
         new(WorkExecutionSubmit, "Zgłoszenie wykonania pracy"),
         new(WorkExecutionApprove, "Zatwierdzenie wykonania pracy"),
+        new(WorkExecutionSubmitForOthers, "Zgłaszanie i zmiana wykonania pracy za innego pracownika"),
     };
 
     public static bool IsKnown(string? code) => code != null && All.Any(r => r.Code == code);
