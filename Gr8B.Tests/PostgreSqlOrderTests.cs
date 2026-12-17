@@ -359,4 +359,79 @@ public class PostgreSqlOrderTests
         }
         Assert.IsType<ConflictObjectResult>(await AddAsync(Add(order)));
     }
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A", "AddLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "EditLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "CancelLine")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Order_line_write_with_unchanged_total_checks_concurrent_header_status(string variable, string operation)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var fixtures = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var orderId = await db.AddOrderAsync("DEV1", "SO-RACE", fixtures.Cust1, null, employee);
+        var quotation = await db.AddQuotationAsync("DEV1", "SQ-RACE-ITEM", fixtures.Cust1, null);
+        var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
+        long itemId;
+        long closedStatus;
+        long lineId;
+        uint version;
+        await using (var seed = db.NewApp())
+        {
+            var item = await seed.SalesQuotationLines.SingleAsync(l => l.RecId == quotationLine);
+            itemId = item.ItemId;
+            var order = await seed.SalesOrders.SingleAsync(o => o.RecId == orderId);
+            order.TotalAmount = 0m;
+            var status = new SalesOrderStatus { StatusId = 2, StatusCode = "END", StatusName = "Końcowy", IsActive = true };
+            var line = new SalesOrderLine { SalesOrderId = orderId, LineNumber = 1, ItemId = itemId, UnitId = item.UnitId,
+                Qty = 1m, SalesPrice = 0m, TotalLineAmount = 0m, Description = "przed" };
+            seed.AddRange(status, line);
+            await seed.SaveChangesAsync();
+            closedStatus = status.RecId;
+            lineId = line.RecId;
+            version = line.Version;
+        }
+
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        await using var app = db.NewApp(user, new BeforeOrderLineSave(async () =>
+        {
+            await using var concurrent = db.NewApp();
+            var order = await concurrent.SalesOrders.SingleAsync(o => o.RecId == orderId);
+            order.SalesOrderStatus = closedStatus;
+            await concurrent.SaveChangesAsync();
+        }));
+        var controller = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext("DEV1"))
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+        var result = operation switch
+        {
+            "AddLine" => await controller.AddLine(new Gr8B.DTO.SalesOrderLineInput
+                { SalesOrderId = orderId, ItemId = itemId, Qty = 1m, SalesPrice = 0m, ConfirmZeroPrice = true }),
+            "EditLine" => await controller.EditLine(new Gr8B.DTO.SalesOrderLineEditDto
+                { RecId = lineId, Version = version, Qty = 1m, SalesPrice = 0m, ConfirmZeroPrice = true, Description = "po" }),
+            "CancelLine" => await controller.CancelLine(lineId, version),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        Assert.IsType<ConflictObjectResult>(result);
+        await using var verify = db.NewApp();
+        var unchanged = await verify.SalesOrderLines.SingleAsync(l => l.SalesOrderId == orderId);
+        Assert.Equal(version, unchanged.Version);
+        Assert.Equal("przed", unchanged.Description);
+        var closed = await verify.SalesOrders.SingleAsync(o => o.RecId == orderId);
+        Assert.Equal(closedStatus, closed.SalesOrderStatus);
+        Assert.Equal(0m, closed.TotalAmount);
+    }
+
+    private sealed class BeforeOrderLineSave(Func<Task> action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            await action();
+            return result;
+        }
+    }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -444,6 +444,8 @@ namespace Gr8B.Controllers
                 .SumAsync(l => l.TotalLineAmount ?? 0m);
             var own = pending != null && pending.SalesLineStatus != CancelledLineStatus ? pending.TotalLineAmount ?? 0m : 0m;
             header.TotalAmount = others + own;
+            // Zmiana pozycji musi sprawdzić xmin nagłówka również przy tej samej sumie.
+            _context.Entry(header).Property(o => o.TotalAmount).IsModified = true;
         }
 
         private object LineResult(SalesOrderLine line, SalesOrder header) => new
