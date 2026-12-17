@@ -62,5 +62,37 @@ public class FulfillmentEntryVM
     public DateOnly ActualDate { get; set; }
     public string By { get; set; } = "";
     public string? Notes { get; set; }
-    public IReadOnlyList<string> Lines { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<FulfillmentEntryLineVM> Lines { get; set; } = Array.Empty<FulfillmentEntryLineVM>();
+}
+
+public class FulfillmentEntryLineVM
+{
+    public long Id { get; set; }
+    public string Text { get; set; } = "";
+    public decimal Qty { get; set; }
+    public decimal Reversed { get; set; }
+    public decimal Reversible => Qty - Reversed;
+    public IReadOnlyList<string> Reversals { get; set; } = Array.Empty<string>();
+}
+
+public class ReverseInput
+{
+    public long OrderId { get; set; }
+    public long FulfillmentLineId { get; set; }
+    public Guid RequestKey { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Podaj ilość do odwrócenia.")]
+    public decimal? Qty { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Podaj powód odwrócenia."), System.ComponentModel.DataAnnotations.StringLength(500)]
+    public string? Reason { get; set; }
+}
+
+public class ReverseFormVM
+{
+    public ReverseInput Input { get; set; } = new();
+    public string OrderNumber { get; set; } = "";
+    public string Description { get; set; } = "";
+    public decimal Reversible { get; set; }
+    public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
 }

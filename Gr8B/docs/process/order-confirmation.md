@@ -38,5 +38,11 @@ Operacja `SalesOrders/Confirm` (serwis `SalesOrderConfirmationService`) potwierd
 - Pozostała ilość = zamówiona − anulowana − zaakceptowana. Wpis z jedną błędną pozycją jest odrzucany w całości.
 - Współbieżność: ilości są serializowane blokadą wiersza zamówienia (`FOR UPDATE`), więc równoległe wpisy i anulowanie reszty nie przekroczą zamówionej ilości.
 - Sama produkcja, karta pracy ani dostawa nie tworzą dokumentu rozliczenia ani eksportu; do rozliczenia liczy się wyłącznie zaakceptowana ilość z dziennika.
-- Ograniczenie: korekty (storno z powodem) dochodzą w TSK-032; do tego czasu `FulfillmentExecutionReader` nie odejmuje cofnięć.
 - Testy: `PostgreSqlFulfillmentTests` (częściowa dostawa, nadrealizacja, atomowość, stan zamówienia, równoległość i ponowienia, CHECK-i, HTTP z prawem).
+
+## TSK-032 — odwrócenia wpisów realizacji
+
+- Wpis dziennika jest niezmienny. Korekta to osobny zapis `SalesFulfillmentReversal` (pozycja wpisu, ilość > 0, powód wymagany, autor, czas UTC, `RequestKey`); wymaga prawa `SalesFulfillment.Reverse` (oddzielnego od potwierdzania).
+- Odwrócić można co najwyżej: ilość wpisu − dotychczasowe odwrócenia − ilość zajętą przez dalszy proces. Zajęcie czyta interfejs `IFulfillmentAllocationReader`; do czasu modułu rozliczeń (US-018+) domyślna implementacja nic nie zajmuje i moduł rozliczeń ma ją podmienić.
+- `FulfillmentExecutionReader` odejmuje odwrócenia, więc pozostała ilość i status realizacji zamówienia wracają do stanu sprzed wpisu; serializacja tą samą blokadą wiersza zamówienia co potwierdzanie i anulowanie reszty.
+- Testy: `PostgreSqlFulfillmentTests` (saldo, zakres, zajęta ilość, równoległość, CHECK-i, HTTP z prawem).

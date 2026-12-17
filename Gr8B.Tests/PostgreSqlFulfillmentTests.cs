@@ -233,6 +233,137 @@ public class PostgreSqlFulfillmentTests
         Assert.Contains("CK_SalesFulfillmentLine_Kind", await Insert(l => l.Kind = "Other"));
     }
 
+    private static async Task<ReversalResult> Reverse(Ctx c, long order, long fulfillmentLine, decimal qty, string? reason = "pomyłka", Guid? key = null, IFulfillmentAllocationReader? allocations = null, string company = "DEV1")
+    {
+        await using var app = c.Db.NewApp();
+        return await new FulfillmentReversalService(app, allocations).ReverseAsync(new ReverseFulfillmentCommand(company, order, fulfillmentLine, qty, reason, key ?? Guid.NewGuid(), c.Employee, "editor"));
+    }
+
+    private static async Task<long> FulfillmentLineAsync(Ctx c, long orderLine)
+    {
+        await using var app = c.Db.NewApp();
+        return (await app.SalesFulfillmentLines.AsNoTracking().Where(l => l.SalesOrderLineRecId == orderLine).OrderBy(l => l.RecId).FirstAsync()).RecId;
+    }
+
+    private sealed class FixedAllocations(long line, decimal qty) : IFulfillmentAllocationReader
+    {
+        public Task<IReadOnlyDictionary<long, decimal>> AllocatedQtyAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyDictionary<long, decimal>>(new Dictionary<long, decimal> { [line] = qty });
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Reversal_restores_the_balance_keeps_the_journal_and_validates_the_range(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var o = await ConfirmedAsync(c, "SO-F7");
+        Assert.True((await Confirm(c, Fc(c, o.Id, null, Goods(o.Line1, 4m)))).Success);
+        var fl = await FulfillmentLineAsync(c, o.Line1);
+
+        Assert.Equal(FulfillmentOutcome.Invalid, (await Reverse(c, o.Id, fl, 1m, " ")).Outcome);   // powód wymagany
+        Assert.Equal(FulfillmentOutcome.Invalid, (await Reverse(c, o.Id, fl, 0m)).Outcome);
+        Assert.Equal(FulfillmentOutcome.Invalid, (await Reverse(c, o.Id, fl, 0.00001m)).Outcome);
+        Assert.Equal(FulfillmentOutcome.NotFound, (await Reverse(c, o.Id, fl, 1m, company: "DEV2")).Outcome);
+        Assert.Equal(FulfillmentOutcome.NotFound, (await Reverse(c, o.Id, 999999, 1m)).Outcome);
+        Assert.Equal(4m, await AcceptedAsync(c, o.Line1));
+
+        var key = Guid.NewGuid();
+        var first = await Reverse(c, o.Id, fl, 1m, "zła ilość", key);
+        Assert.Equal(FulfillmentOutcome.Confirmed, first.Outcome);
+        var retry = await Reverse(c, o.Id, fl, 1m, "zła ilość", key);
+        Assert.Equal((FulfillmentOutcome.Repeated, first.ReversalId), (retry.Outcome, retry.ReversalId));
+        Assert.Equal(3m, await AcceptedAsync(c, o.Line1));
+
+        // Odwrócić można co najwyżej to, co z wpisu zostało (4 − 1 = 3).
+        var over = await Reverse(c, o.Id, fl, 4m);
+        Assert.Equal(FulfillmentOutcome.Invalid, over.Outcome);
+        Assert.Contains("przekracza możliwą do odwrócenia 3", over.Errors.Single());
+        Assert.True((await Reverse(c, o.Id, fl, 3m, "całość")).Success);
+        Assert.Equal(0m, await AcceptedAsync(c, o.Line1));
+        Assert.Equal(FulfillmentOutcome.Invalid, (await Reverse(c, o.Id, fl, 0.5m)).Outcome);
+
+        // Wpis źródłowy pozostaje nietknięty, a zwolniona ilość jest znów dostępna do potwierdzenia.
+        await using (var r = db.NewApp())
+        {
+            Assert.Equal(4m, (await r.SalesFulfillmentLines.AsNoTracking().SingleAsync(l => l.RecId == fl)).Qty);
+            Assert.Equal(2, await r.SalesFulfillmentReversals.CountAsync());
+            Assert.All(await r.SalesFulfillmentReversals.AsNoTracking().ToListAsync(), x => Assert.Equal(("editor", c.Employee), (x.ReversedByAccount, x.ReversedByEmployeeId)));
+        }
+        Assert.True((await Confirm(c, Fc(c, o.Id, null, Goods(o.Line1, 10m)))).Success);
+        Assert.Equal(10m, await AcceptedAsync(c, o.Line1));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Reversal_cannot_take_back_quantity_already_allocated(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var o = await ConfirmedAsync(c, "SO-F8");
+        Assert.True((await Confirm(c, Fc(c, o.Id, null, Goods(o.Line1, 4m)))).Success);
+        var fl = await FulfillmentLineAsync(c, o.Line1);
+        var allocated = new FixedAllocations(fl, 3m); // 3 z 4 zajęte przez rozliczenie
+
+        var blocked = await Reverse(c, o.Id, fl, 2m, allocations: allocated);
+        Assert.Equal(FulfillmentOutcome.Invalid, blocked.Outcome);
+        Assert.Contains("zajęte przez rozliczenie 3", blocked.Errors.Single());
+        Assert.True((await Reverse(c, o.Id, fl, 1m, allocations: allocated)).Success);
+        Assert.Equal(3m, await AcceptedAsync(c, o.Line1));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Parallel_reversals_never_exceed_the_entry_quantity(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var o = await ConfirmedAsync(c, "SO-F9");
+        Assert.True((await Confirm(c, Fc(c, o.Id, null, Goods(o.Line1, 4m)))).Success);
+        var fl = await FulfillmentLineAsync(c, o.Line1);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Reverse(c, o.Id, fl, 3m)));
+        Assert.Equal(1, results.Count(r => r.Outcome == FulfillmentOutcome.Confirmed));
+        Assert.Equal(2, results.Count(r => r.Outcome == FulfillmentOutcome.Invalid));
+        Assert.Equal(1m, await AcceptedAsync(c, o.Line1));
+
+        // Równoległe ponowienie tego samego klucza daje jeden zapis.
+        var key = Guid.NewGuid();
+        var same = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Reverse(c, o.Id, fl, 1m, "ponowienie", key)));
+        Assert.All(same, r => Assert.True(r.Success));
+        Assert.Single(same.Select(r => r.ReversalId).Distinct());
+        Assert.Equal(0m, await AcceptedAsync(c, o.Line1));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Database_rejects_reversals_without_reason_or_with_non_positive_quantity(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var o = await ConfirmedAsync(c, "SO-FA");
+        Assert.True((await Confirm(c, Fc(c, o.Id, null, Goods(o.Line1, 4m)))).Success);
+        var fl = await FulfillmentLineAsync(c, o.Line1);
+
+        async Task<string> Insert(decimal qty, string reason)
+        {
+            await using var app = db.NewApp();
+            app.SalesFulfillmentReversals.Add(new SalesFulfillmentReversal
+            {
+                DataAreaId = "DEV1", SalesOrderRecId = o.Id, FulfillmentLineRecId = fl, RequestKey = Guid.NewGuid(), Qty = qty, Reason = reason,
+                ReversedDateTime = DateTime.UtcNow, ReversedByEmployeeId = c.Employee, ReversedByAccount = "x"
+            });
+            var ex = await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+            return ex.InnerException!.Message;
+        }
+        Assert.Contains("CK_SalesFulfillmentReversal_Qty", await Insert(0m, "x"));
+        Assert.Contains("CK_SalesFulfillmentReversal_Reason", await Insert(1m, "  "));
+    }
+
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
@@ -290,6 +421,26 @@ public class PostgreSqlFulfillmentTests
         var index = await client.GetStringAsync($"/SalesFulfillments/Index?orderId={o.Id}&company=DEV1");
         Assert.Contains("WZ-9", index);
         Assert.Contains("wykonane częściowo", WebUtility.HtmlDecode(await client.GetStringAsync($"/SalesOrders/Details/{o.Id}?company=DEV1")));
+        // TSK-032: odwrócenie wymaga osobnego prawa SalesFulfillment.Reverse.
+        long fLine;
+        await using (var read = db.NewApp())
+            fLine = (await read.SalesFulfillmentLines.AsNoTracking().SingleAsync()).RecId;
+        Dictionary<string, string> RevForm(string qty, string reason) => new()
+        {
+            ["__RequestVerificationToken"] = token, ["OrderId"] = o.Id.ToString(), ["FulfillmentLineId"] = fLine.ToString(),
+            ["RequestKey"] = Guid.NewGuid().ToString(), ["Qty"] = qty, ["Reason"] = reason
+        };
+        Task<HttpResponseMessage> PostRev(Dictionary<string, string> f) => client.PostAsync("/SalesFulfillments/Reverse?company=DEV1", new FormUrlEncodedContent(f));
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostRev(RevForm("1", "pomyłka"))).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Equal(RightChangeResult.Changed, await scope.ServiceProvider.GetRequiredService<IOperationRightService>()
+                .GrantAsync(dev1, account, OperationRights.SalesFulfillmentReverse, "adm", null));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/SalesFulfillments/Reverse?orderId={o.Id}&lineId={fLine}&company=DEV1")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostRev(RevForm("1", " "))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostRev(RevForm("5", "za dużo"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await PostRev(RevForm("1", "pomyłka w ilości"))).StatusCode);
+        Assert.Equal(3m, await AcceptedAsync(c, o.Line1));
+        Assert.Contains("pomyłka w ilości", WebUtility.HtmlDecode(await client.GetStringAsync($"/SalesFulfillments/Index?orderId={o.Id}&company=DEV1")));
         // Obca spółka: brak członkostwa w DEV2.
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/SalesFulfillments/Index?orderId={o.Id}&company=DEV2")).StatusCode);
     }

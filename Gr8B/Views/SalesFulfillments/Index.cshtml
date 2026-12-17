@@ -8,7 +8,19 @@
         <div class="card mb-2"><div class="card-body py-2">
             <strong>#@e.No</strong> &mdash; @e.ActualDate.ToString("yyyy-MM-dd"), potwierdził(a) @e.By
             @if (!string.IsNullOrEmpty(e.Notes)) { <div class="text-muted">@e.Notes</div> }
-            <ul class="mb-0">@foreach (var l in e.Lines) { <li>@l</li> }</ul>
+            <ul class="mb-0">
+                @foreach (var l in e.Lines)
+                {
+                    <li>
+                        @l.Text
+                        @foreach (var r in l.Reversals) { <div class="text-danger small">@r</div> }
+                        @if (l.Reversible > 0)
+                        {
+                            <a asp-action="Reverse" asp-route-orderId="@Model.OrderId" asp-route-lineId="@l.Id" class="small ms-2">Odwróć</a>
+                        }
+                    </li>
+                }
+            </ul>
         </div></div>
     }
     <a asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-primary">Potwierdź realizację</a>

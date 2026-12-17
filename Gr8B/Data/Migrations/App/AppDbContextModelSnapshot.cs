@@ -4377,6 +4377,65 @@ namespace Gr8B.Data.Migrations.App
                         });
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SalesFulfillmentReversal", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("FulfillmentLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReversedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ReversedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReversedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "SalesOrderRecId");
+
+                    b.HasIndex(new[] { "FulfillmentLineRecId" }, "IX_SalesFulfillmentReversal_Line");
+
+                    b.HasIndex(new[] { "SalesOrderRecId", "RequestKey" }, "UQ_SalesFulfillmentReversal_Order_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("SalesFulfillmentReversal", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesFulfillmentReversal_Qty", "\"Qty\" > 0");
+
+                            t.HasCheckConstraint("CK_SalesFulfillmentReversal_Reason", "COALESCE(length(btrim(\"Reason\")),0) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.SalesGroup", b =>
                 {
                     b.Property<long>("RecId")
@@ -7106,6 +7165,26 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_SalesFulfillmentLine_OrderLine");
 
                     b.Navigation("Fulfillment");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesFulfillmentReversal", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesFulfillmentLine", "FulfillmentLine")
+                        .WithMany()
+                        .HasForeignKey("FulfillmentLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesFulfillmentReversal_Line");
+
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesFulfillmentReversal_Order");
+
+                    b.Navigation("FulfillmentLine");
                 });
 
             modelBuilder.Entity("Gr8B.Models.SalesInvoiceLine", b =>
