@@ -46,3 +46,11 @@ Operacja `SalesOrders/Confirm` (serwis `SalesOrderConfirmationService`) potwierd
 - Odwrócić można co najwyżej: ilość wpisu − dotychczasowe odwrócenia − ilość zajętą przez dalszy proces. Zajęcie czyta interfejs `IFulfillmentAllocationReader`; do czasu modułu rozliczeń (US-018+) domyślna implementacja nic nie zajmuje i moduł rozliczeń ma ją podmienić.
 - `FulfillmentExecutionReader` odejmuje odwrócenia, więc pozostała ilość i status realizacji zamówienia wracają do stanu sprzed wpisu; serializacja tą samą blokadą wiersza zamówienia co potwierdzanie i anulowanie reszty.
 - Testy: `PostgreSqlFulfillmentTests` (saldo, zakres, zajęta ilość, równoległość, CHECK-i, HTTP z prawem).
+
+## TSK-033 — dokument roboczy rozliczenia (OP-06)
+
+- `SettlementDraft` obejmuje jedno zamówienie, klienta, projekt, spółkę i walutę (z ostatniego potwierdzenia zamówienia); może zebrać kilka realizacji tego zamówienia. Pozycja wskazuje pozycję zamówienia i wpis dziennika realizacji. Numer nadaje serwer z numeracji `SDR` spółki (brak konfiguracji = czytelny błąd, bez częściowego zapisu). Model nie ma flagi „zafakturowano"; szkic nie tworzy faktury.
+- Dostępne do rozliczenia = zaakceptowane (po odwróceniach) − zajęte przez zatwierdzone rozliczenia (`IFulfillmentAllocationReader`). Szkic niczego nie zajmuje; dostępność jest sprawdzana ponownie przy zatwierdzeniu (TSK-035). Wpis z jedną błędną pozycją jest odrzucany w całości.
+- Ceny i rabaty pochodzą z migawki potwierdzenia, nie z bieżącej pozycji; kwoty nie są wpisywane ręcznie. Kwota pozycji to udział w kwocie netto pozycji wg ilości. Podatek i brutto nie są liczone — zależą od profilu P06 (US-032) i trafią do zatwierdzenia.
+- Tworzenie szkicu wymaga prawa `SalesProposal.Prepare`; zatwierdzenie (`SalesProposal.Approve`) i eksport pozostają za bramką P06.
+- Ograniczenia: anulowanie szkicu i edycja szkicu nie są w tym zadaniu; status `Cancelled` jest zarezerwowany w CHECK.

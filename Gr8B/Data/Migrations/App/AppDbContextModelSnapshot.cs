@@ -5639,6 +5639,142 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("SalesQuotationTable", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<int>("ConfirmationVersionNo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CreatedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("CreatedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CurrencyCode")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CustId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("DraftNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasColumnType("numeric(18, 2)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("ProposedDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "SalesOrderRecId");
+
+                    b.HasIndex(new[] { "SalesOrderRecId" }, "IX_SettlementDraft_Order");
+
+                    b.HasIndex(new[] { "DataAreaId", "DraftNumber" }, "UQ_SettlementDraft_Company_Number")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SalesOrderRecId", "RequestKey" }, "UQ_SettlementDraft_Order_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("SettlementDraft", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementDraft_Status", "\"Status\" IN ('Draft','Cancelled')");
+
+                            t.HasCheckConstraint("CK_SettlementDraft_Version", "\"ConfirmationVersionNo\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SettlementDraftLine", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<decimal>("DiscountPercentage")
+                        .HasColumnType("numeric(9, 4)");
+
+                    b.Property<long>("DraftRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("FulfillmentLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasColumnType("numeric(18, 2)");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.Property<long>("SalesOrderLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("SalesPrice")
+                        .HasColumnType("numeric(18, 4)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("SalesOrderLineRecId");
+
+                    b.HasIndex(new[] { "FulfillmentLineRecId" }, "IX_SettlementDraftLine_Fulfillment");
+
+                    b.HasIndex(new[] { "DraftRecId", "FulfillmentLineRecId" }, "UQ_SettlementDraftLine_Draft_Fulfillment")
+                        .IsUnique();
+
+                    b.ToTable("SettlementDraftLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementDraftLine_Discount", "\"DiscountPercentage\" BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("CK_SettlementDraftLine_Qty", "\"Qty\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.ShippingMethodTable", b =>
                 {
                     b.Property<long>("RecId")
@@ -7619,6 +7755,43 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesQuotationStatusNavigation");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementDraft_Order");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SettlementDraftLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.SettlementDraft", "Draft")
+                        .WithMany("Lines")
+                        .HasForeignKey("DraftRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementDraftLine_Draft");
+
+                    b.HasOne("Gr8B.Models.SalesFulfillmentLine", null)
+                        .WithMany()
+                        .HasForeignKey("FulfillmentLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementDraftLine_FulfillmentLine");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementDraftLine_OrderLine");
+
+                    b.Navigation("Draft");
+                });
+
             modelBuilder.Entity("Gr8B.Models.ShippingMethodTable", b =>
                 {
                     b.HasOne("Gr8B.Models.Employee", "CreatedByNavigation")
@@ -8098,6 +8271,11 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesAgreementTables");
 
                     b.Navigation("SalesQuotationLines");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Gr8B.Models.Skill", b =>

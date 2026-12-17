@@ -36,6 +36,7 @@
     @if (ViewBag.IsConfirmed == true)
     {
         <a asp-controller="SalesFulfillments" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dziennik realizacji</a>
+        <a asp-controller="SettlementDrafts" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dokumenty robocze rozliczenia</a>
     }
     @if (ViewBag.Progress != null && (ViewBag.IsConfirmed == true || ViewBag.IsRevision == true))
     {
