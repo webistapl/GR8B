@@ -63,6 +63,46 @@ public class PostgreSqlWorkExecutionTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Closing_checks_unresolved_cards_while_holding_the_work_order_lock(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var orderId = await ReleasedOrderAsync(c);
+        await using var app = db.NewApp();
+        var order = await app.WorkOrders.AsNoTracking().SingleAsync(w => w.RecId == orderId);
+        var cards = new LockProbeReader(db, app);
+        var service = new WorkOrderService(app, new NumberSequenceService(app), cards);
+        var command = new WorkOrderTransition("DEV1", orderId, order.Version, (WorkOrderAction)99, null, c.Employee, "kier");
+        Assert.Equal(WorkOrderOutcome.Invalid, (await service.TransitionAsync(command)).Outcome);
+
+        var close = await service.TransitionAsync(command with { Action = WorkOrderAction.Close });
+        Assert.True(close.Success);
+        Assert.True(cards.LockVerified);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, orderId)).Outcome);
+        await using var verify = db.NewApp();
+        Assert.Equal(WorkOrderStatuses.Closed, (await verify.WorkOrders.SingleAsync(w => w.RecId == orderId)).Status);
+        Assert.False(await verify.WorkExecutionCards.AnyAsync(card => card.WorkOrderRecId == orderId));
+    }
+
+    private sealed class LockProbeReader(PostgreSqlCompanyKeysTests.TemporaryDb db, AppDbContext closingContext) : IWorkCardReader
+    {
+        public bool LockVerified { get; private set; }
+
+        public async Task<int> UnresolvedCardCountAsync(long workOrderId, CancellationToken ct)
+        {
+            await using var concurrent = db.NewApp();
+            var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+                concurrent.Database.ExecuteSqlInterpolatedAsync(
+                    $"""SELECT 1 FROM erp."WorkOrder" WHERE "RecId" = {workOrderId} FOR UPDATE NOWAIT""", ct));
+            Assert.Equal(Npgsql.PostgresErrorCodes.LockNotAvailable, error.SqlState);
+            LockVerified = true;
+            return await new WorkCardReader(closingContext).UnresolvedCardCountAsync(workOrderId, ct);
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Two_approved_cards_of_a_standalone_task_count_once_and_create_no_sale(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);

@@ -98,7 +98,7 @@ public sealed class WorkCardService : IWorkCardService
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
         try
         {
-            await WorkOrderLocks.LockAsync(_db, cmd.WorkOrderId, ct);
+            await WorkOrderLocks.LockAsync(_db, cmd.DataAreaId, cmd.WorkOrderId, ct);
             again = await FindByKeyAsync(cmd.WorkOrderId, cmd.RequestKey, ct);
             if (again != null)
                 return new(WorkOrderOutcome.Repeated, again.RecId, Array.Empty<string>());
@@ -163,7 +163,7 @@ public sealed class WorkCardService : IWorkCardService
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
         try
         {
-            await WorkOrderLocks.LockAsync(_db, card.WorkOrderRecId, ct);
+            await WorkOrderLocks.LockAsync(_db, cmd.DataAreaId, card.WorkOrderRecId, ct);
             var orderStatus = await _db.WorkOrders.AsNoTracking().Where(w => w.RecId == card.WorkOrderRecId).Select(w => w.Status).SingleAsync(ct);
             _db.Entry(card).Property(c => c.Version).OriginalValue = cmd.Version;
 

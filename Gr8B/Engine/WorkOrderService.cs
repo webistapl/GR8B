@@ -140,6 +140,12 @@ public sealed class WorkOrderService : IWorkOrderService
 
     public async Task<WorkOrderResult> TransitionAsync(WorkOrderTransition cmd, CancellationToken ct = default)
     {
+        if (!Enum.IsDefined(cmd.Action))
+            return Fail(WorkOrderOutcome.Invalid, "Nieznana operacja zlecenia pracy.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        // Karty wykonania używają tej samej blokady. Odczyt stanu, liczba kart i zapis tworzą jedną operację.
+        await WorkOrderLocks.LockAsync(_db, cmd.DataAreaId, cmd.WorkOrderId, ct);
         var entity = await _db.WorkOrders.InCompany(cmd.DataAreaId).FirstOrDefaultAsync(w => w.RecId == cmd.WorkOrderId, ct);
         if (entity == null)
             return Fail(WorkOrderOutcome.NotFound, "Zlecenie pracy nie istnieje w tej spółce.");
@@ -179,7 +185,10 @@ public sealed class WorkOrderService : IWorkOrderService
         entity.StatusReason = cmd.Action is WorkOrderAction.Hold or WorkOrderAction.Cancel ? reason : null;
         _db.Entry(entity).Property(e => e.Version).OriginalValue = cmd.Version;
         AddLog(entity, cmd.Action.ToString(), from, reason, cmd.EmployeeId, cmd.Account);
-        return await SaveAsync(entity, ct);
+        var result = await SaveAsync(entity, ct);
+        if (result.Success)
+            await tx.CommitAsync(ct);
+        return result;
     }
 
     private void AddLog(WorkOrder entity, string action, string? from, string? reason, long employeeId, string account)
