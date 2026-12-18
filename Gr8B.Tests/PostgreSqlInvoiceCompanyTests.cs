@@ -717,6 +717,80 @@ public class PostgreSqlInvoiceCompanyTests
         }
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Upgrade_keeps_existing_invoices_of_orders_without_project_and_confirmation_waits_for_manual_resolution(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await PostgreSqlOrderConfirmationTests.SetupAsync(db);
+        var draft = await PostgreSqlOrderConfirmationTests.OrderAsync(c, "SO-U1");
+
+        // Baza w stanie sprzed reguły (cofnięcie do poprzedniej migracji uruchamia też Down nowej) z fakturą do zamówienia
+        // bez projektu, utworzoną zwykłym zapisem, jak przed wdrożeniem.
+        const string rule = "20261218221227_InvoiceRequiresOrderProject";
+        await using (var app = db.NewApp())
+        {
+            var all = app.Database.GetMigrations().ToList();
+            await app.GetService<IMigrator>().MigrateAsync(all[all.IndexOf(rule) - 1]);
+            Assert.DoesNotContain(rule, await app.Database.GetAppliedMigrationsAsync());
+        }
+        var legacy = await AddInvoiceAsync(db, "DEV1", "FV-U1", c.F.Cust1, c.Employee, null, draft);
+        SalesInvoiceTable before;
+        await using (var read = db.NewApp())
+            before = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == legacy);
+
+        // Aktualizacja przechodzi na takich danych i niczego w nich nie zmienia.
+        await using (var app = db.NewApp())
+        {
+            await app.Database.MigrateAsync();
+            Assert.Empty(await app.Database.GetPendingMigrationsAsync());
+        }
+        await using (var read = db.NewApp())
+        {
+            var after = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == legacy);
+            Assert.Equal((before.SalesOrderId, before.ProjectId, before.CustId, before.Version), (after.SalesOrderId, after.ProjectId, after.CustId, after.Version));
+        }
+
+        // Po aktualizacji: nowa faktura do tego zamówienia jest odrzucana przez bazę, istniejącą można edytować bez zmiany zamówienia.
+        Assert.Equal(InvoiceSourceIntegrity.OrderRequiresProjectCheck, await ConstraintAsync(() => AddInvoiceAsync(db, "DEV1", "FV-U2", c.F.Cust1, c.Employee, null, draft)));
+        await using (var app = db.NewApp())
+        {
+            (await app.SalesInvoiceTables.SingleAsync(i => i.RecId == legacy)).Notes = "po aktualizacji";
+            await app.SaveChangesAsync();
+        }
+
+        // Potwierdzenie czeka na ręczne rozwiązanie: odmowa z numerem faktury, nic nie zmienione.
+        await using (var app = db.NewApp())
+        {
+            var result = await PostgreSqlOrderConfirmationTests.Service(app).ConfirmAsync(
+                PostgreSqlOrderConfirmationTests.Cmd(c, draft, await PostgreSqlOrderConfirmationTests.VersionAsync(c, draft)));
+            Assert.Equal(ConfirmOutcome.Invalid, result.Outcome);
+            Assert.Contains(result.Errors, e => e.Contains("(FV-U1)") && e.Contains("usuń te faktury robocze"));
+        }
+        await using (var read = db.NewApp())
+        {
+            Assert.Null((await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == draft)).ProjId);
+            var kept = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == legacy);
+            Assert.Equal((draft, (long?)null, "po aktualizacji"), (kept.SalesOrderId!.Value, kept.ProjectId, kept.Notes));
+        }
+
+        // Po usunięciu faktury roboczej potwierdzenie przechodzi i nadaje projekt.
+        await using (var app = db.NewApp())
+        {
+            app.SalesInvoiceTables.Remove(await app.SalesInvoiceTables.SingleAsync(i => i.RecId == legacy));
+            await app.SaveChangesAsync();
+        }
+        await using (var app = db.NewApp())
+        {
+            var result = await PostgreSqlOrderConfirmationTests.Service(app).ConfirmAsync(
+                PostgreSqlOrderConfirmationTests.Cmd(c, draft, await PostgreSqlOrderConfirmationTests.VersionAsync(c, draft)));
+            Assert.Equal(ConfirmOutcome.Confirmed, result.Outcome);
+        }
+        await using (var read = db.NewApp())
+            Assert.NotNull((await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == draft)).ProjId);
+    }
+
     /// <summary>Przed zapisem formularza inna sesja zapisuje fakturę o tym samym numerze (jak równoległe żądanie).</summary>
     private sealed class ConcurrentNumber(Func<Task> competitor) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
