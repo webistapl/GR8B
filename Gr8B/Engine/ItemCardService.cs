@@ -22,6 +22,13 @@ public sealed class ItemCardService
 {
     public const string ConflictMessage = "Kartoteka została zmieniona przez inną osobę. Odśwież stronę i ponów zmianę.";
     public const string UsedMessage = "Kartoteka jest użyta w dokumentach. Historia pozostaje: wycofaj ją (dezaktywuj) zamiast usuwać.";
+    public const string KindOfUsedMessage = "Kartoteka jest użyta w dokumentach, więc nie można zmienić jej rodzaju.";
+
+    /// <summary>
+    /// Ograniczenie bazy (trigger migracji ItemKindOfUsedItemGuard): zmiana rodzaju czeka na transakcje zapisujące pozycje
+    /// dokumentów z tą kartoteką i odmawia, jeśli po ich zakończeniu kartoteka jest użyta.
+    /// </summary>
+    public const string KindOfUsedConstraint = "CK_InventTable_KindOfUsedItem";
 
     private readonly AppDbContext _db;
     private readonly IUserContextService _user;
@@ -127,7 +134,7 @@ public sealed class ItemCardService
         if (!ItemKinds.All.Contains(input.ItemKind)) errors[nameof(input.ItemKind)] = "Wybierz rodzaj: towar albo usługa.";
         else if (existing != null && existing.ItemKind != input.ItemKind && await IsUsedAsync(existing.RecId, ct))
             // Realizacja użytej pozycji (dostawa towaru albo akceptacja wykonania usługi) zależy od rodzaju.
-            errors[nameof(input.ItemKind)] = "Kartoteka jest użyta w dokumentach, więc nie można zmienić jej rodzaju.";
+            errors[nameof(input.ItemKind)] = KindOfUsedMessage;
         if (!FulfillmentMethods.All.Contains(input.FulfillmentMethod))
             errors[nameof(input.FulfillmentMethod)] = "Wybierz sposób realizacji: zakup, produkcja albo praca własna.";
 
@@ -161,6 +168,12 @@ public sealed class ItemCardService
         {
             _db.ChangeTracker.Clear();
             return ItemResult.Fail(string.Empty, ConflictMessage);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: KindOfUsedConstraint })
+        {
+            // Dokument z tą kartoteką powstał równolegle po wstępnym sprawdzeniu: baza odmawia zmiany rodzaju.
+            _db.ChangeTracker.Clear();
+            return ItemResult.Fail(nameof(InventTableVM.ItemKind), KindOfUsedMessage);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {

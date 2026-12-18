@@ -135,6 +135,101 @@ public class PostgreSqlItemCardTests
         Assert.Equal("FK_InventTable_Vendor", await Constraint(i => i.VendorId = -1));
     }
 
+    /// <summary>Czeka, aż dokładnie <paramref name="expected"/> sesji tej bazy czeka na blokadę wiersza.</summary>
+    private static async Task WaitForLockWaitersAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, int expected)
+    {
+        await using var probe = new NpgsqlConnection(db.ConnectionString);
+        await probe.OpenAsync();
+        long waiting = 0;
+        for (var i = 0; i < 200 && waiting < expected; i++)
+        {
+            await Task.Delay(50);
+            waiting = (long)(await new NpgsqlCommand(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()", probe).ExecuteScalarAsync())!;
+        }
+        Assert.Equal(expected, waiting);
+    }
+
+    private static SalesQuotationLine Line(long quotation, int lineNum, long item, long unit) => new()
+    {
+        DataAreaId = "DEV1", QuotationId = quotation, LineNum = lineNum, ItemId = item, UnitId = unit, Description = "race",
+        SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
+    };
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Kind_change_and_a_parallel_document_line_cannot_leave_a_used_item_with_a_changed_kind(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var d = await DictionariesAsync(db);
+        var quotation = await db.AddQuotationAsync("DEV1", "OF-RACE", f.Cust1, null);
+        var (user, scope) = Actor(employee);
+        using var _ = scope;
+        long first, second;
+        await using (var app = db.NewApp(user))
+        {
+            var service = new ItemCardService(app, user);
+            first = (await service.CreateAsync(Input(d, "RACE-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            second = (await service.CreateAsync(Input(d, "RACE-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+        }
+
+        // 1. Dokument przed zmianą rodzaju: pozycja jest zapisana, ale niezatwierdzona, gdy aplikacja sprawdza użycie
+        //    (nie widzi jej) i zapisuje zmianę. Zmiana czeka na transakcję dokumentu i po jej zatwierdzeniu jest odrzucona.
+        await using (var doc = db.NewApp())
+        {
+            await using var tx = await doc.Database.BeginTransactionAsync();
+            doc.SalesQuotationLines.Add(Line(quotation, 1, first, d.Unit));
+            await doc.SaveChangesAsync();
+
+            var form = Form(await ReadAsync(db, first));
+            form.ItemKind = ItemKinds.Service;
+            var change = Task.Run(async () =>
+            {
+                await using var app = db.NewApp(user);
+                return await new ItemCardService(app, user).UpdateAsync(form);
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            var refused = await change;
+            Assert.Equal(ItemCardService.KindOfUsedMessage, refused.Errors[nameof(InventTableVM.ItemKind)]);
+        }
+        Assert.Equal(ItemKinds.Goods, (await ReadAsync(db, first)).ItemKind);
+
+        // 2. Zmiana rodzaju przed dokumentem: pozycja czeka na zatwierdzenie zmiany i powstaje już dla nowego rodzaju.
+        await using (var kind = new NpgsqlConnection(db.ConnectionString))
+        {
+            await kind.OpenAsync();
+            await using var tx = await kind.BeginTransactionAsync();
+            await new NpgsqlCommand($"""UPDATE erp."InventTable" SET "ItemKind" = 'SERVICE' WHERE "RecId" = {second}""", kind, tx).ExecuteNonQueryAsync();
+            var line = Task.Run(async () =>
+            {
+                await using var doc = db.NewApp();
+                doc.SalesQuotationLines.Add(Line(quotation, 2, second, d.Unit));
+                await doc.SaveChangesAsync();
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            await line;
+        }
+        Assert.Equal(ItemKinds.Service, (await ReadAsync(db, second)).ItemKind);
+
+        // Od teraz kartoteka jest użyta: także bezpośredni zapis z pominięciem aplikacji nie zmieni jej rodzaju.
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            var pg = await Assert.ThrowsAsync<PostgresException>(() =>
+                new NpgsqlCommand($"""UPDATE erp."InventTable" SET "ItemKind" = 'GOODS' WHERE "RecId" = {second}""", sql).ExecuteNonQueryAsync());
+            Assert.Equal(ItemCardService.KindOfUsedConstraint, pg.ConstraintName);
+            // Inne pola użytej kartoteki (np. nazwa) wolno zmieniać; trigger dotyczy tylko rodzaju.
+            await new NpgsqlCommand($"""UPDATE erp."InventTable" SET "ItemName" = 'Zmieniona' WHERE "RecId" = {second}""", sql).ExecuteNonQueryAsync();
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(2, await read.SalesQuotationLines.CountAsync(l => l.QuotationId == quotation));
+    }
+
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
