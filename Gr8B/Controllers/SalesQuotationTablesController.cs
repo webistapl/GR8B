@@ -100,198 +100,172 @@ namespace Gr8B.Controllers
         // GET: SalesQuotationTables/Create
         public async Task<IActionResult> Create()
         {
-            var salesQuotationTable = new SalesQuotationTable
+            // Domyślne wartości tylko z istniejących wierszy słowników; pusty słownik zostaje bez wyboru (bez RecId = 0).
+            var model = new QuotationFormVM
             {
-                CurrencyCode = await _context.CurrencyTables
-                    .Where(c => c.CurrencyCode == "PLN")
-                    .Select(c => c.RecId)
-                    .FirstOrDefaultAsync(),
-
-                PaymentTerms = await _context.PaymentTermsTables
-                    .Where(p => p.IsDefault == true)
-                    .Select(p => p.RecId)
-                    .FirstOrDefaultAsync(),
-
-                DeliveryTermsId = await _context.DeliveryTerms
-                    .Where(d => d.IsActive == true) // do poprawki
-                    .Select(d => d.RecId)
-                    .FirstOrDefaultAsync(),
-
-                SalesQuotationStatus = await _context.SalesQuotationStatuses
-                    .Where(s => s.IsDefault == true) 
-                    .Select(s => s.RecId)
-                    .FirstOrDefaultAsync(),
-
+                CurrencyCode = await _context.CurrencyTables.Where(c => c.CurrencyCode == "PLN").Select(c => c.RecId).FirstOrDefaultAsync(),
+                PaymentTerms = await _context.PaymentTermsTables.Where(p => p.IsDefault == true).Select(p => (long?)p.RecId).FirstOrDefaultAsync(),
                 QuotationDate = DateTime.UtcNow.Date,
                 ValidUntilDate = DateTime.UtcNow.Date.AddDays(14) // domyślnie 2 tygodnie ważności
             };
-
-            await PrepareDropdownsAsync(salesQuotationTable);
-            return View(salesQuotationTable);
+            await PrepareDropdownsAsync(model);
+            return View(model);
         }
 
-
         // POST: SalesQuotationTables/Create
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(SalesQuotationTable salesQuotationTable)
+        public async Task<IActionResult> Create([Bind("QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
         {
-            // Spółka i wersja nie pochodzą z formularza.
-            ModelState.Remove(nameof(SalesQuotationTable.DataAreaId));
-            ModelState.Remove(nameof(SalesQuotationTable.Version));
-
+            var dataAreaId = await _company.CodeAsync();
+            await ValidateHeaderAsync(dataAreaId, input);
+            var statusId = await ResolveDraftStatusAsync();
             if (!ModelState.IsValid)
             {
-                await PrepareDropdownsAsync(salesQuotationTable);
-                return View(salesQuotationTable);
+                await PrepareDropdownsAsync(input);
+                return View(input);
             }
-
-            var dataAreaId = await _company.CodeAsync();
-            var referenceError = await ValidateReferencesAsync(dataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
-            if (referenceError != null)
-            {
-                ModelState.AddModelError(string.Empty, referenceError);
-                await PrepareDropdownsAsync(salesQuotationTable);
-                return View(salesQuotationTable);
-            }
-            salesQuotationTable.DataAreaId = dataAreaId;
-            salesQuotationTable.Version = 0;
 
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-            salesQuotationTable.CreatedBy = employeeRecId;
-            salesQuotationTable.ModifiedBy = employeeRecId;
-
-            // 🔢 Wygenerowanie numeru QuotationId
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", await _company.CodeAsync(), employeeRecId);
-
-            bool alreadyExists = await _context.SalesQuotationTables
-                .AnyAsync(sq => sq.QuotationId == quotationId);
-
-            if (alreadyExists)
+            // Numer nadaje serwer w numeracji spółki; użytkownik go nie podaje i nie edytuje.
+            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", dataAreaId, employeeRecId);
+            var now = DateTime.UtcNow;
+            var quotation = new SalesQuotationTable
             {
-                ModelState.AddModelError("", $"Wygenerowany numer '{quotationId}' już istnieje.");
-                await PrepareDropdownsAsync(salesQuotationTable);
-                return View(salesQuotationTable);
+                DataAreaId = dataAreaId, QuotationId = quotationId, SalesQuotationStatus = statusId!.Value,
+                CreatedBy = employeeRecId, ModifiedBy = employeeRecId, CreatedDateTime = now, ModifiedDateTime = now
+            };
+            Apply(quotation, input);
+            _context.Add(quotation);
+            try
+            {
+                await _context.SaveChangesAsync();
             }
-
-            salesQuotationTable.QuotationId = quotationId;
-
-            salesQuotationTable.CreatedDateTime = DateTime.UtcNow;
-            salesQuotationTable.ModifiedDateTime = DateTime.UtcNow;
-
-            _context.Add(salesQuotationTable);
-            await _context.SaveChangesAsync();
-
+            catch (DbUpdateException)
+            {
+                // Numer lub klucz obcy odrzucone przez bazę (np. równoległy zapis): bez cichego sukcesu.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, "Nie udało się zapisać oferty. Sprawdź dane i ponów zapis.");
+                await PrepareDropdownsAsync(input);
+                return View(input);
+            }
             return RedirectToAction(nameof(Index));
         }
 
-        private async Task PrepareDropdownsAsync(SalesQuotationTable model)
+        /// <summary>Status roboczy ustawia serwer: jedyny aktywny status domyślny; w przeciwnym razie błąd modelu.</summary>
+        private async Task<long?> ResolveDraftStatusAsync()
+        {
+            var defaults = await _context.SalesQuotationStatuses.AsNoTracking().Where(s => s.IsDefault && s.IsActive)
+                .Select(s => s.RecId).Take(2).ToListAsync();
+            if (defaults.Count == 1) return defaults[0];
+            ModelState.AddModelError(string.Empty, "Słownik statusów ofert musi mieć dokładnie jeden aktywny status domyślny (roboczy).");
+            return null;
+        }
+
+        private static void Apply(SalesQuotationTable target, QuotationFormVM input)
+        {
+            target.QuotationDate = input.QuotationDate!.Value.Date;
+            target.ValidUntilDate = input.ValidUntilDate!.Value.Date;
+            target.CustId = input.CustId;
+            target.ProjectId = input.ProjectId;
+            target.CurrencyCode = input.CurrencyCode;
+            target.PaymentTerms = input.PaymentTerms;
+            target.DeliveryTermsId = input.DeliveryTermsId;
+            target.Notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+        }
+
+        /// <summary>Daty, klient i projekt spółki, słowniki: błędy trafiają do ModelState, nic nie jest zgadywane.</summary>
+        private async Task ValidateHeaderAsync(string dataAreaId, QuotationFormVM input)
+        {
+            if (input.QuotationDate == null) ModelState.AddModelError(nameof(QuotationFormVM.QuotationDate), "Podaj datę oferty.");
+            if (input.ValidUntilDate == null) ModelState.AddModelError(nameof(QuotationFormVM.ValidUntilDate), "Podaj datę ważności.");
+            if (input.QuotationDate != null && input.ValidUntilDate != null && input.ValidUntilDate.Value.Date < input.QuotationDate.Value.Date)
+                ModelState.AddModelError(nameof(QuotationFormVM.ValidUntilDate), "Data ważności nie może być wcześniejsza niż data oferty.");
+            var referenceError = await ValidateReferencesAsync(dataAreaId, input.CustId, input.ProjectId);
+            if (referenceError != null) ModelState.AddModelError(string.Empty, referenceError);
+            if (!await _context.CurrencyTables.AnyAsync(c => c.RecId == input.CurrencyCode))
+                ModelState.AddModelError(nameof(QuotationFormVM.CurrencyCode), "Wybierz walutę ze słownika.");
+            if (input.PaymentTerms != null && !await _context.PaymentTermsTables.AnyAsync(p => p.RecId == input.PaymentTerms))
+                ModelState.AddModelError(nameof(QuotationFormVM.PaymentTerms), "Wybrane warunki płatności nie istnieją.");
+            if (input.DeliveryTermsId != null && !await _context.DeliveryTerms.AnyAsync(d => d.RecId == input.DeliveryTermsId))
+                ModelState.AddModelError(nameof(QuotationFormVM.DeliveryTermsId), "Wybrane warunki dostawy nie istnieją.");
+        }
+
+        private async Task PrepareDropdownsAsync(QuotationFormVM model)
         {
             ViewData["CurrencyCode"] = await _dropdowns.GetCurrencyListAsync(model.CurrencyCode);
             ViewData["CustId"] = await _dropdowns.GetCustomerListAsync(model.CustId);
             ViewData["DeliveryTermsId"] = await _dropdowns.GetDeliveryTermsListAsync(model.DeliveryTermsId);
             ViewData["PaymentTerms"] = await _dropdowns.GetPaymentTermsListAsync(model.PaymentTerms);
             ViewData["ProjectId"] = await _dropdowns.GetProjectListAsync(model.ProjectId);
-            ViewData["SalesQuotationStatus"] = await _dropdowns.GetQuotationStatusListAsync(model.SalesQuotationStatus);
         }
+
+        private static QuotationFormVM ToForm(SalesQuotationTable q) => new()
+        {
+            RecId = q.RecId, Version = q.Version, QuotationId = q.QuotationId, StatusName = q.SalesQuotationStatusNavigation?.StatusName,
+            QuotationDate = q.QuotationDate, ValidUntilDate = q.ValidUntilDate, CustId = q.CustId, ProjectId = q.ProjectId,
+            CurrencyCode = q.CurrencyCode, PaymentTerms = q.PaymentTerms, DeliveryTermsId = q.DeliveryTermsId, Notes = q.Notes
+        };
 
         // GET: SalesQuotationTables/Edit/5
         public async Task<IActionResult> Edit(long? id)
         {
             if (id == null)
-            {
                 return NotFound();
-            }
-
-            var salesQuotationTable = await (await OwnAsync())
-                .Include(q => q.SalesQuotationStatusNavigation)
-                .FirstOrDefaultAsync(q => q.RecId == id);
-
-            if (salesQuotationTable == null)
-            {
+            var quotation = await (await OwnAsync()).AsNoTracking().Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
+            if (quotation == null)
                 return NotFound();
-            }
-
-            await PrepareDropdownsAsync(salesQuotationTable);
-
-            return View(salesQuotationTable);
+            var model = ToForm(quotation);
+            await PrepareDropdownsAsync(model);
+            return View(model);
         }
 
         // POST: SalesQuotationTables/Edit/5
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+        // Status, numer, zamówienie i autorstwo zostają bez zmian; wersja z formularza chroni przed utratą aktualizacji.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, [Bind("RecId,QuotationId,QuotationDate,CustId,SalesQuotationStatus,ValidUntilDate,PaymentTerms,DeliveryTermsId,CurrencyCode,SalesOrderId,Notes,ProjectId,Version")] SalesQuotationTable salesQuotationTable)
+        public async Task<IActionResult> Edit(long id, [Bind("RecId,Version,QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
         {
-            if (id != salesQuotationTable.RecId)
-            {
+            if (id != input.RecId)
                 return NotFound();
-            }
+            var entity = await (await OwnAsync()).Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
+            if (entity == null)
+                return NotFound();
+            input.QuotationId = entity.QuotationId;
+            input.StatusName = entity.SalesQuotationStatusNavigation?.StatusName;
 
-            ModelState.Remove("CurrencyCodeNavigation");
-            ModelState.Remove("Cust");
-            ModelState.Remove("QuotationId");
-            ModelState.Remove("SalesQuotationStatusNavigation");
-            ModelState.Remove(nameof(SalesQuotationTable.DataAreaId));
-
-            if (ModelState.IsValid)
+            await ValidateHeaderAsync(entity.DataAreaId, input);
+            if (!ModelState.IsValid)
             {
-                try
-                {
-                    // Pola autorstwa nie pochodzą z formularza: encja jest ładowana, a utworzenie zostaje bez zmian.
-                    var entity = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
-                    if (entity == null)
-                        return NotFound();
-                    var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-                    var referenceError = await ValidateReferencesAsync(entity.DataAreaId, salesQuotationTable.CustId, salesQuotationTable.ProjectId);
-                    if (referenceError != null)
-                    {
-                        ModelState.AddModelError(string.Empty, referenceError);
-                        await PrepareDropdownsAsync(salesQuotationTable);
-                        return View(salesQuotationTable);
-                    }
-                    // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie dokumentu kończy się konfliktem.
-                    _context.Entry(entity).Property(e => e.Version).OriginalValue = salesQuotationTable.Version;
-
-                    entity.QuotationDate = salesQuotationTable.QuotationDate;
-                    entity.CustId = salesQuotationTable.CustId;
-                    entity.SalesQuotationStatus = salesQuotationTable.SalesQuotationStatus;
-                    entity.ValidUntilDate = salesQuotationTable.ValidUntilDate;
-                    entity.PaymentTerms = salesQuotationTable.PaymentTerms;
-                    entity.DeliveryTermsId = salesQuotationTable.DeliveryTermsId;
-                    entity.CurrencyCode = salesQuotationTable.CurrencyCode;
-                    entity.SalesOrderId = salesQuotationTable.SalesOrderId;
-                    entity.Notes = salesQuotationTable.Notes;
-                    entity.ProjectId = salesQuotationTable.ProjectId;
-                    entity.ModifiedBy = employeeRecId;
-                    entity.ModifiedDateTime = DateTime.UtcNow;
-                    await _context.SaveChangesAsync();
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    if (!SalesQuotationTableExists(salesQuotationTable.RecId))
-                    {
-                        return NotFound();
-                    }
-                    _context.ChangeTracker.Clear();
-                    var current = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
-                    if (current == null)
-                        return NotFound();
-                    ModelState.Clear();
-                    ModelState.AddModelError(string.Empty, "Dokument został zmieniony przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
-                    await PrepareDropdownsAsync(current);
-                    return View(current);
-                }
-                return RedirectToAction(nameof(Index));
+                await PrepareDropdownsAsync(input);
+                return View(input);
             }
 
-            await PrepareDropdownsAsync(salesQuotationTable);
-
-            return View(salesQuotationTable);
+            var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+            // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie dokumentu kończy się konfliktem.
+            _context.Entry(entity).Property(e => e.Version).OriginalValue = input.Version;
+            Apply(entity, input);
+            entity.ModifiedBy = employeeRecId;
+            entity.ModifiedDateTime = DateTime.UtcNow;
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                var current = await (await OwnAsync()).AsNoTracking().Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
+                if (current == null)
+                    return NotFound();
+                ModelState.Clear();
+                ModelState.AddModelError(string.Empty, "Dokument został zmieniony przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
+                var model = ToForm(current);
+                await PrepareDropdownsAsync(model);
+                return View(model);
+            }
+            return RedirectToAction(nameof(Index));
         }
+
 
         // GET: SalesQuotationTables/Delete/5
         public async Task<IActionResult> Delete(long? id)

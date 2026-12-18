@@ -268,7 +268,7 @@ public class PostgreSqlActorTests
             posted.CreatedDateTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             using var scope = userContext.BeginScope(new Actor("editor-account-id", "editor"), editor);
             var controller = new Gr8B.Controllers.SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), null!, new FixedCompanyContext("DEV1"));
-            Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(await controller.Edit(quotationId, posted));
+            Assert.IsType<Microsoft.AspNetCore.Mvc.RedirectToActionResult>(await controller.Edit(quotationId, PostgreSqlCompanyKeysTests.Form(posted)));
         }
 
         await using var read = db.NewApp();
