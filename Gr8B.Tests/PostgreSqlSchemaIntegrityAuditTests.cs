@@ -18,14 +18,10 @@ namespace Gr8B.Tests;
 public class PostgreSqlSchemaIntegrityAuditTests
 {
     /// <summary>
-    /// Wartości domyślne usuwane w otwartych PR-ach (#191: kartoteka towarów, #195: klient, zamówienie, oferta, projekt).
-    /// Wpis jest tolerowany, nie wymagany; po scaleniu tamtych PR-ów należy go usunąć.
+    /// Wartość domyślna usuwana w otwartym PR #191 (kartoteka towarów). Wpis jest tolerowany, nie wymagany;
+    /// po scaleniu #191 należy go usunąć.
     /// </summary>
-    private static readonly HashSet<string> PendingDefaultRemovals =
-    [
-        "CustTable.CustomerTypeId", "InventTable.InventTypeId", "ProjTable.ProjPriority", "SalesOrder.OrderTypeId",
-        "SalesQuotationTable.SalesQuotationStatus"
-    ];
+    private static readonly HashSet<string> PendingDefaultRemovals = ["InventTable.InventTypeId"];
 
     /// <summary>
     /// Encje spółkowe bez edycji w aplikacji: dzienniki, migawki i operacje tylko do dopisywania oraz słownik etapów szansy
