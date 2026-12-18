@@ -25,8 +25,7 @@
                         <h5 class="text-primary">Dane podstawowe</h5><hr />
                         <div class="form-group">
                             <label asp-for="SalesOrderId"></label>
-                            <input asp-for="SalesOrderId" class="form-control" />
-                            <span asp-validation-for="SalesOrderId" class="text-danger"></span>
+                            <div class="form-control-plaintext">@Model.SalesOrderId</div>
                         </div>
                         <div class="form-group">
                             <label asp-for="Description"></label>
