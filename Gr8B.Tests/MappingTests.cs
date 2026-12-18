@@ -64,7 +64,9 @@ public class MappingTests
     {
         // Pola autorstwa wypełnia serwer (konto z kontekstu), formularz ich nie ustawia (TSK-003).
         "ProjTableVM->ProjTable.CreatedBy", "ProjTableVM->ProjTable.CreatedDate",
-        "ProjTableVM->ProjTable.ModifiedBy", "ProjTableVM->ProjTable.ModifiedDate"
+        "ProjTableVM->ProjTable.ModifiedBy", "ProjTableVM->ProjTable.ModifiedDate",
+        // Numer projektu nadaje serwer w numeracji spółki; formularz go nie ustawia ani nie zmienia (US-007).
+        "ProjTableVM->ProjTable.ProjId"
     };
 
     [Fact]
