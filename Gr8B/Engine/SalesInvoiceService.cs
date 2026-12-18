@@ -60,6 +60,9 @@ namespace Gr8B.Engine
                 if (salesOrder.Cust == null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Customer data is missing");
 
+                if (salesOrder.ProjId == null)
+                    return ServiceResult<SalesInvoiceTable>.FailureResult(InvoiceSourceIntegrity.OrderWithoutProjectMessage);
+
                 // 2. Sprawdzenie czy faktura już istnieje
                 var existingInvoice = await _context.SalesInvoiceTables
                     .FirstOrDefaultAsync(i => i.DataAreaId == dataAreaId && i.SalesOrderId == salesOrderId);
