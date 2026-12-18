@@ -41,6 +41,9 @@ public class SettlementDraftRowVM
     public decimal NetAmount { get; set; }
     public string By { get; set; } = "";
     public IReadOnlyList<string> Lines { get; set; } = Array.Empty<string>();
+
+    /// <summary>Rozbieżności z bieżącym stanem źródeł (TSK-034); pusta lista oznacza szkic aktualny na czas odczytu.</summary>
+    public IReadOnlyList<string> Issues { get; set; } = Array.Empty<string>();
 }
 
 public class SettlementDraftListVM

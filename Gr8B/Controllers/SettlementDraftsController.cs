@@ -35,12 +35,15 @@ public class SettlementDraftsController : Controller
         var currency = await _db.CurrencyTables.AsNoTracking().Where(c => c.RecId == order.CurrencyCode).Select(c => c.CurrencyCode).FirstOrDefaultAsync();
         var drafts = await _db.SettlementDrafts.AsNoTracking().Include(d => d.Lines).Where(d => d.SalesOrderRecId == orderId).OrderByDescending(d => d.RecId).ToListAsync();
         var numbers = await _db.SalesOrderLines.AsNoTracking().Where(l => l.SalesOrderId == orderId).ToDictionaryAsync(l => l.RecId, l => l.LineNumber);
+        var checks = new Dictionary<long, IReadOnlyList<DraftIssue>>();
+        foreach (var d in drafts)
+            checks[d.RecId] = (await _service.VerifyAsync(order.DataAreaId, d.RecId, HttpContext.RequestAborted))?.Issues ?? Array.Empty<DraftIssue>();
         return View(new SettlementDraftListVM
         {
             OrderId = orderId, OrderNumber = order.SalesOrderId, Currency = currency ?? "",
             Drafts = drafts.Select(d => new SettlementDraftRowVM
             {
-                Id = d.RecId, Number = d.DraftNumber, Status = d.Status, ProposedDate = d.ProposedDate, NetAmount = d.NetAmount, By = d.CreatedByAccount,
+                Id = d.RecId, Number = d.DraftNumber, Issues = checks[d.RecId].Select(i => i.Message).ToList(), Status = d.Status, ProposedDate = d.ProposedDate, NetAmount = d.NetAmount, By = d.CreatedByAccount,
                 Lines = d.Lines.OrderBy(l => numbers.GetValueOrDefault(l.SalesOrderLineRecId)).Select(l =>
                     $"poz. {numbers.GetValueOrDefault(l.SalesOrderLineRecId)}: {l.Qty:0.####} × {l.SalesPrice:0.##} (rabat {l.DiscountPercentage:0.##}%) = {l.NetAmount:0.00} netto").ToList()
             }).ToList()

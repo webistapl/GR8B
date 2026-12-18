@@ -253,6 +253,14 @@ public class PostgreSqlSettlementDraftTests
         Assert.Contains("CK_SettlementDraftLine_Qty", await Insert((_, l) => l.Qty = 0m));
         Assert.Contains("CK_SettlementDraftLine_Discount", await Insert((_, l) => l.DiscountPercentage = 101m));
         Assert.Contains("FK_SettlementDraft_Order", await Insert((d, _) => d.DataAreaId = "DEV2")); // obca spółka
+
+        // TSK-034: podmiana źródła i mieszanie zamówień są odrzucane przez bazę, także z pominięciem serwisu.
+        var other = await ConfirmedAsync(c, "SO-D6B");
+        var foreign = await DeliverAsync(c, other, 1m);
+        Assert.Contains("FK_SettlementDraftLine_FulfillmentLine", await Insert((_, l) => l.FulfillmentLineRecId = foreign)); // realizacja innego zamówienia
+        // Spójna para pozycja–realizacja innego zamówienia w szkicu tego zamówienia (mieszanie zamówień).
+        Assert.Contains("FK_SettlementDraftLine_OrderLine", await Insert((_, l) => { l.SalesOrderLineRecId = other.Line1; l.FulfillmentLineRecId = foreign; }));
+        Assert.Contains("FK_SettlementDraftLine_FulfillmentLine", await Insert((_, l) => l.SalesOrderLineRecId = o.Line2)); // realizacja innej pozycji
     }
 
     [PostgreSqlTheory]
@@ -309,7 +317,120 @@ public class PostgreSqlSettlementDraftTests
         Assert.Equal(1, await DraftCountAsync(c));
         var index = WebUtility.HtmlDecode(await client.GetStringAsync($"/SettlementDrafts/Index?orderId={o.Id}&company=DEV1"));
         Assert.Contains("ROZ-0001", index);
+        Assert.Contains("data-draft-current=\"ROZ-0001\"", index); // TSK-034: szkic zgodny z bieżącymi źródłami
         Assert.Contains("18,00 netto", index.Replace('.', ',')); // 2 szt. z 90/10
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/SettlementDrafts/Index?orderId={o.Id}&company=DEV2")).StatusCode);
+    }
+
+    private static async Task<DraftVerification> VerifyAsync(Ctx c, long draftId, IFulfillmentAllocationReader? allocations = null)
+    {
+        await using var app = c.Db.NewApp();
+        return (await new SettlementDraftService(app, new NumberSequenceService(app), allocations).VerifyAsync("DEV1", draftId))!;
+    }
+
+    private static string[] Codes(DraftVerification v) => v.Issues.Select(i => i.Code).Distinct().OrderBy(x => x).ToArray();
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Two_drafts_on_the_same_deliveries_reserve_nothing_and_both_become_stale_when_quantity_disappears(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var o = await ConfirmedAsync(c, "SO-V1");
+        var d1 = await DeliverAsync(c, o, 4m);
+
+        // Dwa szkice na te same 4 sztuki: żaden nie zajmuje ilości, oba są aktualne, dostępność bez zmian.
+        var a = await Create(c, Dc(c, o.Id, null, L(d1, 4m)));
+        var b = await Create(c, Dc(c, o.Id, null, L(d1, 4m)));
+        Assert.True(a.Success && b.Success);
+        Assert.True((await VerifyAsync(c, a.DraftId!.Value)).IsCurrent);
+        Assert.True((await VerifyAsync(c, b.DraftId!.Value)).IsCurrent);
+        Assert.Equal(4m, (await SettleableAsync(c, o.Id)).Single().Available);
+
+        // Odwrócenie jednej sztuki: oba szkice przekraczają dostępność; nowy szkic na 3 jest aktualny.
+        await using (var app = db.NewApp())
+            Assert.True((await new FulfillmentReversalService(app).ReverseAsync(new ReverseFulfillmentCommand("DEV1", o.Id, d1, 1m, "błąd", Guid.NewGuid(), c.Employee, "editor"))).Success);
+        Assert.Equal(new[] { DraftIssueCodes.QtyUnavailable }, Codes(await VerifyAsync(c, a.DraftId.Value)));
+        Assert.Equal(new[] { DraftIssueCodes.QtyUnavailable }, Codes(await VerifyAsync(c, b.DraftId.Value)));
+        var fresh = await Create(c, Dc(c, o.Id, null, L(d1, 3m)));
+        Assert.True((await VerifyAsync(c, fresh.DraftId!.Value)).IsCurrent);
+
+        // Zajęcie przez zatwierdzone rozliczenie (TSK-035, tu podstawione) też unieważnia szkic ponad resztę.
+        Assert.Equal(new[] { DraftIssueCodes.QtyUnavailable }, Codes(await VerifyAsync(c, fresh.DraftId.Value, new Alloc(d1, 1m))));
+
+        // Szkic innej spółki nie jest widoczny.
+        await using var other = db.NewApp();
+        Assert.Null(await new SettlementDraftService(other, new NumberSequenceService(other)).VerifyAsync("DEV2", a.DraftId.Value));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task New_terms_version_and_tampered_amounts_make_the_draft_stale(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var o = await ConfirmedAsync(c, "SO-V2");
+        var d1 = await DeliverAsync(c, o, 4m);
+        var draft = await Create(c, Dc(c, o.Id, null, L(d1, 2m))); // 2 × 9 = 18
+        Assert.True((await VerifyAsync(c, draft.DraftId!.Value)).IsCurrent);
+
+        // Otwarcie zmiany warunków: zamówienie nie jest potwierdzone.
+        var actor = new OrderActor(c.Employee, "editor");
+        await using (var app = db.NewApp())
+            Assert.Equal(OrderActionOutcome.Done, (await new SalesOrderRevisionService(app).ReopenAsync("DEV1", o.Id, await VersionAsync(c, o.Id), "zmiana ceny", actor)).Outcome);
+        Assert.Equal(new[] { DraftIssueCodes.OrderNotConfirmed }, Codes(await VerifyAsync(c, draft.DraftId.Value)));
+
+        // Nowa wersja z ceną 12 (rabat 10%): szkic zbudowany na wersji 1 jest nieaktualny i ma inną kwotę.
+        await using (var app = db.NewApp())
+        {
+            var l1 = await app.SalesOrderLines.SingleAsync(l => l.RecId == o.Line1);
+            l1.SalesPrice = 12m;
+            l1.TotalLineAmount = SalesOrderConfirmationService.LineTotal(l1.Qty, 12m, l1.DiscountPercentage);
+            await app.SaveChangesAsync();
+        }
+        await using (var app = db.NewApp())
+            Assert.Equal(ConfirmOutcome.Confirmed, (await Service(app).ConfirmAsync(Cmd(c, o.Id, await VersionAsync(c, o.Id)))).Outcome);
+        var stale = await VerifyAsync(c, draft.DraftId.Value);
+        Assert.Equal(new[] { DraftIssueCodes.AmountChanged, DraftIssueCodes.TermsChanged }, Codes(stale));
+        Assert.Contains(stale.Issues, i => i.Message.Contains("21,60") || i.Message.Contains("21.60")); // 2 × 12 × 0,9
+        var renewed = await Create(c, Dc(c, o.Id, null, L(d1, 2m)));
+        Assert.True((await VerifyAsync(c, renewed.DraftId!.Value)).IsCurrent);
+
+        // Kwota zmieniona poza serwisem: rozbieżność pozycji i sumy nagłówka.
+        await using (var app = db.NewApp())
+        {
+            var line = await app.SettlementDraftLines.SingleAsync(l => l.DraftRecId == renewed.DraftId);
+            line.NetAmount += 1m;
+            await app.SaveChangesAsync();
+        }
+        Assert.Equal(new[] { DraftIssueCodes.AmountChanged, DraftIssueCodes.TotalMismatch }, Codes(await VerifyAsync(c, renewed.DraftId.Value)));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Partial_quantities_take_a_share_of_the_discounted_line_rounded_per_part(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var o = await ConfirmedAsync(c, "SO-V3"); // poz. 1: 10 × 10 − 10% = 90
+        var d1 = await DeliverAsync(c, o, 3.3333m);
+        var d2 = await DeliverAsync(c, o, 3.3333m);
+        var d3 = await DeliverAsync(c, o, 3.3334m);
+        var all = await Create(c, Dc(c, o.Id, null, L(d1, 3.3333m), L(d2, 3.3333m), L(d3, 3.3334m)));
+        await using (var r = db.NewApp())
+        {
+            var lines = await r.SettlementDraftLines.AsNoTracking().Where(l => l.DraftRecId == all.DraftId).OrderBy(l => l.RecId).Select(l => l.NetAmount).ToListAsync();
+            Assert.Equal(new[] { 30m, 30m, 30m }, lines); // udział z rabatem procentowym, nie cena katalogowa
+            Assert.Equal(90m, lines.Sum());
+        }
+
+        // Udział każdej części jest zaokrąglany osobno: pozycja 3 × 3,33 − 10% = 8,99 rozliczona trzema
+        // częściami po 1 szt. daje 3 × 3,00 = 9,00. Domknięcie reszty zależy od profilu P06 i zatwierdzenia (TSK-035).
+        Assert.Equal(8.99m, SalesOrderConfirmationService.LineTotal(3m, 3.33m, 10m));
+        Assert.Equal(3.00m, SettlementDraftService.Share(8.99m, 3m, 1m));
+        Assert.Equal(8.99m, SettlementDraftService.Share(8.99m, 3m, 3m));
     }
 }

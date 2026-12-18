@@ -5811,6 +5811,9 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasKey("RecId");
 
+                    b.HasAlternateKey("RecId", "SalesOrderRecId")
+                        .HasName("AK_SettlementDraft_RecId_Order");
+
                     b.HasIndex("DataAreaId", "SalesOrderRecId");
 
                     b.HasIndex(new[] { "SalesOrderRecId" }, "IX_SettlementDraft_Order");
@@ -5855,12 +5858,19 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long>("SalesOrderLineRecId")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("SalesOrderRecId")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal>("SalesPrice")
                         .HasColumnType("numeric(18, 4)");
 
                     b.HasKey("RecId");
 
-                    b.HasIndex("SalesOrderLineRecId");
+                    b.HasIndex("DraftRecId", "SalesOrderRecId");
+
+                    b.HasIndex("FulfillmentLineRecId", "SalesOrderLineRecId");
+
+                    b.HasIndex("SalesOrderLineRecId", "SalesOrderRecId");
 
                     b.HasIndex(new[] { "FulfillmentLineRecId" }, "IX_SettlementDraftLine_Fulfillment");
 
@@ -7913,21 +7923,24 @@ namespace Gr8B.Data.Migrations.App
                 {
                     b.HasOne("Gr8B.Models.SettlementDraft", "Draft")
                         .WithMany("Lines")
-                        .HasForeignKey("DraftRecId")
+                        .HasForeignKey("DraftRecId", "SalesOrderRecId")
+                        .HasPrincipalKey("RecId", "SalesOrderRecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_SettlementDraftLine_Draft");
 
                     b.HasOne("Gr8B.Models.SalesFulfillmentLine", null)
                         .WithMany()
-                        .HasForeignKey("FulfillmentLineRecId")
+                        .HasForeignKey("FulfillmentLineRecId", "SalesOrderLineRecId")
+                        .HasPrincipalKey("RecId", "SalesOrderLineRecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_SettlementDraftLine_FulfillmentLine");
 
                     b.HasOne("Gr8B.Models.SalesOrderLine", null)
                         .WithMany()
-                        .HasForeignKey("SalesOrderLineRecId")
+                        .HasForeignKey("SalesOrderLineRecId", "SalesOrderRecId")
+                        .HasPrincipalKey("RecId", "SalesOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_SettlementDraftLine_OrderLine");
