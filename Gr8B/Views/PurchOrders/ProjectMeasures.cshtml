@@ -1,15 +1,23 @@
 @model Gr8B.ViewModels.PurchaseMeasuresVM
+@using Gr8B.Models
 @{ ViewData["Title"] = "Zakupy projektu " + Model.Project; }
 <div class="container mt-4">
     <h1 class="h3 mb-3">Zakupy projektu @Model.Project</h1>
-    <p class="text-muted">Zobowiązanie (zamówione, niewykonane) jest czymś innym niż przyjęcie i niż rozliczenie. To nie jest koszt ani marża: wycena operacyjna przyjęć (P08) nie została uzgodniona, a rozliczenie zakupów z dostawcą nie jest w tym zakresie.</p>
+    <p class="text-muted">Zobowiązania wynikają z ostatniego potwierdzenia. Szkice i przygotowywane zmiany warunków są pokazywane oddzielnie jako wartości planowane. To nie jest koszt ani marża: wycena operacyjna przyjęć (P08) nie została uzgodniona, a rozliczenie zakupów z dostawcą nie jest w tym zakresie.</p>
     <table class="table table-sm">
-        <thead><tr><th>Waluta</th><th>Towar/usługa</th><th>Jednostka</th><th class="text-right">Zamówiono</th><th class="text-right">Anulowano</th><th class="text-right">Przyjęto</th><th class="text-right">Do przyjęcia</th><th class="text-right">Zobowiązanie otwarte (netto)</th><th class="text-right">Zobowiązanie łącznie (netto)</th><th>Rozliczone z dostawcą</th></tr></thead>
+        <thead><tr><th>Podstawa</th><th>Waluta</th><th>Towar/usługa</th><th>Jednostka</th><th class="text-right">Ilość</th><th class="text-right">Wartość planowana (netto)</th><th class="text-right">Anulowano</th><th class="text-right">Przyjęto</th><th class="text-right">Do przyjęcia</th><th class="text-right">Zobowiązanie otwarte (netto)</th><th class="text-right">Zobowiązanie łącznie (netto)</th><th>Rozliczone z dostawcą</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
-            <tr><td>@r.Currency</td><td>@r.Item</td><td>@r.Unit</td><td class="text-right">@r.OrderedQty.ToString("0.####")</td><td class="text-right">@r.CancelledQty.ToString("0.####")</td><td class="text-right">@r.ReceivedQty.ToString("0.####")</td>
-                <td class="text-right">@r.OpenQty.ToString("0.####")</td><td class="text-right">@r.OpenCommitment.ToString("0.00")</td><td class="text-right">@r.OrderedCommitment.ToString("0.00")</td><td>nie dotyczy</td></tr>
+            <tr>
+                <td>@PurchaseStatuses.Label(r.SourceStatus)</td><td>@r.Currency</td><td>@r.Item</td><td>@r.Unit</td>
+                <td class="text-right">@r.OrderedQty.ToString("0.####")</td><td class="text-right">@(r.ProposedValue?.ToString("0.00") ?? "—")</td>
+                <td class="text-right">@(r.IsProvisional ? "—" : r.CancelledQty.ToString("0.####"))</td>
+                <td class="text-right">@(r.IsProvisional ? "—" : r.ReceivedQty.ToString("0.####"))</td>
+                <td class="text-right">@(r.IsProvisional ? "—" : r.OpenQty.ToString("0.####"))</td>
+                <td class="text-right">@(r.IsProvisional ? "—" : r.OpenCommitment.ToString("0.00"))</td>
+                <td class="text-right">@(r.IsProvisional ? "—" : r.OrderedCommitment.ToString("0.00"))</td><td>nie dotyczy</td>
+            </tr>
         }
         </tbody>
     </table>

@@ -420,6 +420,23 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                     return Fail(WorkOrderOutcome.Invalid, "Wskaż pozycję zamówienia.");
                 }
                 var open = (line.QtyOrdered ?? 0m) - line.QtyCancelled - (line.QtyRecieved ?? 0m);
+                if (order.PurchOrderStatus == PurchaseStatuses.Revision)
+                {
+                    var confirmedQty = await _db.PurchOrderConfirmationLines.AsNoTracking()
+                        .Where(l => l.Confirmation.PurchOrderRecId == order.RecId
+                            && l.PurchOrderLineRecId == line.RecId
+                            && !_db.PurchOrderConfirmations.Any(c => c.PurchOrderRecId == order.RecId
+                                && c.VersionNo > l.Confirmation.VersionNo))
+                        .Select(l => (decimal?)l.Qty).SingleOrDefaultAsync(ct);
+                    if (confirmedQty == null)
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        return Fail(WorkOrderOutcome.Invalid, "Pozycja nie została jeszcze potwierdzona.");
+                    }
+
+                    // Zmiana warunków nie zwiększa jeszcze obowiązującego zakresu zakupu.
+                    open = Math.Min(open, confirmedQty.Value - line.QtyCancelled - (line.QtyRecieved ?? 0m));
+                }
                 if (cmd.Qty is null or <= 0 || decimal.Round(cmd.Qty.Value, 4) != cmd.Qty)
                 {
                     await tx.RollbackAsync(CancellationToken.None);

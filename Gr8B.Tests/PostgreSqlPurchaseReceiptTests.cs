@@ -255,6 +255,63 @@ public partial class PostgreSqlPurchaseOrderTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Project_measures_keep_confirmed_terms_until_revision_is_confirmed(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+
+        async Task<IReadOnlyList<PurchaseMeasureRow>> ReadMeasures()
+        {
+            await using var app = db.NewApp();
+            return await new PurchaseReceiptService(app).MeasuresAsync("DEV1", s.Project);
+        }
+
+        var saved = await Save(s, Header(s), new[] { Line(s, 10m) });
+        Assert.True(saved.Success);
+        var order = saved.OrderId!.Value;
+        var line = await FirstLineAsync(s, order);
+        var draft = Assert.Single(await ReadMeasures());
+        Assert.True(draft.IsProvisional);
+        Assert.Equal(PurchaseStatuses.Draft, draft.SourceStatus);
+        Assert.Equal(50m, draft.ProposedValue);
+        Assert.Equal(0m, draft.OrderedCommitment);
+
+        Assert.True((await Confirm(s, order)).Success);
+        Assert.True((await Receive(s, order, line, 4m)).Success);
+        Assert.True((await Act(s, order, "Reopen", "nowe warunki")).Success);
+        var changed = await Save(s, Header(s), new[] { Line(s, 20m, lineId: line, price: 8m), Line(s, 3m) },
+            orderId: order, version: await VersionOf(s, order));
+        Assert.True(changed.Success, string.Join(";", changed.Errors));
+        var afterEdit = await ReadMeasures();
+        Assert.Equal(2, afterEdit.Count);
+        var effective = Assert.Single(afterEdit, r => !r.IsProvisional);
+        var proposal = Assert.Single(afterEdit, r => r.IsProvisional);
+        Assert.Equal((10m, 4m, 6m, 50m, 30m), (effective.OrderedQty, effective.ReceivedQty, effective.OpenQty,
+            effective.OrderedCommitment, effective.OpenCommitment));
+        Assert.Equal(PurchaseStatuses.Revision, proposal.SourceStatus);
+        Assert.Equal((23m, 0m, 0m, 0m), (proposal.OrderedQty, proposal.ReceivedQty, proposal.OpenCommitment, proposal.OrderedCommitment));
+        Assert.Equal(175m, proposal.ProposedValue);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(s, order, "CancelRemainder", "za dużo", line, 7m)).Outcome);
+        await using (var read = db.NewApp())
+        {
+            var newLine = await read.PurchOrderLines.Where(l => l.PurchOrderId == order && l.RecId != line).Select(l => l.RecId).SingleAsync();
+            Assert.Equal(WorkOrderOutcome.Invalid, (await Act(s, order, "CancelRemainder", "nowa pozycja", newLine, 1m)).Outcome);
+        }
+        Assert.True((await Act(s, order, "CancelRemainder", "zmniejszenie", line, 2m)).Success);
+        effective = Assert.Single(await ReadMeasures(), r => !r.IsProvisional);
+        Assert.Equal((2m, 4m, 40m, 20m), (effective.CancelledQty, effective.OpenQty, effective.OrderedCommitment, effective.OpenCommitment));
+
+        Assert.True((await Confirm(s, order)).Success);
+        var next = Assert.Single(await ReadMeasures());
+        Assert.False(next.IsProvisional);
+        Assert.Equal((23m, 2m, 4m, 17m), (next.OrderedQty, next.CancelledQty, next.ReceivedQty, next.OpenQty));
+        Assert.Equal((159m, 127m), (next.OrderedCommitment, next.OpenCommitment));
+        Assert.Null(next.ProposedValue);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Http_receipt_and_reversal_need_their_own_rights(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
