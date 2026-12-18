@@ -5695,6 +5695,67 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("SalesQuotationStatus", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationStatusChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ActorAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ActorEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("FromStatus")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("QuotationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("ToStatus")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "QuotationRecId");
+
+                    b.HasIndex(new[] { "QuotationRecId", "ChangedDateTime" }, "IX_SalesQuotationStatusChange_Quotation_Changed");
+
+                    b.ToTable("SalesQuotationStatusChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover')");
+
+                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Version", "\"VersionNo\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.SalesQuotationTable", b =>
                 {
                     b.Property<long>("RecId")
@@ -5791,6 +5852,225 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("DataAreaId", "ProjectId");
 
                     b.ToTable("SalesQuotationTable", "erp");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationVersion", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long>("CurrencyRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CustAlias")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("CustId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CustName")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long?>("DeliveryTermsId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DeliveryTermsName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("HandoverChannel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly?>("HandoverDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("HandoverRecordedByAccount")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long?>("HandoverRecordedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("HandoverRecordedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("PaymentTermsId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PaymentTermsName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProfileVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long?>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("QuotationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("QuotationNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("QuotationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReleasedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<long>("ReleasedByEmployeeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReleasedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(18, 6)");
+
+                    b.Property<DateOnly>("ValidUntilDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RecId");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_SalesQuotationVersion_DataAreaId_RecId");
+
+                    b.HasIndex("CurrencyRecId");
+
+                    b.HasIndex("DataAreaId", "CustId");
+
+                    b.HasIndex("DataAreaId", "ProjectRecId");
+
+                    b.HasIndex("DataAreaId", "QuotationRecId");
+
+                    b.HasIndex(new[] { "QuotationRecId", "RequestKey" }, "UQ_SalesQuotationVersion_Quotation_RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "QuotationRecId", "VersionNo" }, "UQ_SalesQuotationVersion_Quotation_Version")
+                        .IsUnique();
+
+                    b.ToTable("SalesQuotationVersion", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesQuotationVersion_Handover", "(\"HandoverDate\" IS NULL AND \"HandoverChannel\" IS NULL AND \"HandoverRecordedDateTime\" IS NULL AND \"HandoverRecordedByEmployeeId\" IS NULL AND \"HandoverRecordedByAccount\" IS NULL) OR (\"HandoverDate\" IS NOT NULL AND COALESCE(length(btrim(\"HandoverChannel\")),0) > 0 AND \"HandoverRecordedDateTime\" IS NOT NULL AND \"HandoverRecordedByEmployeeId\" IS NOT NULL AND \"HandoverRecordedByAccount\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersion_Total", "\"TotalAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersion_Validity", "\"ValidUntilDate\" >= \"QuotationDate\"");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersion_Version", "\"VersionNo\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationVersionLine", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("numeric(5, 2)");
+
+                    b.Property<string>("ItemCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<decimal>("LineAmount")
+                        .HasColumnType("numeric(18, 6)");
+
+                    b.Property<int>("LineNum")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Qty")
+                        .HasColumnType("numeric(18, 6)");
+
+                    b.Property<long>("QuotationLineRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("RequestedDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("SalesPrice")
+                        .HasColumnType("numeric(18, 6)");
+
+                    b.Property<string>("UnitCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("UnitId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("VersionRecId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex(new[] { "VersionRecId", "LineNum" }, "UQ_SalesQuotationVersionLine_Version_LineNum")
+                        .IsUnique();
+
+                    b.ToTable("SalesQuotationVersionLine", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesQuotationVersionLine_Amounts", "\"SalesPrice\" >= 0 AND \"LineAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersionLine_Discount", "\"DiscountPercent\" >= 0 AND \"DiscountPercent\" <= 100");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersionLine_Qty", "\"Qty\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>
@@ -7934,6 +8214,17 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("Unit");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationStatusChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "QuotationRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationStatusChange_Quotation");
+                });
+
             modelBuilder.Entity("Gr8B.Models.SalesQuotationTable", b =>
                 {
                     b.HasOne("Gr8B.Models.Employee", "CreatedByNavigation")
@@ -8011,6 +8302,65 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesOrder");
 
                     b.Navigation("SalesQuotationStatusNavigation");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationVersion", b =>
+                {
+                    b.HasOne("Gr8B.Models.CurrencyTable", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersion_Currency");
+
+                    b.HasOne("Gr8B.Models.CustTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "CustId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersion_Customer");
+
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesQuotationVersion_Project");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "QuotationRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersion_Quotation");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationVersionLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersionLine_Item");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersionLine_Unit");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationVersion", "Version")
+                        .WithMany("Lines")
+                        .HasForeignKey("VersionRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationVersionLine_Version");
+
+                    b.Navigation("Version");
                 });
 
             modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>
@@ -8531,6 +8881,11 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("SalesAgreementTables");
 
                     b.Navigation("SalesQuotationLines");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.SalesQuotationVersion", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Gr8B.Models.SettlementDraft", b =>

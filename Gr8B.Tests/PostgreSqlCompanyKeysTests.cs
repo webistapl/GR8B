@@ -255,6 +255,9 @@ public class PostgreSqlCompanyKeysTests
 
         public long QuotationStatus => _status;
 
+        /// <summary>Kolejne oferty fixture'u dostają wskazany stan (np. ROB z migracji).</summary>
+        public void UseQuotationStatus(long statusId) => _status = statusId;
+
         public long Priority => _priority;
 
         public string ConnectionString => _connection;
@@ -276,7 +279,8 @@ public class PostgreSqlCompanyKeysTests
             await app.EnsureCompanyAsync("DEV1");
             await app.EnsureCompanyAsync("DEV2");
             var currency = new CurrencyTable { CurrencyCode = "CKT", CurrencyName = "Company keys", IsActive = true };
-            var status = new SalesQuotationStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
+            // Dowolny niedomyślny stan fixture'u (nie ROB): domyślnym roboczym jest ROB z migracji QuotationDraftStatus.
+            var status = new SalesQuotationStatus { StatusId = 90, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = false };
             var type = new CustomerTypeTable { TypeCode = "CKT", TypeName = "Company keys", IsActive = true };
             app.AddRange(currency, status, type);
             await app.SaveChangesAsync();
