@@ -38,6 +38,30 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CompanyMembership> CompanyMemberships { get; set; }
 
+    public virtual DbSet<OperationRightAssignment> OperationRightAssignments { get; set; }
+
+    public virtual DbSet<SalesOrderConfirmation> SalesOrderConfirmations { get; set; }
+
+    public virtual DbSet<SalesOrderConfirmationLine> SalesOrderConfirmationLines { get; set; }
+
+    public virtual DbSet<SalesOrderStatusChange> SalesOrderStatusChanges { get; set; }
+
+    public virtual DbSet<SalesFulfillment> SalesFulfillments { get; set; }
+
+    public virtual DbSet<SalesFulfillmentLine> SalesFulfillmentLines { get; set; }
+    public virtual DbSet<SalesFulfillmentReversal> SalesFulfillmentReversals { get; set; }
+    public virtual DbSet<SettlementDraft> SettlementDrafts { get; set; }
+
+    public virtual DbSet<SettlementDraftLine> SettlementDraftLines { get; set; }
+
+    public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
+
+    public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }
+
+    public virtual DbSet<OperationRightChangeLog> OperationRightChangeLogs { get; set; }
+
+    public virtual DbSet<DocumentCreateOperation> DocumentCreateOperations { get; set; }
+
     public virtual DbSet<ContractTypeDictionary> ContractTypeDictionaries { get; set; }
 
     public virtual DbSet<CountryTable> CountryTables { get; set; }
@@ -56,7 +80,7 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CrmOpportunityStageTable> CrmOpportunityStageTables { get; set; }
 
-    public virtual DbSet<CrmOpportunityStatusTable> CrmOpportunityStatusTables { get; set; }
+    public virtual DbSet<CrmOpportunityStageHistory> CrmOpportunityStageHistories { get; set; }
 
     public virtual DbSet<CrmOpportunityTable> CrmOpportunityTables { get; set; }
 

@@ -4,19 +4,12 @@ namespace Gr8B.Tests;
 
 /// <summary>
 /// TSK-067: każdy lokalny zasób wskazany z widoków (<c>~/...</c>) musi istnieć w wwwroot
-/// (z uwzględnieniem wielkości liter, jak na Linuksie w CI). Znane, wcześniej istniejące braki
-/// są jawną listą bazową — nowe braki oraz usunięcie braku z listy (naprawa) zmieniają wynik testu.
+/// (z uwzględnieniem wielkości liter, jak na Linuksie w CI). Lista znanych braków jest pusta (US-036).
 /// </summary>
 public class StaticAssetReferenceTests
 {
-    // Stan zastany przed TSK-067 (zob. docs/process/static-assets.md); naprawa to osobne zadanie UI.
-    private static readonly string[] KnownMissing =
-    {
-        "lib/Chart.js/chart.umd.js",
-        "lib/jquery-validation/dist/jquery.validate.min.js",
-        "lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js",
-        "lib/bootstrap/dist/js/bootstrap.bundle.min.js",
-    };
+    // US-036: wszystkie wcześniej znane braki naprawiono; lista bazowa jest pusta, więc każdy nowy brak oblewa test.
+    private static readonly string[] KnownMissing = Array.Empty<string>();
 
     private static string ProjectDir()
     {

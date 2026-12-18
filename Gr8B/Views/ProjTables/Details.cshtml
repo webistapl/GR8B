@@ -1,4 +1,4 @@
-﻿@model Gr8B.ViewModels.ProjTableVM
+@model Gr8B.ViewModels.ProjectCardVM
 
 @{
     ViewBag.Title = "Szczegóły projektu";
@@ -15,7 +15,7 @@
             <h1><i class="fas fa-info-circle text-info"></i> Szczegóły projektu</h1>
         </div>
         <div class="col-md-6 text-right">
-            <a asp-action="Edit" asp-route-id="@Model.RecId" class="btn btn-primary">
+            <a asp-action="Edit" asp-route-id="@Model.Project.RecId" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edytuj
             </a>
             <a asp-action="Index" class="btn btn-outline-secondary ml-2">
@@ -30,112 +30,133 @@
         <div class="row">
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Numer projektu</label>
-                <div class="form-control-plaintext font-weight-bold">@Model.ProjId</div>
+                <div class="form-control-plaintext font-weight-bold">@Model.Project.ProjId</div>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Nazwa</label>
-                <div class="form-control-plaintext">@Model.ProjName</div>
+                <div class="form-control-plaintext">@Model.Project.ProjName</div>
             </div>
 
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Klient</label>
-                <div class="form-control-plaintext">@Model.CustomerName</div>
+                <div class="form-control-plaintext">@Model.Project.CustomerName</div>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Kierownik</label>
-                <div class="form-control-plaintext">@Model.ManagerName</div>
+                <div class="form-control-plaintext">@Model.Project.ManagerName</div>
             </div>
 
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Status</label>
-                <div class="form-control-plaintext">@Model.ProjStatusNavigation?.Name ?? "-"</div>
+                <div class="form-control-plaintext">@Model.Project.ProjStatusNavigation?.Name ?? "-"</div>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Typ projektu</label>
-                <div class="form-control-plaintext">@Model.ProjTypeName</div>
+                <div class="form-control-plaintext">@Model.Project.ProjTypeName</div>
             </div>
 
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Data rozpoczęcia</label>
-                <div class="form-control-plaintext">@Model.StartDate?.ToString("yyyy-MM-dd")</div>
+                <div class="form-control-plaintext">@Model.Project.StartDate?.ToString("yyyy-MM-dd")</div>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Data zakończenia</label>
-                <div class="form-control-plaintext">@Model.EndDate?.ToString("yyyy-MM-dd")</div>
+                <div class="form-control-plaintext">@Model.Project.EndDate?.ToString("yyyy-MM-dd")</div>
             </div>
 
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Postęp</label>
-                <div class="form-control-plaintext">@Model.ProgressPercent ?? 0 %</div>
+                <div class="form-control-plaintext">@Model.Project.ProgressPercent ?? 0 %</div>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Budżet</label>
-                <div class="form-control-plaintext">@Model.BudgetAmount?.ToString("C")</div>
+                <div class="form-control-plaintext">@Model.Project.BudgetAmount?.ToString("C")</div>
             </div>
         </div>
 
-        @if (!string.IsNullOrEmpty(Model.Description))
+        @if (!string.IsNullOrEmpty(Model.Project.Description))
         {
             <hr />
             <div class="mb-2">
                 <label class="text-muted">Opis</label>
-                <p class="text-body">@Model.Description</p>
+                <p class="text-body">@Model.Project.Description</p>
             </div>
         }
     </div>
 </div>
 
-<!-- 🔗 Sekcja dokumentów powiązanych -->
+@if (Model.HasCustomerMismatch)
+{
+    <div class="alert alert-warning">Część dokumentów należy do innego klienta niż projekt. Jeden projekt obsługuje jednego klienta rozliczeniowego; wyjaśnij te dokumenty.</div>
+}
+
 <div class="card shadow-sm mb-4">
     <div class="card-header bg-light font-weight-bold">
-        <i class="fas fa-folder-open text-secondary"></i> Dokumenty powiązane z projektem
+        <i class="fas fa-folder-open text-secondary"></i> Karta projektu
     </div>
     <div class="card-body">
         <ul class="nav nav-tabs mb-3" id="projectDocsTabs" role="tablist">
-            <li class="nav-item">
-                <a class="nav-link active" id="sales-tab" data-toggle="tab" href="#sales" role="tab">Zamówienia sprzedaży</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" id="activities-tab" data-toggle="tab" href="#activities" role="tab">Aktywności</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" id="timesheet-tab" data-toggle="tab" href="#timesheet" role="tab">Rejestracja czasu</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" id="costs-tab" data-toggle="tab" href="#costs" role="tab">Koszty</a>
-            </li>
+            <li class="nav-item"><a class="nav-link active" id="sales-tab" data-toggle="tab" data-bs-toggle="tab" href="#sales" role="tab">Sprzedaż</a></li>
+            <li class="nav-item"><a class="nav-link" id="activities-tab" data-toggle="tab" data-bs-toggle="tab" href="#activities" role="tab">Aktywności</a></li>
+            <li class="nav-item"><a class="nav-link" id="history-tab" data-toggle="tab" data-bs-toggle="tab" href="#history" role="tab">Historia</a></li>
         </ul>
 
         <div class="tab-content" id="projectDocsTabsContent">
             <div class="tab-pane fade show active" id="sales" role="tabpanel">
-                @if (Model.SalesOrders?.Any() == true)
+                <h6 class="text-muted">Zamówienia sprzedaży</h6>
+                @if (Model.Orders.Any())
                 {
-                    <ul class="list-group">
-                        @foreach (var so in Model.SalesOrders)
+                    <ul class="list-group mb-3">
+                        @foreach (var d in Model.Orders)
                         {
                             <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <span><i class="fas fa-file-invoice-dollar mr-2"></i> Zamówienie: <strong>@so.SalesOrderId</strong></span>
-                                <small class="text-muted">@so.ExpectedShipDate?.ToString("yyyy-MM-dd")</small>
+                                <span>
+                                    <i class="fas fa-file-invoice-dollar mr-2"></i>
+                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id" asp-route-company="@Model.DataAreaId">@d.Number</a>
+                                    <span class="badge badge-secondary ml-2">@d.Status</span>
+                                    @if (d.CustomerMismatch) { <span class="badge badge-warning ml-1">inny klient</span> }
+                                </span>
+                                <small class="text-muted">@d.Date?.ToString("yyyy-MM-dd")</small>
                             </li>
                         }
                     </ul>
                 }
                 else
                 {
-                    <div class="text-muted">Brak zamówień sprzedaży.</div>
+                    <div class="text-muted mb-3">Brak zamówień sprzedaży.</div>
+                }
+
+                <h6 class="text-muted">Oferty</h6>
+                @if (Model.Quotations.Any())
+                {
+                    <ul class="list-group">
+                        @foreach (var d in Model.Quotations)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>
+                                    <i class="fas fa-file-alt mr-2"></i>
+                                    <a asp-controller="@d.Controller" asp-action="Details" asp-route-id="@d.Id" asp-route-company="@Model.DataAreaId">@d.Number</a>
+                                    <span class="badge badge-secondary ml-2">@d.Status</span>
+                                    @if (d.CustomerMismatch) { <span class="badge badge-warning ml-1">inny klient</span> }
+                                </span>
+                                <small class="text-muted">@d.Date?.ToString("yyyy-MM-dd")</small>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="text-muted">Brak ofert.</div>
                 }
             </div>
 
             <div class="tab-pane fade" id="activities" role="tabpanel">
-                @if (Model.ProjActivities?.Any() == true)
+                @if (Model.Project.ProjActivities?.Any() == true)
                 {
                     <ul class="list-group">
-                        @foreach (var a in Model.ProjActivities)
+                        @foreach (var a in Model.Project.ProjActivities)
                         {
-                            <li class="list-group-item">
-                                <strong>@a.ActivityName</strong> – @a.StartDate?.ToString("yyyy-MM-dd")
-                                <br /><small class="text-muted">@a.ActivityName</small>
-                            </li>
+                            <li class="list-group-item"><strong>@a.ActivityName</strong> – @a.StartDate?.ToString("yyyy-MM-dd")</li>
                         }
                     </ul>
                 }
@@ -144,44 +165,15 @@
                     <div class="text-muted">Brak aktywności.</div>
                 }
             </div>
-            <!--
-            <div class="tab-pane fade" id="timesheet" role="tabpanel">
-                if (Model.TimeRegistrations?.Any() == true)
-                {
-                    <ul class="list-group">
-                        foreach (var t in Model.TimeRegistrations)
-                        {
-                            <li class="list-group-item">
-                                <strong>t.EmployeeName</strong> – t.Hours godzin dnia t.Date?.ToString("yyyy-MM-dd")
-                                <br /><small class="text-muted">t.Comment</small>
-                            </li>
-                        }
-                    </ul>
-                }
-                else
-                {
-                    <div class="text-muted">Brak zarejestrowanych godzin.</div>
-                }
-            </div>-->
-            <!--
-            <div class="tab-pane fade" id="costs" role="tabpanel">
-                if (Model.ProjectCosts?.Any() == true)
-                {
-                    <ul class="list-group">
-                        foreach (var c in Model.ProjectCosts)
-                        {
-                            <li class="list-group-item d-flex justify-content-between">
-                                <span><i class="fas fa-coins mr-1"></i> c.CostType – c.Description</span>
-                                <strong>c.Amount?.ToString("C")</strong>
-                            </li>
-                        }
-                    </ul>
-                }
-                else
-                {
-                    <div class="text-muted">Brak danych kosztowych.</div>
-                }
-            </div>-->
+
+            <div class="tab-pane fade" id="history" role="tabpanel">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Utworzono</dt>
+                    <dd class="col-sm-9">@Model.Project.CreatedDate.ToString("yyyy-MM-dd HH:mm") @Model.Project.CreatedBy</dd>
+                    <dt class="col-sm-3">Ostatnia zmiana</dt>
+                    <dd class="col-sm-9">@(Model.Project.ModifiedDate?.ToString("yyyy-MM-dd HH:mm") ?? "-") @Model.Project.ModifiedBy</dd>
+                </dl>
+            </div>
         </div>
     </div>
 </div>
