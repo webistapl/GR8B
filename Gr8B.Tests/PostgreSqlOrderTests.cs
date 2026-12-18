@@ -54,27 +54,27 @@ public class PostgreSqlOrderTests
         await db.EnsureOrderFixturesAsync();
 
         SalesOrdersController In(AppDbContext app, string company) =>
-            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext(company))
+            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext(company), new NumberSequenceService(app))
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
-        SalesOrderInput Vm(string number, long? cust, long? proj) => new()
+        SalesOrderInput Vm(long? cust, long? proj) => new()
         {
-            SalesOrderId = number, CustId = cust, ProjId = proj, OrderTypeId = db.OrderType, SalesRepId = rep
+            CreateToken = Guid.NewGuid(), CustId = cust, ProjId = proj, OrderTypeId = db.OrderType, SalesRepId = rep
         };
 
-        // Poprawne zamówienie: spółka i autor po stronie serwera.
+        // Poprawne zamówienie: numer, spółka i autor po stronie serwera.
         await using (var app = db.NewApp(userContext))
-            Assert.IsType<RedirectToActionResult>(await In(app, "DEV1").Create(Vm("SO-A", f.Cust1, f.Proj1)));
+            Assert.IsType<RedirectToActionResult>(await In(app, "DEV1").Create(Vm(f.Cust1, f.Proj1)));
         long orderId;
         await using (var read = db.NewApp())
         {
-            var saved = await read.SalesOrders.SingleAsync(o => o.SalesOrderId == "SO-A");
+            var saved = await read.SalesOrders.SingleAsync(o => o.SalesOrderId == "SO-001");
             orderId = saved.RecId;
             Assert.Equal("DEV1", saved.DataAreaId);
             Assert.Equal(rep, saved.CreatedUser);
         }
 
-        // Klient lub projekt innej spółki, projekt innego klienta oraz duplikat numeru: widok z błędem, bez zapisu.
-        foreach (var vm in new[] { Vm("SO-B", f.Cust2, null), Vm("SO-C", f.Cust1, 0), Vm("SO-D", f.Cust1, otherCustomerProject), Vm("SO-A", f.Cust1, null) })
+        // Klient lub projekt innej spółki oraz projekt innego klienta: widok z błędem, bez zapisu i bez rezerwacji numeru.
+        foreach (var vm in new[] { Vm(f.Cust2, null), Vm(f.Cust1, 0), Vm(f.Cust1, otherCustomerProject) })
         {
             await using var app = db.NewApp(userContext);
             var controller = In(app, "DEV1");
@@ -100,7 +100,7 @@ public class PostgreSqlOrderTests
         uint version;
         await using (var read = db.NewApp())
             version = (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == orderId)).Version;
-        SalesOrderInput Edit(string description) { var vm = Vm("SO-A", f.Cust1, f.Proj1); vm.RecId = orderId; vm.Version = version; vm.Description = description; return vm; }
+        SalesOrderInput Edit(string description) { var vm = Vm(f.Cust1, f.Proj1); vm.RecId = orderId; vm.Version = version; vm.Description = description; return vm; }
         await using (var app = db.NewApp(userContext))
             Assert.IsType<RedirectToActionResult>(await In(app, "DEV1").Edit(orderId, Edit("pierwsza")));
         await using (var app = db.NewApp(userContext))
@@ -147,7 +147,7 @@ public class PostgreSqlOrderTests
             otherStatus = status.RecId;
         }
         SalesOrdersController In(AppDbContext app, IQueryCollection? form = null) =>
-            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext("DEV1"))
+            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, userContext, new FixedCompanyContext("DEV1"), new NumberSequenceService(app))
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
         // Pola statusu i sumy nie należą do wejścia: nawet jeśli klient je dośle, model ich nie wiąże.
@@ -157,11 +157,11 @@ public class PostgreSqlOrderTests
         Assert.DoesNotContain("CreatedUser", props);
 
         await using (var app = db.NewApp(userContext))
-            Assert.IsType<RedirectToActionResult>(await In(app).Create(new SalesOrderInput { SalesOrderId = "SO-S", CustId = f.Cust1, ProjId = f.Proj1, OrderTypeId = db.OrderType }));
+            Assert.IsType<RedirectToActionResult>(await In(app).Create(new SalesOrderInput { CreateToken = Guid.NewGuid(), CustId = f.Cust1, ProjId = f.Proj1, OrderTypeId = db.OrderType }));
         long id;
         await using (var read = db.NewApp())
         {
-            var created = await read.SalesOrders.SingleAsync(o => o.SalesOrderId == "SO-S");
+            var created = await read.SalesOrders.SingleAsync(o => o.SalesOrderId == "SO-001");
             id = created.RecId;
             Assert.Equal(db.OrderStatus, created.SalesOrderStatus);
             Assert.Equal(0m, created.TotalAmount);
@@ -196,7 +196,7 @@ public class PostgreSqlOrderTests
         // Zwykła edycja zachowuje status i wylicza sumę z pozycji, a nie z formularza.
         await using (var app = db.NewApp(userContext))
             Assert.IsType<RedirectToActionResult>(await In(app).Edit(id, new SalesOrderInput
-            { RecId = id, SalesOrderId = "SO-S", CustId = f.Cust1, ProjId = f.Proj1, OrderTypeId = db.OrderType, Description = "po edycji", Version = version }));
+            { RecId = id, CustId = f.Cust1, ProjId = f.Proj1, OrderTypeId = db.OrderType, Description = "po edycji", Version = version }));
         await using (var read = db.NewApp())
         {
             var order = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == id);
@@ -234,7 +234,7 @@ public class PostgreSqlOrderTests
             async Task<IActionResult> Write(string company)
             {
                 await using var app = db.NewApp(user);
-                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company))
+                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company), new NumberSequenceService(app))
                 { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
                 var current = await app.SalesOrderLines.AsNoTracking().SingleAsync(l => l.RecId == id);
                 var dto = new Gr8B.DTO.SalesOrderLineEditDto { RecId = id, Version = current.Version, Qty = 2m, SalesPrice = 10m };
@@ -271,7 +271,7 @@ public class PostgreSqlOrderTests
             item = (await read.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.RecId == quotationLine)).ItemId;
 
         SalesOrdersController In(AppDbContext app, string company = "DEV1") =>
-            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company))
+            new(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext(company), new NumberSequenceService(app))
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
         Gr8B.DTO.SalesOrderLineInput Add(long orderId, decimal? price = 10m, long? itemId = null, bool confirmZero = false) =>
             new() { SalesOrderId = orderId, ItemId = itemId ?? item, Qty = 2m, SalesPrice = price, ConfirmZeroPrice = confirmZero, DiscountPercentage = 10m };
@@ -324,6 +324,20 @@ public class PostgreSqlOrderTests
             first = edited;
         }
 
+        // Zmiana pozycji bez zmiany sumy (1 x 100 -> 2 x 50) też zmienia wersję nagłówka: potwierdzenie ze starą wersją dostanie konflikt.
+        uint headerVersion;
+        await using (var read = db.NewApp())
+            headerVersion = (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).Version;
+        await using (var app = db.NewApp(user))
+            Assert.IsType<OkObjectResult>(await In(app).EditLine(new Gr8B.DTO.SalesOrderLineEditDto { RecId = first.RecId, Version = first.Version, Qty = 2m, SalesPrice = 50m }));
+        await using (var read = db.NewApp())
+        {
+            var header = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order);
+            Assert.Equal(109m, header.TotalAmount);
+            Assert.NotEqual(headerVersion, header.Version);
+            first = await read.SalesOrderLines.AsNoTracking().SingleAsync(l => l.RecId == first.RecId);
+        }
+
         // Anulowanie: pozycja zostaje, nie liczy się do sumy; nieaktualna wersja i druga próba dają konflikt.
         await using (var app = db.NewApp(user))
             Assert.IsType<ConflictObjectResult>(await In(app).CancelLine(first.RecId, first.Version - 1));
@@ -358,5 +372,80 @@ public class PostgreSqlOrderTests
             await seed.SaveChangesAsync();
         }
         Assert.IsType<ConflictObjectResult>(await AddAsync(Add(order)));
+    }
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A", "AddLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "EditLine")]
+    [InlineData("GR8B_POSTGRES_TEST_A", "CancelLine")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Order_line_write_with_unchanged_total_checks_concurrent_header_status(string variable, string operation)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var fixtures = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var orderId = await db.AddOrderAsync("DEV1", "SO-RACE", fixtures.Cust1, null, employee);
+        var quotation = await db.AddQuotationAsync("DEV1", "SQ-RACE-ITEM", fixtures.Cust1, null);
+        var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
+        long itemId;
+        long closedStatus;
+        long lineId;
+        uint version;
+        await using (var seed = db.NewApp())
+        {
+            var item = await seed.SalesQuotationLines.SingleAsync(l => l.RecId == quotationLine);
+            itemId = item.ItemId;
+            var order = await seed.SalesOrders.SingleAsync(o => o.RecId == orderId);
+            order.TotalAmount = 0m;
+            var status = new SalesOrderStatus { StatusId = 2, StatusCode = "END", StatusName = "Końcowy", IsActive = true };
+            var line = new SalesOrderLine { SalesOrderId = orderId, LineNumber = 1, ItemId = itemId, UnitId = item.UnitId,
+                Qty = 1m, SalesPrice = 0m, TotalLineAmount = 0m, Description = "przed" };
+            seed.AddRange(status, line);
+            await seed.SaveChangesAsync();
+            closedStatus = status.RecId;
+            lineId = line.RecId;
+            version = line.Version;
+        }
+
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+        await using var app = db.NewApp(user, new BeforeOrderLineSave(async () =>
+        {
+            await using var concurrent = db.NewApp();
+            var order = await concurrent.SalesOrders.SingleAsync(o => o.RecId == orderId);
+            order.SalesOrderStatus = closedStatus;
+            await concurrent.SaveChangesAsync();
+        }));
+        var controller = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext("DEV1"), new NumberSequenceService(app))
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+        var result = operation switch
+        {
+            "AddLine" => await controller.AddLine(new Gr8B.DTO.SalesOrderLineInput
+                { SalesOrderId = orderId, ItemId = itemId, Qty = 1m, SalesPrice = 0m, ConfirmZeroPrice = true }),
+            "EditLine" => await controller.EditLine(new Gr8B.DTO.SalesOrderLineEditDto
+                { RecId = lineId, Version = version, Qty = 1m, SalesPrice = 0m, ConfirmZeroPrice = true, Description = "po" }),
+            "CancelLine" => await controller.CancelLine(lineId, version),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        Assert.IsType<ConflictObjectResult>(result);
+        await using var verify = db.NewApp();
+        var unchanged = await verify.SalesOrderLines.SingleAsync(l => l.SalesOrderId == orderId);
+        Assert.Equal(version, unchanged.Version);
+        Assert.Equal("przed", unchanged.Description);
+        var closed = await verify.SalesOrders.SingleAsync(o => o.RecId == orderId);
+        Assert.Equal(closedStatus, closed.SalesOrderStatus);
+        Assert.Equal(0m, closed.TotalAmount);
+    }
+
+    private sealed class BeforeOrderLineSave(Func<Task> action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            await action();
+            return result;
+        }
     }
 }

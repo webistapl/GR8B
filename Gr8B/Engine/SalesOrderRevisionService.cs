@@ -91,7 +91,20 @@ public sealed class SalesOrderRevisionService : ISalesOrderRevisionService
         {
             if (!snapshot.TryGetValue(line.RecId, out var s))
             {
-                _db.SalesOrderLines.Remove(line); // pozycja dodana w trakcie zmian nigdy nie była potwierdzona
+                // Migawka pomija pozycje anulowane, więc brak w niej nie oznacza pozycji nowej. Usuwamy tylko pozycję
+                // bez śladu w dziennikach (potwierdzenia, realizacje, anulowania reszty) i nieanulowaną; pozostałe zostają anulowane.
+                var referenced = line.SalesLineStatus == SalesOrderConfirmationService.CancelledLineStatus
+                    || await _db.SalesOrderConfirmationLines.AnyAsync(l => l.SalesOrderLineRecId == line.RecId, ct)
+                    || await _db.SalesFulfillmentLines.AnyAsync(l => l.SalesOrderLineRecId == line.RecId, ct)
+                    || await _db.SalesOrderRemainderCancellations.AnyAsync(l => l.SalesOrderLineRecId == line.RecId, ct);
+                if (!referenced)
+                {
+                    _db.SalesOrderLines.Remove(line); // pozycja dodana w trakcie zmian nigdy nie była potwierdzona
+                    continue;
+                }
+                line.SalesLineStatus = SalesOrderConfirmationService.CancelledLineStatus;
+                line.ModifiedDateTime = DateTime.UtcNow;
+                line.ModifiedBy = actor.EmployeeId;
                 continue;
             }
             line.Qty = s.Qty; line.QtyOrdered = s.Qty; line.SalesPrice = s.SalesPrice; line.DiscountPercentage = s.DiscountPercentage;
@@ -172,6 +185,12 @@ public sealed class SalesOrderRevisionService : ISalesOrderRevisionService
         {
             _db.ChangeTracker.Clear();
             return Fail(OrderActionOutcome.Conflict, "Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i ponów operację.");
+        }
+        catch (DbUpdateException)
+        {
+            // Odrzucenie przez bazę (np. klucz obcy dziennika): bez częściowego zapisu i bez błędu 500.
+            _db.ChangeTracker.Clear();
+            return Fail(OrderActionOutcome.Conflict, "Nie udało się zapisać zmiany zamówienia. Odśwież stronę i ponów operację.");
         }
     }
 }

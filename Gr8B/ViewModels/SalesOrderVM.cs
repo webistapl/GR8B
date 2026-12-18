@@ -11,9 +11,12 @@ namespace Gr8B.ViewModels
         public long RecId { get; set; }
 
         /// <summary>
-        /// Identyfikator
+        /// Numer zamówienia nadany przez serwer w numeracji spółki; tylko do wyświetlenia.
         /// </summary>
         public string? SalesOrderId { get; set; }
+
+        /// <summary>Token operacji utworzenia (US-007) przekazywany ukrytym polem formularza nowego zamówienia.</summary>
+        public Guid CreateToken { get; set; }
 
         /// <summary>
         /// Opis do zamówienia

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -28,6 +28,14 @@ namespace Gr8B.Controllers
         private readonly ILogger<SalesOrdersController> _logger;
         private readonly IUserContextService _userContext;
         private readonly Gr8B.Companies.ICompanyContext _company;
+        private readonly INumberSequenceService _numbers;
+
+        /// <summary>Kod numeratora zamówień sprzedaży w spółce (COM-02, TSK-013).</summary>
+        public const string NumberSequenceCode = "SO";
+
+        /// <summary>Stały kod rodzaju dokumentu w operacjach tworzenia (US-007).</summary>
+        public const string CreateOperationDocumentType = "SalesOrder";
+
         private readonly ISalesOrderConfirmationService _confirmation;
         private readonly ISalesOrderRevisionService _revision;
         private readonly IOrderExecutionReader _execution;
@@ -39,10 +47,12 @@ namespace Gr8B.Controllers
             ILogger<SalesOrdersController> logger,
             IUserContextService userContext,
             Gr8B.Companies.ICompanyContext company,
+            INumberSequenceService numbers,
             ISalesOrderConfirmationService? confirmation = null,
             ISalesOrderRevisionService? revision = null,
             IOrderExecutionReader? execution = null)
         {
+            _numbers = numbers;
             _confirmation = confirmation!;
             _revision = revision!;
             _execution = execution ?? new NoExecutionReader();
@@ -160,17 +170,37 @@ namespace Gr8B.Controllers
             var vm = order != null ? _mapper.Map<SalesOrderVM>(order) : new SalesOrderVM();
             vm.RecId = 0;
             vm.Version = 0;
+            vm.SalesOrderId = null; // numer nadaje serwer przy zapisie
+            vm.CreateToken = Guid.NewGuid(); // jedna operacja utworzenia na otwarty formularz (US-007)
             await LoadSelectListsAsync(vm);
             return View(vm);
         }
 
         // POST: SalesOrders/Create
-        // Wejście to SalesOrderInput (tylko pola edytowalne). Stan roboczy i suma pochodzą z serwera, nie z formularza.
+        // Wejście to SalesOrderInput (tylko pola edytowalne). Numer, stan roboczy i suma pochodzą z serwera, nie z formularza.
+        // Ponowienie tego samego formularza (ten sam token) zwraca wcześniej utworzone zamówienie zamiast duplikatu (US-007).
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(SalesOrderInput input)
         {
             var dataAreaId = await _company.CodeAsync();
+            var accountId = _userContext.RequireActor().AccountId;
+            if (input.CreateToken == Guid.Empty)
+            {
+                // Formularz bez tokenu (np. otwarty przed wdrożeniem): nowy token, a zapis wymaga świadomego ponowienia.
+                ModelState.AddModelError(string.Empty, "Formularz nie ma identyfikatora operacji. Sprawdź dane i zapisz ponownie.");
+                ModelState.Remove(nameof(SalesOrderInput.CreateToken));
+                input.CreateToken = Guid.NewGuid();
+                return await FormViewAsync(input, null);
+            }
+
+            var operations = new DocumentCreateOperations(_context);
+            var requestHash = CreateRequestHash(input);
+            // Udana operacja jest rozpoznawana przed walidacją i rezerwacją numeru: ponowienie nie zależy od zmian słowników.
+            var completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, accountId, input.CreateToken);
+            if (completed != null)
+                return await CompletedCreateAsync(completed, requestHash, input);
+
             await ValidateInputAsync(input, dataAreaId, null);
             long? initialStatus = null;
             if (ModelState.IsValid)
@@ -183,30 +213,86 @@ namespace Gr8B.Controllers
                 return await FormViewAsync(input, null);
 
             var userId = await GetCurrentEmployeeIdAsync();
-            var entity = new SalesOrder
+            long orderRecId;
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                DataAreaId = dataAreaId,
-                SalesOrderId = input.SalesOrderId!.Trim(),
-                Description = input.Description,
-                CustId = input.CustId,
-                ExtSalesOrderId = input.ExtSalesOrderId,
-                SalesOrderStatus = initialStatus!.Value,
-                OrderTypeId = input.OrderTypeId,
-                ProjId = input.ProjId,
-                SalesRepId = input.SalesRepId ?? userId,
-                ExpectedShipDate = AsUtc(input.ExpectedShipDate),
-                TotalAmount = 0m, // nowe zamówienie nie ma pozycji; suma powstaje z pozycji
-                CurrencyCode = input.CurrencyCode,
-                PaymentTermsId = input.PaymentTermsId,
-                ShippingMethodId = input.ShippingMethodId,
-                CreatedDate = DateTime.UtcNow,
-                CreatedUser = userId
-            };
+                // Zajęcie operacji przed numerem: równoległe żądanie z tym samym tokenem czeka tutaj i nie rezerwuje numeru.
+                var claim = await operations.TryClaimAsync(dataAreaId, CreateOperationDocumentType, accountId, input.CreateToken, requestHash);
+                if (claim == null)
+                {
+                    await transaction.RollbackAsync();
+                    completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, accountId, input.CreateToken);
+                    if (completed != null)
+                        return await CompletedCreateAsync(completed, requestHash, input);
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać zamówienia. Sprawdź dane i ponów zapis.");
+                    return await FormViewAsync(input, null);
+                }
 
-            _context.SalesOrders.Add(entity);
-            await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Index));
+                // Numer nadaje serwer w numeracji spółki (własna, krótka transakcja numeratora); użytkownik go nie podaje.
+                var number = await _numbers.GetNextNumberAsync(NumberSequenceCode, dataAreaId, userId, HttpContext.RequestAborted);
+                var entity = new SalesOrder
+                {
+                    DataAreaId = dataAreaId,
+                    SalesOrderId = number,
+                    Description = input.Description,
+                    CustId = input.CustId,
+                    ExtSalesOrderId = input.ExtSalesOrderId,
+                    SalesOrderStatus = initialStatus!.Value,
+                    OrderTypeId = input.OrderTypeId,
+                    ProjId = input.ProjId,
+                    SalesRepId = input.SalesRepId ?? userId,
+                    ExpectedShipDate = AsUtc(input.ExpectedShipDate),
+                    TotalAmount = 0m, // nowe zamówienie nie ma pozycji; suma powstaje z pozycji
+                    CurrencyCode = input.CurrencyCode,
+                    PaymentTermsId = input.PaymentTermsId,
+                    ShippingMethodId = input.ShippingMethodId,
+                    CreatedDate = DateTime.UtcNow,
+                    CreatedUser = userId
+                };
+                _context.SalesOrders.Add(entity);
+                try
+                {
+                    await _context.SaveChangesAsync();
+                    await operations.CompleteAsync(claim.Value, entity.RecId);
+                    await transaction.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    // Klucz obcy lub unikalny numer odrzucone przez bazę: wycofanie usuwa też zajęcie operacji, bez cichego sukcesu.
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać zamówienia. Sprawdź dane i ponów zapis.");
+                    return await FormViewAsync(input, null);
+                }
+                orderRecId = entity.RecId;
+            }
+            return RedirectToAction(nameof(Details), new { id = orderRecId });
         }
+
+        /// <summary>
+        /// Wynik zatwierdzonej operacji: ta sama treść zwraca odnośnik do tego samego zamówienia, inna treść to jawny konflikt.
+        /// Kontrola członkostwa spółki już się odbyła (filtr), a zamówienie jest czytane wyłącznie w bieżącej spółce.
+        /// </summary>
+        private async Task<IActionResult> CompletedCreateAsync(DocumentCreateOperation completed, string requestHash, SalesOrderInput input)
+        {
+            var order = completed.DocumentRecId == null ? null
+                : await (await OwnAsync()).AsNoTracking().Where(o => o.RecId == completed.DocumentRecId)
+                    .Select(o => new { o.RecId, o.SalesOrderId }).FirstOrDefaultAsync();
+            if (order != null && string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal))
+                return RedirectToAction(nameof(Details), new { id = order.RecId });
+
+            ModelState.AddModelError(string.Empty, order == null
+                ? "Ta operacja została już zakończona, ale jej zamówienie nie jest dostępne. Otwórz nowy formularz."
+                : $"Ten formularz utworzył już zamówienie {order.SalesOrderId} z innymi danymi. Otwórz zamówienie albo nowy formularz.");
+            var conflict = (ViewResult)await FormViewAsync(input, null);
+            conflict.StatusCode = StatusCodes.Status409Conflict;
+            return conflict;
+        }
+
+        /// <summary>Treść żądania utworzenia w postaci znormalizowanej (daty bez czasu); kolejność pól jest częścią kontraktu.</summary>
+        private static string CreateRequestHash(SalesOrderInput input) => DocumentCreateOperations.Hash(
+            "v1", input.Description, input.CustId, input.ExtSalesOrderId, input.OrderTypeId, input.ProjId, input.SalesRepId,
+            input.ExpectedShipDate?.Date, input.CurrencyCode, input.PaymentTermsId, input.ShippingMethodId);
 
         // GET: SalesOrders/Edit/5
         [HttpGet]
@@ -241,7 +327,6 @@ namespace Gr8B.Controllers
             // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie zamówienia kończy się konfliktem.
             _context.Entry(entity).Property(e => e.Version).OriginalValue = input.Version;
 
-            entity.SalesOrderId = input.SalesOrderId!.Trim();
             entity.Description = input.Description;
             entity.CustId = input.CustId;
             entity.ExtSalesOrderId = input.ExtSalesOrderId;
@@ -297,13 +382,9 @@ namespace Gr8B.Controllers
             return defaults.Count == 1 ? defaults[0] : null;
         }
 
-        /// <summary>Pola formularza, numer, klient/projekt spółki oraz słowniki; błędy trafiają do ModelState.</summary>
+        /// <summary>Pola formularza, klient/projekt spółki oraz słowniki; błędy trafiają do ModelState. Numer nadaje serwer.</summary>
         private async Task ValidateInputAsync(SalesOrderInput input, string dataAreaId, long? existingId)
         {
-            if (string.IsNullOrWhiteSpace(input.SalesOrderId))
-                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Podaj numer zamówienia.");
-            else if (input.SalesOrderId.Trim().Length > 20)
-                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Numer zamówienia może mieć najwyżej 20 znaków.");
             if (input.Description?.Length > 50)
                 ModelState.AddModelError(nameof(SalesOrderInput.Description), "Opis może mieć najwyżej 50 znaków.");
             if (input.ExtSalesOrderId?.Length > 50)
@@ -323,8 +404,6 @@ namespace Gr8B.Controllers
             var referenceError = await ValidateReferencesAsync(dataAreaId, input.CustId, input.ProjId);
             if (referenceError != null)
                 ModelState.AddModelError(string.Empty, referenceError);
-            else if (await _context.SalesOrders.AnyAsync(o => o.DataAreaId == dataAreaId && o.SalesOrderId == input.SalesOrderId!.Trim() && o.RecId != (existingId ?? 0)))
-                ModelState.AddModelError(nameof(SalesOrderInput.SalesOrderId), "Zamówienie o tym numerze już istnieje w tej spółce.");
         }
 
         /// <summary>Widok z błędami: wartości wpisane przez użytkownika, a status i suma z zapisanego zamówienia (tylko do odczytu).</summary>
@@ -332,7 +411,7 @@ namespace Gr8B.Controllers
         {
             var vm = new SalesOrderVM
             {
-                RecId = input.RecId, Version = input.Version, SalesOrderId = input.SalesOrderId, Description = input.Description,
+                RecId = input.RecId, Version = input.Version, SalesOrderId = existing?.SalesOrderId, CreateToken = input.CreateToken, Description = input.Description,
                 CustId = input.CustId, ExtSalesOrderId = input.ExtSalesOrderId, OrderTypeId = input.OrderTypeId, ProjId = input.ProjId,
                 SalesRepId = input.SalesRepId ?? existing?.SalesRepId ?? 0, ExpectedShipDate = input.ExpectedShipDate,
                 CurrencyCode = input.CurrencyCode, PaymentTermsId = input.PaymentTermsId, ShippingMethodId = input.ShippingMethodId,
@@ -607,6 +686,8 @@ namespace Gr8B.Controllers
                 .SumAsync(l => l.TotalLineAmount ?? 0m);
             var own = pending != null && pending.SalesLineStatus != CancelledLineStatus ? pending.TotalLineAmount ?? 0m : 0m;
             header.TotalAmount = others + own;
+            // Zmiana pozycji musi sprawdzić xmin nagłówka również przy tej samej sumie.
+            _context.Entry(header).Property(o => o.TotalAmount).IsModified = true;
         }
 
         private object LineResult(SalesOrderLine line, SalesOrder header) => new

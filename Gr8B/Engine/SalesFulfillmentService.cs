@@ -133,7 +133,7 @@ public sealed class SalesFulfillmentService : ISalesFulfillmentService
     {
         if (cmd.Lines.Count == 0)
             errors.Add("Wybierz co najmniej jedną pozycję do potwierdzenia.");
-        if (cmd.ActualDate > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
+        if (cmd.ActualDate > DateOnly.FromDateTime(DateTime.UtcNow))
             errors.Add("Data dostawy lub wykonania nie może być z przyszłości.");
         foreach (var dup in cmd.Lines.GroupBy(l => l.OrderLineId).Where(g => g.Count() > 1))
             errors.Add($"Pozycja {dup.Key} występuje w jednym wpisie więcej niż raz.");

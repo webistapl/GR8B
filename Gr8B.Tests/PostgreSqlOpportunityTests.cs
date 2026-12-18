@@ -13,18 +13,21 @@ namespace Gr8B.Tests;
 public class PostgreSqlOpportunityTests
 {
     private sealed record World(PostgreSqlCompanyKeysTests.TemporaryDb Db, PostgreSqlCompanyKeysTests.Fixtures F, long Employee,
-        long Stage1, long Stage2, long InactiveStage, long Contact1, UserContextService User);
+        long Stage1, long Stage2, long InactiveStage, long Dev2Stage1, long Dev2Stage2, long Contact1, UserContextService User);
 
     private static async Task<World> CreateWorldAsync(string variable)
     {
         var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var employee = await db.AddEmployeeAsync();
+        // Słownik etapów jest osobny dla każdej spółki; DEV2 ma własne etapy (także o tej samej nazwie co w DEV1).
         var stages = new[]
         {
-            new CrmOpportunityStageTable { Name = "Kwalifikacja", Sequence = 1, IsDefault = true, IsActive = true },
-            new CrmOpportunityStageTable { Name = "Ofertowanie", Sequence = 2, IsActive = true },
-            new CrmOpportunityStageTable { Name = "Wycofany", Sequence = 3, IsActive = false }
+            new CrmOpportunityStageTable { DataAreaId = "DEV1", Name = "Kwalifikacja", Sequence = 1, IsDefault = true, IsActive = true },
+            new CrmOpportunityStageTable { DataAreaId = "DEV1", Name = "Ofertowanie", Sequence = 2, IsActive = true },
+            new CrmOpportunityStageTable { DataAreaId = "DEV1", Name = "Wycofany", Sequence = 3, IsActive = false },
+            new CrmOpportunityStageTable { DataAreaId = "DEV2", Name = "Kwalifikacja", Sequence = 1, IsDefault = true, IsActive = true },
+            new CrmOpportunityStageTable { DataAreaId = "DEV2", Name = "Negocjacje", Sequence = 2, IsActive = true }
         };
         await using (var app = db.NewApp())
         {
@@ -33,12 +36,13 @@ public class PostgreSqlOpportunityTests
         }
         var contact = await db.AddContactAsync("DEV1", f.Cust1, "Kowalski");
         var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
-        return new World(db, f, employee, stages[0].RecId, stages[1].RecId, stages[2].RecId, contact, user);
+        return new World(db, f, employee, stages[0].RecId, stages[1].RecId, stages[2].RecId, stages[3].RecId, stages[4].RecId, contact, user);
     }
 
     private static CrmOpportunityTable Row(World w, string company = "DEV1", long? cust = null, long? responsible = null) => new()
     {
-        DataAreaId = company, Title = "Szansa", CustId = cust ?? w.F.Cust1, ResponsibleId = responsible ?? w.Employee, StageId = w.Stage1,
+        DataAreaId = company, Title = "Szansa", CustId = cust ?? w.F.Cust1, ResponsibleId = responsible ?? w.Employee,
+        StageId = company == "DEV2" ? w.Dev2Stage1 : w.Stage1,
         Outcome = OpportunityOutcome.Open, CreatedDateTime = DateTime.UtcNow
     };
 
@@ -346,6 +350,72 @@ public class PostgreSqlOpportunityTests
             var view = Assert.IsType<ViewResult>(await controller.Edit(created, new OpportunityFormVM { RecId = created, Title = "Nadpisanie", CustId = w.F.Cust1, ResponsibleId = other, Version = stale }));
             Assert.False(controller.ModelState.IsValid);
             Assert.Equal("Nowy temat", Assert.IsType<OpportunityFormVM>(view.Model).Title);
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Stages_are_a_separate_dictionary_of_each_company(string variable)
+    {
+        var w = await CreateWorldAsync(variable);
+        await using var _ = w.Db;
+
+        // Baza: szansa i historia wskazują wyłącznie etap własnej spółki; nazwa etapu jest unikalna w spółce, nie globalnie.
+        var foreignStage = Row(w, "DEV2", w.F.Cust2);
+        foreignStage.StageId = w.Stage1;
+        Assert.Equal("FK_CrmOpportunity_Stage", await ConstraintOfAsync(w, foreignStage));
+        await using (var app = w.Db.NewApp())
+        {
+            app.CrmOpportunityStageTables.Add(new CrmOpportunityStageTable { DataAreaId = "DEV2", Name = "Negocjacje", Sequence = 9, IsActive = true });
+            var ex = await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+            Assert.Equal("UQ_CrmOpportunityStage_Company_Name", ((PostgresException)ex.InnerException!).ConstraintName);
+        }
+
+        using var scope = w.User.BeginScope(new Actor("sales-account", "sales"), w.Employee);
+        long id;
+        // Serwis: etap obcej spółki przy tworzeniu i zmianie etapu jest odrzucony jak nieistniejący.
+        await using (var app = w.Db.NewApp(w.User))
+        {
+            var dev2 = Service(w, app, "DEV2");
+            var foreign = new OpportunityInput { Title = "Obcy etap", CustId = w.F.Cust2, ResponsibleId = w.Employee, StageId = w.Stage1 };
+            Assert.Contains(nameof(OpportunityInput.StageId), (await dev2.CreateAsync(foreign)).Errors.Keys);
+            foreign.StageId = w.Dev2Stage1;
+            var created = await dev2.CreateAsync(foreign);
+            Assert.True(created.Succeeded);
+            id = created.RecId;
+        }
+        var version = await VersionAsync(w, id);
+        await using (var app = w.Db.NewApp(w.User))
+        {
+            var dev2 = Service(w, app, "DEV2");
+            Assert.Equal(OpportunityFailure.Invalid, (await dev2.ChangeStageAsync(id, version, w.Stage2)).Failure);
+            Assert.True((await dev2.ChangeStageAsync(id, version, w.Dev2Stage2)).Succeeded);
+        }
+        await using (var app = w.Db.NewApp())
+        {
+            app.CrmOpportunityStageHistories.Add(new CrmOpportunityStageHistory
+            {
+                DataAreaId = "DEV2", OpportunityId = id, FromStageId = w.Dev2Stage2, ToStageId = w.Stage1, ChangedDateTime = DateTime.UtcNow, ChangedBy = w.Employee
+            });
+            var ex = await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
+            Assert.Equal("FK_CrmOpportunityStageHistory_ToStage", ((PostgresException)ex.InnerException!).ConstraintName);
+        }
+
+        // Niezależna konfiguracja: wyłączenie etapu w DEV1 nie zmienia słownika DEV2, a formularz pokazuje etapy bieżącej spółki.
+        await using (var app = w.Db.NewApp())
+        {
+            var dev1Qualification = await app.CrmOpportunityStageTables.SingleAsync(s => s.RecId == w.Stage1);
+            dev1Qualification.IsActive = false;
+            await app.SaveChangesAsync();
+        }
+        await using (var app = w.Db.NewApp(w.User))
+        {
+            var controller = new CrmOpportunityTablesController(app, new FixedCompanyContext("DEV2"), w.User, Service(w, app, "DEV2"));
+            var model = Assert.IsType<OpportunityFormVM>(Assert.IsType<ViewResult>(await controller.Create()).Model);
+            Assert.Equal(w.Dev2Stage1, model.StageId);
+            var values = ((Microsoft.AspNetCore.Mvc.Rendering.SelectList)controller.ViewBag.StageList).Select(i => i.Value).ToArray();
+            Assert.Equal(new[] { w.Dev2Stage1.ToString(), w.Dev2Stage2.ToString() }, values);
         }
     }
 
