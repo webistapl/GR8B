@@ -14,6 +14,9 @@ public class ProjectCardVM
 
     public List<ProjectDocumentLink> Orders { get; set; } = new();
 
+    /// <summary>Rozłączne mierniki projektu i otwarte części przed zamknięciem (TSK-030).</summary>
+    public Gr8B.Engine.ProjectMeasuresResult? Measures { get; set; }
+
     /// <summary>Wszystkie zamówienia projektu muszą należeć do klienta projektu (jedna spółka i jeden klient rozliczeniowy).</summary>
     public bool HasCustomerMismatch => Orders.Any(o => o.CustomerMismatch) || Quotations.Any(o => o.CustomerMismatch);
 }

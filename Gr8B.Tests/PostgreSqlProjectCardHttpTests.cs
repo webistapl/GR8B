@@ -61,6 +61,10 @@ public class PostgreSqlProjectCardHttpTests
         var quotationLink = Regex.Match(card, "href=\"(/SalesQuotationTables/Details/" + quotation + "[^\"]*)\"").Groups[1].Value;
         Assert.Contains("company=DEV1", orderLink);
         Assert.Contains("company=DEV1", quotationLink);
+        // TSK-030: karta pokazuje rozłączne mierniki i przegląd zamknięcia (zamówienie robocze jest otwartą częścią projektu).
+        Assert.Contains("id=\"project-measures\"", card);
+        Assert.Contains("data-measure=\"CONTRACTED\"", card);
+        Assert.Contains("data-close-issue=\"DRAFT_ORDER\"", card);
 
         // Karta 2: aktywna spółka (cookie) zmieniona na DEV2; link z karty 1 nadal otwiera dokument DEV1.
         await SelectAsync("DEV2");

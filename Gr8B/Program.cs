@@ -54,6 +54,7 @@ builder.Services.AddScoped<Gr8B.Engine.ISalesFulfillmentService, Gr8B.Engine.Sal
 builder.Services.AddSingleton<Gr8B.Engine.IFulfillmentAllocationReader, Gr8B.Engine.NoAllocationReader>();
 builder.Services.AddScoped<Gr8B.Engine.IFulfillmentReversalService, Gr8B.Engine.FulfillmentReversalService>();
 builder.Services.AddScoped<Gr8B.Engine.ISettlementDraftService, Gr8B.Engine.SettlementDraftService>();
+builder.Services.AddScoped<Gr8B.Engine.IProjectMeasuresService, Gr8B.Engine.ProjectMeasuresService>();
 builder.Services.AddScoped<Gr8B.Engine.ISalesOrderRevisionService, Gr8B.Engine.SalesOrderRevisionService>();
 builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();
 builder.Services.AddHttpContextAccessor();

@@ -1,0 +1,197 @@
+using Gr8B.Companies;
+using Gr8B.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Gr8B.Engine;
+
+/// <summary>Kwota jednej miary w jednej walucie dokumentów; kwot różnych walut nigdy nie sumujemy (P06).</summary>
+public sealed record MeasureAmount(string Currency, decimal Amount, int Documents);
+
+/// <summary>
+/// Jedna miara projektu (spec. 04, 7.4). Miary są rozłączne: nie dodaje się ich do siebie ani nie traktuje jako kolejnych
+/// etapów jednej kwoty. Miara niedostępna ma powód zamiast kwoty zero, żeby brak danych nie wyglądał jak wynik.
+/// </summary>
+public sealed record ProjectMeasure(string Code, string Name, string Source, bool Available, string? Note, IReadOnlyList<MeasureAmount> Amounts);
+
+/// <summary>Przeszkoda w zamknięciu projektu: otwarta część dokumentu, którą trzeba wyjaśnić przed zamknięciem.</summary>
+public sealed record ProjectCloseIssue(string Code, string Document, string Message);
+
+/// <summary>Mierniki projektu i przegląd gotowości do zamknięcia (TSK-030).</summary>
+public sealed record ProjectMeasuresResult(
+    IReadOnlyList<ProjectMeasure> Measures, IReadOnlyList<ProjectCloseIssue> CloseIssues, IReadOnlyList<string> NotChecked)
+{
+    public ProjectMeasure Get(string code) => Measures.Single(m => m.Code == code);
+}
+
+public static class ProjectMeasureCodes
+{
+    public const string Forecast = "FORECAST";
+    public const string Contracted = "CONTRACTED";
+    public const string Executed = "EXECUTED";
+    public const string SettlementDrafts = "SETTLEMENT_DRAFTS";
+    public const string Settled = "SETTLED";
+    public const string Exported = "EXPORTED";
+    public const string Budget = "BUDGET";
+    public const string Costs = "COSTS";
+}
+
+public static class ProjectCloseIssueCodes
+{
+    public const string DraftOrder = "DRAFT_ORDER";
+    public const string OrderInRevision = "ORDER_IN_REVISION";
+    public const string OpenOrderQuantity = "OPEN_ORDER_QTY";
+    public const string UnsettledExecution = "UNSETTLED_EXECUTION";
+}
+
+public interface IProjectMeasuresService
+{
+    /// <summary>Mierniki projektu w spółce; null, gdy projekt nie istnieje w tej spółce.</summary>
+    Task<ProjectMeasuresResult?> ForProjectAsync(string dataAreaId, long projectId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// TSK-030: rozdzielone miary projektu bez podwójnego liczenia i przegląd otwartych części przed zamknięciem.
+/// <list type="bullet">
+/// <item>Prognoza: oferty projektu niezamienione na zamówienie. Osobno od zamówień.</item>
+/// <item>Zakontraktowane: ostatnie potwierdzone warunki zamówień po odjęciu anulowanej reszty.</item>
+/// <item>Wykonane: zaakceptowane realizacje (po odwróceniach) wycenione potwierdzonymi warunkami sprzedaży.</item>
+/// <item>Szkice rozliczeń: dokumenty robocze, które nie są przychodem księgowym ani rozliczeniem.</item>
+/// </list>
+/// Zatwierdzone rozliczenie (TSK-035), eksport (US-020) i koszty (P08) nie mają jeszcze źródła danych i są pokazane jako niedostępne.
+/// Wycena części pozycji to udział w kwocie pozycji wg ilości (jak w szkicu rozliczenia), wstępnie do czasu profilu P06.
+/// </summary>
+public sealed class ProjectMeasuresService : IProjectMeasuresService
+{
+    private readonly AppDbContext _db;
+    private readonly IOrderExecutionReader _execution;
+    private readonly IFulfillmentAllocationReader _allocations;
+
+    public ProjectMeasuresService(AppDbContext db, IOrderExecutionReader execution, IFulfillmentAllocationReader allocations)
+    {
+        _db = db;
+        _execution = execution;
+        _allocations = allocations;
+    }
+
+    public async Task<ProjectMeasuresResult?> ForProjectAsync(string dataAreaId, long projectId, CancellationToken ct = default)
+    {
+        var project = await _db.ProjTables.AsNoTracking().InCompany(dataAreaId).Where(p => p.RecId == projectId)
+            .Select(p => new { p.RecId, p.BudgetAmount, p.CurrencyCode }).FirstOrDefaultAsync(ct);
+        if (project == null) return null;
+
+        var currencies = await _db.CurrencyTables.AsNoTracking().ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode, ct);
+        string CurrencyOf(long? id) => id != null && currencies.TryGetValue(id.Value, out var code) ? code : "?";
+
+        var measures = new List<ProjectMeasure>();
+        var issues = new List<ProjectCloseIssue>();
+
+        // Prognoza z ofert projektu, które nie zostały zamienione na zamówienie (zamówienie liczy się w miarach kontraktu).
+        var quotations = await _db.SalesQuotationTables.AsNoTracking().InCompany(dataAreaId)
+            .Where(q => q.ProjectId == projectId && q.SalesOrderId == null)
+            .Select(q => new { q.CurrencyCode, Amount = q.SalesQuotationLines.Sum(l => (decimal?)l.LineAmount) ?? 0m })
+            .ToListAsync(ct);
+        measures.Add(new ProjectMeasure(ProjectMeasureCodes.Forecast, "Prognoza (oferty)", "Oferty projektu bez zamówienia", true,
+            "Prognoza nie jest dodawana do wartości zamówień. Szanse sprzedaży nie są przypisane do projektu.",
+            Group(quotations.Select(q => (CurrencyOf(q.CurrencyCode), q.Amount)))));
+
+        // Zamówienia projektu z ostatnim potwierdzeniem; zamówienie bez potwierdzenia jest robocze i nie ma kontraktu.
+        var orders = await _db.SalesOrders.AsNoTracking().InCompany(dataAreaId).Where(o => o.ProjId == projectId)
+            .Select(o => new { o.RecId, o.SalesOrderId, StatusCode = o.SalesOrderStatusNavigation.StatusCode })
+            .ToListAsync(ct);
+        var orderIds = orders.Select(o => o.RecId).ToList();
+        var confirmations = await _db.SalesOrderConfirmations.AsNoTracking().Include(c => c.Lines)
+            .Where(c => orderIds.Contains(c.SalesOrderRecId) && c.DataAreaId == dataAreaId)
+            .ToListAsync(ct);
+        var terms = confirmations.GroupBy(c => c.SalesOrderRecId).ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.VersionNo).First());
+        var termLineIds = terms.Values.SelectMany(t => t.Lines).Select(l => l.SalesOrderLineRecId).ToList();
+        var cancelled = await _db.SalesOrderLines.AsNoTracking().Where(l => termLineIds.Contains(l.RecId))
+            .ToDictionaryAsync(l => l.RecId, l => l.QtyCancelled, ct);
+        var accepted = await _execution.AcceptedQtyAsync(termLineIds, ct);
+
+        var contracted = new List<(string, decimal)>();
+        var executed = new List<(string, decimal)>();
+        foreach (var order in orders)
+        {
+            if (!terms.TryGetValue(order.RecId, out var t))
+            {
+                issues.Add(new(ProjectCloseIssueCodes.DraftOrder, order.SalesOrderId, "Zamówienie robocze bez potwierdzenia: potwierdź je albo usuń z projektu."));
+                continue;
+            }
+            var currency = CurrencyOf(t.CurrencyCode);
+            decimal orderContracted = 0m, orderExecuted = 0m, open = 0m;
+            foreach (var line in t.Lines.Where(l => l.Qty > 0m))
+            {
+                var lineCancelled = cancelled.GetValueOrDefault(line.SalesOrderLineRecId);
+                var lineAccepted = accepted.GetValueOrDefault(line.SalesOrderLineRecId);
+                orderContracted += Share(line, line.Qty - lineCancelled);
+                orderExecuted += Share(line, lineAccepted);
+                open += Math.Max(0m, line.Qty - lineCancelled - lineAccepted);
+            }
+            contracted.Add((currency, orderContracted));
+            if (orderExecuted != 0m) executed.Add((currency, orderExecuted));
+            if (order.StatusCode == OrderStatusCodes.Revision)
+                issues.Add(new(ProjectCloseIssueCodes.OrderInRevision, order.SalesOrderId, "Zamówienie jest otwarte do zmiany warunków: potwierdź nową wersję."));
+            if (open > 0m)
+                issues.Add(new(ProjectCloseIssueCodes.OpenOrderQuantity, order.SalesOrderId,
+                    $"Otwarta ilość do wykonania: {open:0.####}. Wykonaj ją albo anuluj resztę zamówienia."));
+        }
+        measures.Add(new ProjectMeasure(ProjectMeasureCodes.Contracted, "Zakontraktowane", "Ostatnie potwierdzenie zamówień minus anulowana reszta", true,
+            "Zamówienia robocze nie są kontraktem.", Group(contracted)));
+        measures.Add(new ProjectMeasure(ProjectMeasureCodes.Executed, "Wykonane", "Zaakceptowane realizacje po odwróceniach, wg potwierdzonych warunków", true,
+            null, Group(executed)));
+
+        // Wykonanie, które nie zostało jeszcze zajęte przez zatwierdzone rozliczenie, jest otwartą częścią projektu.
+        var fulfillmentLines = await _db.SalesFulfillmentLines.AsNoTracking()
+            .Where(l => orderIds.Contains(l.Fulfillment.SalesOrderRecId))
+            .Select(l => new { l.RecId, l.Qty, Order = l.Fulfillment.SalesOrderRecId }).ToListAsync(ct);
+        var fulfillmentIds = fulfillmentLines.Select(l => l.RecId).ToList();
+        var reversed = await _db.SalesFulfillmentReversals.AsNoTracking().Where(r => fulfillmentIds.Contains(r.FulfillmentLineRecId))
+            .GroupBy(r => r.FulfillmentLineRecId).Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
+        var allocated = await _allocations.AllocatedQtyAsync(fulfillmentIds, ct);
+        foreach (var group in fulfillmentLines.GroupBy(l => l.Order))
+        {
+            var unsettled = group.Sum(l => Math.Max(0m, l.Qty - reversed.GetValueOrDefault(l.RecId) - allocated.GetValueOrDefault(l.RecId)));
+            if (unsettled > 0m)
+                issues.Add(new(ProjectCloseIssueCodes.UnsettledExecution, orders.First(o => o.RecId == group.Key).SalesOrderId,
+                    $"Wykonana ilość bez zatwierdzonego rozliczenia: {unsettled:0.####}."));
+        }
+
+        var drafts = await _db.SettlementDrafts.AsNoTracking()
+            .Where(d => d.DataAreaId == dataAreaId && d.ProjectRecId == projectId && d.Status != SettlementDraftStatuses.Cancelled)
+            .Select(d => new { d.CurrencyCode, d.NetAmount }).ToListAsync(ct);
+        measures.Add(new ProjectMeasure(ProjectMeasureCodes.SettlementDrafts, "Szkice rozliczeń", "Dokumenty robocze rozliczenia (niezatwierdzone)", true,
+            "Szkic nie jest przychodem księgowym ani fakturą i nie zajmuje ilości. Ta sama realizacja może być w kilku szkicach.",
+            Group(drafts.Select(d => (CurrencyOf(d.CurrencyCode), d.NetAmount)))));
+        measures.Add(Unavailable(ProjectMeasureCodes.Settled, "Przygotowane do rozliczenia (zatwierdzone)",
+            "Zatwierdzanie dokumentów roboczych (TSK-035) nie jest jeszcze dostępne."));
+        measures.Add(Unavailable(ProjectMeasureCodes.Exported, "Przekazane / zaimportowane",
+            "Eksport do Optimy i potwierdzenia importu (US-020) nie są jeszcze dostępne."));
+
+        measures.Add(project.BudgetAmount == null
+            ? Unavailable(ProjectMeasureCodes.Budget, "Budżet", "Projekt nie ma budżetu.")
+            : project.CurrencyCode == null
+                ? Unavailable(ProjectMeasureCodes.Budget, "Budżet", "Budżet nie ma waluty projektu, więc nie można go pokazać obok kwot dokumentów.")
+                : new ProjectMeasure(ProjectMeasureCodes.Budget, "Budżet", "Karta projektu", true, null,
+                    new[] { new MeasureAmount(CurrencyOf(project.CurrencyCode), project.BudgetAmount.Value, 1) }));
+        measures.Add(Unavailable(ProjectMeasureCodes.Costs, "Koszty (zakupy, praca, produkcja)",
+            "Model kosztów operacyjnych wymaga decyzji P08; koszty nie są wyliczane."));
+
+        var notChecked = new[]
+        {
+            "Eksporty i wynik importu w Optimie (US-020) — brak danych do sprawdzenia.",
+            "Zakupy, produkcja i praca projektu (EP-05) — nie są jeszcze sprawdzane."
+        };
+        return new ProjectMeasuresResult(measures, issues, notChecked);
+    }
+
+    /// <summary>Udział w kwocie pozycji wg ilości; wstępnie, do czasu zatwierdzonego profilu kalkulacji (P06).</summary>
+    private static decimal Share(SalesOrderConfirmationLine line, decimal qty)
+        => qty == line.Qty ? line.TotalLineAmount : decimal.Round(line.TotalLineAmount * qty / line.Qty, 2, MidpointRounding.AwayFromZero);
+
+    private static IReadOnlyList<MeasureAmount> Group(IEnumerable<(string Currency, decimal Amount)> items)
+        => items.GroupBy(i => i.Currency).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new MeasureAmount(g.Key, g.Sum(i => i.Amount), g.Count())).ToList();
+
+    private static ProjectMeasure Unavailable(string code, string name, string reason)
+        => new(code, name, "—", false, reason, Array.Empty<MeasureAmount>());
+}

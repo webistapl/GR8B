@@ -70,7 +70,11 @@
             </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Budżet</label>
-                <div class="form-control-plaintext">@Model.Project.BudgetAmount?.ToString("C")</div>
+                @{ var budget = Model.Measures?.Get(Gr8B.Engine.ProjectMeasureCodes.Budget); }
+                <div class="form-control-plaintext">
+                    @if (budget?.Available == true) { @Gr8B.Engine.MoneyFormat.Format(budget.Amounts[0].Amount, budget.Amounts[0].Currency) }
+                    else { <span class="text-muted">@(budget?.Note ?? "-")</span> }
+                </div>
             </div>
         </div>
 
@@ -84,6 +88,64 @@
         }
     </div>
 </div>
+
+@if (Model.Measures != null)
+{
+    <div class="card shadow-sm mb-4" id="project-measures">
+        <div class="card-header bg-light font-weight-bold">
+            <i class="fas fa-chart-bar text-secondary"></i> Mierniki projektu
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-2">Miary są rozłączne: nie dodaje się ich do siebie. Kwoty pokazano osobno dla każdej waluty dokumentów, bez przeliczania.</p>
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Miara</th><th>Kwota</th><th>Źródło</th></tr></thead>
+                <tbody>
+                    @foreach (var m in Model.Measures.Measures.Where(m => m.Code != Gr8B.Engine.ProjectMeasureCodes.Budget))
+                    {
+                        <tr data-measure="@m.Code">
+                            <td>@m.Name</td>
+                            <td>
+                                @if (!m.Available) { <span class="badge badge-light">niedostępne</span> }
+                                else if (m.Amounts.Count == 0) { <span class="text-muted">brak dokumentów</span> }
+                                else
+                                {
+                                    foreach (var a in m.Amounts)
+                                    {
+                                        <div>@Gr8B.Engine.MoneyFormat.Format(a.Amount, a.Currency) <small class="text-muted">(@a.Documents)</small></div>
+                                    }
+                                }
+                            </td>
+                            <td><small class="text-muted">@m.Source@(m.Note == null ? "" : ". " + m.Note)</small></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4" id="project-close-check">
+        <div class="card-header bg-light font-weight-bold">
+            <i class="fas fa-clipboard-check text-secondary"></i> Gotowość do zamknięcia
+        </div>
+        <div class="card-body">
+            @if (Model.Measures.CloseIssues.Any())
+            {
+                <p class="mb-2">Przed zamknięciem projektu wyjaśnij otwarte części dokumentów:</p>
+                <ul class="mb-2">
+                    @foreach (var i in Model.Measures.CloseIssues)
+                    {
+                        <li data-close-issue="@i.Code"><strong>@i.Document</strong>: @i.Message</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="mb-2 text-success">Sprawdzone dokumenty sprzedaży nie mają otwartych części.</p>
+            }
+            <small class="text-muted">Nie sprawdzono: @string.Join(" ", Model.Measures.NotChecked)</small>
+        </div>
+    </div>
+}
 
 @if (Model.HasCustomerMismatch)
 {

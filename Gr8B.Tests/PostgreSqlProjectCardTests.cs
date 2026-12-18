@@ -36,10 +36,11 @@ public class PostgreSqlProjectCardTests
         await db.AddQuotationAsync("DEV1", "Q-OTHER", f.Cust1, other);
 
         ProjTablesController In(AppDbContext app, string company) => new(app, new NumberSequenceService(app), Mapper, userContext, new FixedCompanyContext(company));
+        static IProjectMeasuresService Measures(AppDbContext app) => new ProjectMeasuresService(app, new FulfillmentExecutionReader(app), new NoAllocationReader());
 
         await using (var app = db.NewApp(userContext))
         {
-            var view = Assert.IsType<ViewResult>(await In(app, "DEV1").Details(project));
+            var view = Assert.IsType<ViewResult>(await In(app, "DEV1").Details(project, Measures(app)));
             var card = Assert.IsType<ProjectCardVM>(view.Model);
             Assert.Equal("P-CARD", card.Project.ProjId);
             Assert.Equal("DEV1", card.DataAreaId);
@@ -50,10 +51,13 @@ public class PostgreSqlProjectCardTests
             Assert.True(card.HasCustomerMismatch);
             var q = Assert.Single(card.Quotations);
             Assert.Equal(("Q-CARD", "SalesQuotationTables", quotation), (q.Number, q.Controller, q.Id));
+            // TSK-030: trzy zamówienia robocze projektu to otwarte części przed zamknięciem, a nie kontrakt.
+            Assert.Equal(3, card.Measures!.CloseIssues.Count(i => i.Code == ProjectCloseIssueCodes.DraftOrder));
+            Assert.Empty(card.Measures.Get(ProjectMeasureCodes.Contracted).Amounts);
         }
 
         // Karta projektu spółki DEV1 jest niewidoczna dla spółki DEV2.
         await using (var app = db.NewApp(userContext))
-            Assert.IsType<NotFoundResult>(await In(app, "DEV2").Details(project));
+            Assert.IsType<NotFoundResult>(await In(app, "DEV2").Details(project, Measures(app)));
     }
 }

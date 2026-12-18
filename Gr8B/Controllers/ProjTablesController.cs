@@ -98,7 +98,7 @@ namespace Gr8B.Controllers
 
 
         // GET: ProjTables/Details/5
-        public async Task<IActionResult> Details(long id)
+        public async Task<IActionResult> Details(long id, [FromServices] IProjectMeasuresService measures)
         {
             var entity = await (await OwnAsync())
                 .Include(p => p.Cust)
@@ -142,7 +142,11 @@ namespace Gr8B.Controllers
                     o.SalesOrderStatusNavigation.StatusName, o.CreatedDate, o.CustId != entity.CustId))
                 .ToListAsync();
 
-            return View(new ProjectCardVM { DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders });
+            return View(new ProjectCardVM
+            {
+                DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders,
+                Measures = await measures.ForProjectAsync(entity.DataAreaId, entity.RecId)
+            });
         }
 
 
