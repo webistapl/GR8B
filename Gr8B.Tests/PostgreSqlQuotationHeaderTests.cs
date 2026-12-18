@@ -17,7 +17,7 @@ namespace Gr8B.Tests;
 /// <summary>TSK-019 na PostgreSQL: roboczy nagłówek oferty z numerem i statusem po stronie serwera, bez nawigacji EF w formularzu.</summary>
 public class PostgreSqlQuotationHeaderTests
 {
-    private static async Task SeedSequencesAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task SeedSequencesAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         await using var app = db.NewApp();
         foreach (var company in new[] { "DEV1", "DEV2" })
@@ -25,7 +25,7 @@ public class PostgreSqlQuotationHeaderTests
         await app.SaveChangesAsync();
     }
 
-    private static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
+    internal static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
     {
         services.RemoveAll<DbContextOptions<TContext>>();
         foreach (var d in services.Where(d => d.ServiceType.IsGenericType
@@ -35,10 +35,20 @@ public class PostgreSqlQuotationHeaderTests
         services.AddDbContext<TContext>(o => o.UseNpgsql(connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
     }
 
-    private static QuotationFormVM Input(long cust, long currency, string? notes = null) => new()
+    internal static QuotationFormVM Input(long cust, long currency, string? notes = null) => new()
     {
-        QuotationDate = DateTime.UtcNow.Date, ValidUntilDate = DateTime.UtcNow.Date.AddDays(14), CustId = cust, CurrencyCode = currency, Notes = notes
+        CreateToken = Guid.NewGuid(), QuotationDate = DateTime.UtcNow.Date, ValidUntilDate = DateTime.UtcNow.Date.AddDays(14), CustId = cust, CurrencyCode = currency, Notes = notes
     };
+
+    /// <summary>Token operacji utworzenia z ukrytego pola formularza (US-007).</summary>
+    internal static string CreateToken(string html)
+    {
+        var m = Regex.Match(html, "name=\"CreateToken\"[^>]*value=\"([^\"]+)\"|value=\"([^\"]+)\"[^>]*name=\"CreateToken\"");
+        Assert.True(m.Success, "Brak tokenu operacji utworzenia w formularzu.");
+        var value = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+        Assert.NotEqual(Guid.Empty, Guid.Parse(value));
+        return value;
+    }
 
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
@@ -151,6 +161,7 @@ public class PostgreSqlQuotationHeaderTests
             ["QuotationDate"] = DateTime.UtcNow.ToString("yyyy-MM-dd"),
             ["ValidUntilDate"] = DateTime.UtcNow.AddDays(10).ToString("yyyy-MM-dd"),
             ["CustId"] = f.Cust1.ToString(), ["CurrencyCode"] = db.Currency.ToString(), ["Notes"] = "z formularza",
+            ["CreateToken"] = CreateToken(page),
             // sfałszowane pola procesu: poza wejściem, więc ignorowane
             ["QuotationId"] = "FORGED-1", ["SalesQuotationStatus"] = "999999", ["SalesOrderId"] = "1", ["CreatedBy"] = "999999",
             ["__RequestVerificationToken"] = FormToken(page)
