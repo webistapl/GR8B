@@ -44,7 +44,10 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(24, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(25, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        // TSK-020: wydanie wersji oferty wymaga stanu WYD; ponowna migracja nie dubluje wiersza.
+        var released = await app.SalesQuotationStatuses.AsNoTracking().Where(s => s.StatusCode == "WYD").ToListAsync();
+        Assert.Equal(("Wydana", true, false), (Assert.Single(released).StatusName, released[0].IsActive, released[0].IsDefault));
         Assert.False(auth.Database.HasPendingModelChanges());
         Assert.False(app.Database.HasPendingModelChanges());
 

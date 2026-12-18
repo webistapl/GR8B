@@ -44,9 +44,10 @@ public class PostgreSqlQuotationReleaseTests
         var probe = await db.AddQuotationAsync("DEV1", "PROBE", f.Cust1, null);
         await db.MakeEditableAsync(probe);
         await using var app = db.NewApp();
-        var released = new SalesQuotationStatus { StatusId = 3, StatusCode = QuotationStatusCodes.Released, StatusName = "Wydana", IsActive = true };
-        app.SalesQuotationStatuses.Add(released);
-        await app.SaveChangesAsync();
+        // Stan WYD pochodzi z migracji QuotationReleasedStatus, nie z danych testu.
+        var released = await app.SalesQuotationStatuses.AsNoTracking().SingleAsync(s => s.StatusCode == QuotationStatusCodes.Released);
+        Assert.True(released.IsActive);
+        Assert.False(released.IsDefault);
         var draft = await app.SalesQuotationStatuses.Where(s => s.StatusCode == QuotationStatusCodes.Draft).Select(s => s.RecId).SingleAsync();
         return new Ctx { Db = db, F = f, Employee = employee, Released = released.RecId, Draft = draft };
     }
