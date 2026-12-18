@@ -25,6 +25,8 @@
 <div class="card shadow-sm">
     <div class="card-body">
         <form asp-action="Create" method="post" novalidate>
+            <input type="hidden" asp-for="CreateToken" />
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
             <div class="form-group">
                 <label asp-for="ProjName"></label>
                 <input asp-for="ProjName" class="form-control" />

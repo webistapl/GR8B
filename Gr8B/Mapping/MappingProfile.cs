@@ -38,6 +38,7 @@ namespace Gr8B.Mapping
             // Mapowanie odwrotne
             // Autor i czas utworzenia/modyfikacji nigdy nie pochodzą z formularza; ustala je kontroler z kontraktu wykonawcy.
             CreateMap<ProjTableVM, ProjTable>()
+            .ForMember(d => d.ProjId, o => o.Ignore()) // numer nadaje serwer (PRJ w spółce); formularz go nie zmienia
             .ForMember(d => d.DataAreaId, o => o.Ignore())
                 .ForMember(d => d.CreatedBy, o => o.Ignore())
                 .ForMember(d => d.CreatedDate, o => o.Ignore())

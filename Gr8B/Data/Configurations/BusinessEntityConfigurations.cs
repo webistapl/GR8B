@@ -1375,7 +1375,8 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
 
         entity.HasIndex(e => e.ManagerId, "IX_ProjTable_ManagerId");
 
-        entity.HasIndex(e => e.ProjId, "IX_ProjTable_ProjId").IsUnique();
+        // Numer projektu jest unikalny w spółce (D02, COM-02): każda spółka numeruje od własnego PRJ-001.
+        entity.HasIndex(e => new { e.DataAreaId, e.ProjId }, "UQ_ProjTable_Company_ProjId").IsUnique();
 
         entity.HasIndex(e => e.RiskLevelId, "IX_ProjTable_RiskLevelId");
 
