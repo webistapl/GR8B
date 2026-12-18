@@ -545,7 +545,9 @@ namespace Gr8B.Controllers
                     Unit = l.Unit != null ? l.Unit.UnitId : "", Price = l.SalesPrice, Total = l.TotalLineAmount ?? 0m
                 }).ToListAsync();
             var projects = await _context.ProjTables.AsNoTracking().InCompany(code)
-                .Where(p => p.CustId == order.CustId && p.IsActive).OrderBy(p => p.ProjId)
+                .Where(p => p.CustId == order.CustId && p.IsActive
+                    && (p.PhaseCode == ProjectPhaseCodes.Created || p.PhaseCode == ProjectPhaseCodes.InProgress || p.PhaseCode == ProjectPhaseCodes.Executed))
+                .OrderBy(p => p.ProjId)
                 .Select(p => new SelectListItem { Value = p.RecId.ToString(), Text = p.ProjId + " - " + p.ProjName }).ToListAsync();
             var managers = await _context.Employees.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.LastName)
                 .Select(e => new SelectListItem { Value = e.RecId.ToString(), Text = e.LastName + " " + e.FirstName }).ToListAsync();

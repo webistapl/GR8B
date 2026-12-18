@@ -142,11 +142,41 @@ namespace Gr8B.Controllers
                     o.SalesOrderStatusNavigation.StatusName, o.CreatedDate, o.CustId != entity.CustId))
                 .ToListAsync();
 
+            var history = await _context.ProjectPhaseChanges.AsNoTracking()
+                .Where(c => c.DataAreaId == entity.DataAreaId && c.ProjectRecId == entity.RecId)
+                .OrderBy(c => c.ChangedDateTime).ThenBy(c => c.RecId).ToListAsync();
             return View(new ProjectCardVM
             {
                 DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders,
-                Measures = await measures.ForProjectAsync(entity.DataAreaId, entity.RecId)
+                Measures = await measures.ForProjectAsync(entity.DataAreaId, entity.RecId),
+                PhaseCode = entity.PhaseCode,
+                AllowedPhases = ProjectPhaseCodes.AllowedTargets(entity.PhaseCode, entity.PhaseBeforeHold),
+                PhaseHistory = history.Select(c => new ProjectPhaseHistoryRow(c.ChangedDateTime, ProjectPhaseCodes.NameOf(c.FromPhase),
+                    ProjectPhaseCodes.NameOf(c.ToPhase), c.Reason, c.IsException, c.OpenIssues, c.ChangedByAccount)).ToList(),
+                PhaseErrors = HttpContext?.RequestServices != null && TempData["PhaseErrors"] is string e ? e.Split('\n').ToList() : new()
             });
+        }
+
+        /// <summary>
+        /// TSK-029: zmiana fazy projektu (prawo Project.Maintain). Zamknięcie z otwartymi częściami wymaga dodatkowo prawa
+        /// Project.CloseWithException i powodu; serwis sprawdza to ponownie pod blokadą projektu.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Gr8B.Security.RequireOperationRight(Gr8B.Security.OperationRights.ProjectMaintain)]
+        public async Task<IActionResult> ChangePhase(long id, string expectedPhase, string targetPhase, string? reason, Guid requestKey,
+            [FromServices] IProjectPhaseService phases, [FromServices] Gr8B.Security.IOperationRightService rights)
+        {
+            var code = await _company.CodeAsync();
+            var account = _userContextService.RequireActor().AccountId;
+            var exceptionRight = await rights.HasAsync(account, code, Gr8B.Security.OperationRights.ProjectCloseWithException, HttpContext.RequestAborted);
+            var result = await phases.ChangeAsync(new ChangeProjectPhaseCommand(code, id, expectedPhase ?? "", targetPhase ?? "", reason,
+                requestKey == Guid.Empty ? Guid.NewGuid() : requestKey, account, exceptionRight), HttpContext.RequestAborted);
+            if (result.Outcome == PhaseChangeOutcome.NotFound)
+                return NotFound();
+            if (!result.Success)
+                TempData["PhaseErrors"] = string.Join("\n", result.Errors); // PRG: błąd pokazuje karta po przekierowaniu
+            return RedirectToAction(nameof(Details), new { id, company = code });
         }
 
 

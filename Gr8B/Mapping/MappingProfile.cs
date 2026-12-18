@@ -41,6 +41,8 @@ namespace Gr8B.Mapping
             CreateMap<ProjTableVM, ProjTable>()
             .ForMember(d => d.ProjId, o => o.Ignore()) // numer nadaje serwer (PRJ w spółce); formularz go nie zmienia
             .ForMember(d => d.DataAreaId, o => o.Ignore())
+                .ForMember(d => d.PhaseCode, o => o.Ignore()) // faza zmienia się tylko operacją zmiany fazy (TSK-029)
+                .ForMember(d => d.PhaseBeforeHold, o => o.Ignore())
                 .ForMember(d => d.CreatedBy, o => o.Ignore())
                 .ForMember(d => d.CreatedDate, o => o.Ignore())
                 .ForMember(d => d.ModifiedBy, o => o.Ignore())

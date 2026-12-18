@@ -169,7 +169,18 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
                 projectId = project.RecId;
             }
             else
+            {
                 projectId = cmd.ExistingProjectId!.Value;
+                // Blokada projektu do odczytu wyklucza równoległe zamknięcie/wstrzymanie między walidacją a zapisem (TSK-029).
+                await ProjectPhaseService.LockProjectForShareAsync(_db, projectId, ct);
+                var phase = await _db.ProjTables.AsNoTracking().Where(p => p.RecId == projectId).Select(p => p.PhaseCode).SingleAsync(ct);
+                if (!ProjectPhaseCodes.AcceptsNewOrders(phase))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    _db.ChangeTracker.Clear();
+                    return Fail(ConfirmOutcome.Conflict, $"Projekt przeszedł w międzyczasie do fazy „{ProjectPhaseCodes.NameOf(phase)}” i nie przyjmuje nowych zamówień.");
+                }
+            }
 
             var now = DateTime.UtcNow;
             var total = lines.Sum(l => l.TotalLineAmount ?? 0m);
@@ -256,10 +267,12 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         if (cmd.ExistingProjectId != null)
         {
             var project = await _db.ProjTables.AsNoTracking().InCompany(cmd.DataAreaId)
-                .Where(p => p.RecId == cmd.ExistingProjectId).Select(p => new { p.CustId, p.IsActive }).FirstOrDefaultAsync(ct);
+                .Where(p => p.RecId == cmd.ExistingProjectId).Select(p => new { p.CustId, p.IsActive, p.PhaseCode }).FirstOrDefaultAsync(ct);
             if (project == null) errors.Add("Wybrany projekt nie istnieje w tej spółce.");
             else if (project.CustId != order.CustId) errors.Add("Projekt należy do innego klienta niż zamówienie.");
             else if (!project.IsActive) errors.Add("Wybrany projekt jest nieaktywny i nie przyjmuje nowych zamówień.");
+            else if (!ProjectPhaseCodes.AcceptsNewOrders(project.PhaseCode))
+                errors.Add($"Projekt w fazie „{ProjectPhaseCodes.NameOf(project.PhaseCode)}” nie przyjmuje nowych zamówień.");
             return;
         }
         var draft = cmd.NewProject!;
