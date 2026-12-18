@@ -1,0 +1,23 @@
+@model Gr8B.ViewModels.OperationRightHistoryVM
+@{ ViewData["Title"] = "Historia praw operacji"; }
+
+<div class="container mt-5">
+    <h1 class="h3 mb-3">Historia zmian: @Model.Company.DataAreaId</h1>
+    <table class="table table-sm table-striped">
+        <thead><tr><th>Czas (UTC)</th><th>Zmiana</th><th>Prawo</th><th>Konto / rola</th><th>Wykonał</th><th>Źródło</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@r.ChangedDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@(r.Action == "Grant" ? "nadanie" : "odebranie")</td>
+                <td><code>@r.RightCode</code></td>
+                <td>@r.Subject</td>
+                <td>@r.Actor</td>
+                <td>@r.Source</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <a asp-action="Index" asp-route-id="@Model.Company.RecId" class="btn btn-link">Wróć</a>
+</div>

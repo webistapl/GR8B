@@ -47,6 +47,7 @@ builder.Services.AddRazorPages();
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("Bootstrap"));
 builder.Services.AddScoped<AdminAccessGuard>();
+builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyContext, Gr8B.Companies.HttpCompanyContext>();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyCache, Gr8B.Companies.CompanyCache>();

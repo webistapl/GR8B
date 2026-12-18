@@ -1,4 +1,4 @@
-﻿@model Gr8B.Models.SalesQuotationTable
+﻿@model Gr8B.ViewModels.QuotationFormVM
 
 @{
     ViewBag.Title = "Edycja oferty sprzedaży";
@@ -20,28 +20,17 @@
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="RecId" />
         <input type="hidden" asp-for="Version" />
-            <input type="hidden" asp-for="QuotationId" />
-            <input type="hidden" asp-for="CreatedBy" />
-            <input type="hidden" asp-for="CreatedDateTime" />
 
 
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-
+            
             <!-- Numer oferty + status -->
             <div class="alert alert-light border d-flex justify-content-between align-items-center mb-4">
                 <div>
                     <strong>Numer oferty:</strong> @Model.QuotationId <br />
                     <strong>Status:</strong>
                     <span class="badge bg-secondary">
-                        @Model.SalesQuotationStatusNavigation?.StatusCode ?? "Brak statusu"
+                        @(Model.StatusName ?? "Brak statusu")
                     </span>
-                </div>
-                <div class="text-muted small text-end">
-                    <div>Utworzono: @Model.CreatedDateTime.ToLocalTime().ToString("g")</div>
-                    @if (Model.ModifiedDateTime != null)
-                    {
-                        <div>Zmodyfikowano: @Model.ModifiedDateTime?.ToLocalTime().ToString("g")</div>
-                    }
                 </div>
             </div>
             @if (!ViewData.ModelState.IsValid)
@@ -89,8 +78,8 @@
                     </div>
 
                     <div class="form-group">
-                        <label asp-for="SalesQuotationStatus"></label>
-                        <select asp-for="SalesQuotationStatus" class="form-control" asp-items="ViewBag.SalesQuotationStatus"></select>
+                        <label>Status</label>
+                        <div class="form-control-plaintext">@Model.StatusName</div>
                     </div>
 
                     <div class="form-group">

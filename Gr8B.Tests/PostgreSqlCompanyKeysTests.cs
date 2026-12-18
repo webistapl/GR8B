@@ -56,6 +56,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotationId = await db.AddQuotationAsync("DEV1", "VER-1", f.Cust1, null);
+        await db.MakeEditableAsync(quotationId);
 
         // Poziom EF: dwie sesje ładują tę samą wersję, druga zapisuje po pierwszej.
         await using (var a = db.NewApp())
@@ -90,10 +91,10 @@ public class PostgreSqlCompanyKeysTests
             using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), employee);
             var controller = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
             stale.Notes = "stale overwrite";
-            var result = await controller.Edit(quotationId, stale);
+            var result = await controller.Edit(quotationId, Form(stale));
             var view = Assert.IsType<ViewResult>(result);
             Assert.False(controller.ModelState.IsValid);
-            Assert.Equal("newer", Assert.IsType<SalesQuotationTable>(view.Model).Notes);
+            Assert.Equal("newer", Assert.IsType<Gr8B.ViewModels.QuotationFormVM>(view.Model).Notes);
         }
         await using (var verify = db.NewApp())
             Assert.Equal("newer", (await verify.SalesQuotationTables.SingleAsync(q => q.RecId == quotationId)).Notes);
@@ -107,7 +108,7 @@ public class PostgreSqlCompanyKeysTests
             using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), employee);
             var controller = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
             fresh.Notes = "saved";
-            Assert.IsType<RedirectToActionResult>(await controller.Edit(quotationId, fresh));
+            Assert.IsType<RedirectToActionResult>(await controller.Edit(quotationId, Form(fresh)));
         }
         await using (var verify = db.NewApp())
             Assert.Equal("saved", (await verify.SalesQuotationTables.SingleAsync(q => q.RecId == quotationId)).Notes);
@@ -121,6 +122,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotation2 = await db.AddQuotationAsync("DEV2", "ISO-2", f.Cust2, null);
+        await db.MakeEditableAsync(quotation2);
         var employee = await db.AddEmployeeAsync();
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
 
@@ -129,7 +131,7 @@ public class PostgreSqlCompanyKeysTests
 
         // Spółka DEV1 nie widzi dokumentu spółki DEV2 w tej samej bazie.
         var inDev1 = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
-        Assert.IsType<NotFoundResult>(await inDev1.Edit(quotation2, new SalesQuotationTable { RecId = quotation2 }));
+        Assert.IsType<NotFoundResult>(await inDev1.Edit(quotation2, new Gr8B.ViewModels.QuotationFormVM { RecId = quotation2 }));
         Assert.IsType<NotFoundResult>(await inDev1.Details(quotation2));
 
         // W spółce DEV2 aplikacja odrzuca klienta spółki DEV1 przed zapisem (baza i tak by to odrzuciła).
@@ -138,7 +140,7 @@ public class PostgreSqlCompanyKeysTests
         await using (var read = db.NewApp())
             posted = await read.SalesQuotationTables.AsNoTracking().SingleAsync(q => q.RecId == quotation2);
         posted.CustId = f.Cust1;
-        var result = await inDev2.Edit(quotation2, posted);
+        var result = await inDev2.Edit(quotation2, Form(posted));
         Assert.IsType<ViewResult>(result);
         Assert.False(inDev2.ModelState.IsValid);
         await using var verify = db.NewApp();
@@ -194,6 +196,13 @@ public class PostgreSqlCompanyKeysTests
         Assert.Equal(f.Cust2, (await verify.ProjTables.SingleAsync(p => p.RecId == own2)).CustId);
         Assert.False(await verify.ProjTables.AnyAsync(p => p.ProjName == "Podstawiony"));
     }
+    /// <summary>Wejście formularza oferty zbudowane z zapisanego dokumentu (bez numeru, statusu i autorstwa).</summary>
+    internal static Gr8B.ViewModels.QuotationFormVM Form(SalesQuotationTable q) => new()
+    {
+        RecId = q.RecId, Version = q.Version, QuotationDate = q.QuotationDate, ValidUntilDate = q.ValidUntilDate, CustId = q.CustId,
+        ProjectId = q.ProjectId, CurrencyCode = q.CurrencyCode, PaymentTerms = q.PaymentTerms, DeliveryTermsId = q.DeliveryTermsId, Notes = q.Notes
+    };
+
     internal sealed class EmptyDropdowns : Gr8B.Services.IDropdownProvider
     {
         private static Microsoft.AspNetCore.Mvc.Rendering.SelectList Empty() => new(Array.Empty<object>());
@@ -243,6 +252,8 @@ public class PostgreSqlCompanyKeysTests
         }
 
         public long Currency => _currency;
+
+        public long QuotationStatus => _status;
 
         public long Priority => _priority;
 
