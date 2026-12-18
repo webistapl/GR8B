@@ -1,0 +1,53 @@
+@model IEnumerable<Gr8B.Models.CrmOpportunityTable>
+
+@{
+    ViewData["Title"] = "Szanse sprzedaży";
+    string view = ViewBag.View;
+}
+
+<h1>Szanse sprzedaży</h1>
+
+<p>
+    <a asp-action="Create" class="btn btn-primary">Nowa szansa</a>
+</p>
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link @(view == "open" ? "active" : "")" asp-action="Index" asp-route-view="open">Otwarte</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "mine" ? "active" : "")" asp-action="Index" asp-route-view="mine">Moje otwarte</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "closed" ? "active" : "")" asp-action="Index" asp-route-view="closed">Zamknięte</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "all" ? "active" : "")" asp-action="Index" asp-route-view="all">Wszystkie</a></li>
+</ul>
+<table class="table">
+    <thead>
+        <tr>
+            <th>Temat</th>
+            <th>Klient</th>
+            <th>Etap</th>
+            <th>Wynik</th>
+            <th>Odpowiedzialny</th>
+            <th>Kwota netto</th>
+            <th>Przewidywane zamknięcie</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+@foreach (var item in Model) {
+        <tr>
+            <td>@item.Title</td>
+            <td>@item.Cust.CustAlias - @item.Cust.CustName</td>
+            <td>@item.Stage.Name</td>
+            <td>@Gr8B.Models.OpportunityOutcome.Label(item.Outcome)</td>
+            <td>@item.Responsible.LastName @item.Responsible.FirstName</td>
+            <td>@(item.EstRevenue?.ToString("N2") ?? "") @item.Currency?.CurrencyCode</td>
+            <td>@item.ExpectedCloseDate?.ToString("yyyy-MM-dd")</td>
+            <td>
+                <a asp-action="Details" asp-route-id="@item.RecId">Szczegóły</a>
+                @if (item.IsOpen) { <text> | <a asp-action="Edit" asp-route-id="@item.RecId">Edytuj</a></text> }
+            </td>
+        </tr>
+}
+    </tbody>
+</table>
+@if (!Model.Any())
+{
+    <p class="text-muted">Brak szans w tym widoku.</p>
+}
