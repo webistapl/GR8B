@@ -25,14 +25,17 @@ public class PostgreSqlSchemaIntegrityAuditTests
 
     /// <summary>
     /// Encje spółkowe bez edycji w aplikacji: dzienniki, migawki i operacje tylko do dopisywania oraz słownik etapów szansy
-    /// (aplikacja go tylko czyta). Nie potrzebują tokenu; nowy ekran edycji wymaga usunięcia wpisu i dodania wersji.
+    /// (aplikacja go tylko czyta). Wydana wersja oferty jest niezmienną migawką; jedyny zapis po wydaniu (odnotowanie
+    /// przekazania) to jednorazowa aktualizacja warunkowa WHERE "HandoverDate" IS NULL, więc nie nadpisuje równoległej zmiany.
+    /// Nie potrzebują tokenu; nowy ekran edycji wymaga usunięcia wpisu i dodania wersji.
     /// </summary>
     private static readonly HashSet<string> AppendOnly =
     [
         nameof(CrmOpportunityStageHistory), nameof(NumberSequence), nameof(SalesFulfillmentReversal), nameof(SalesOrderStatusChange),
         nameof(SalesOrderRemainderCancellation), nameof(SalesOrderConfirmation), nameof(SalesOrderConfirmationLine),
         nameof(SalesFulfillmentLine), nameof(SettlementDraftLine), nameof(SalesInvoiceLine), nameof(SalesQuotationLine),
-        nameof(DocumentCreateOperation), nameof(CrmOpportunityStageTable)
+        nameof(DocumentCreateOperation), nameof(CrmOpportunityStageTable),
+        nameof(SalesQuotationStatusChange), nameof(SalesQuotationVersion), nameof(SalesQuotationVersionLine)
     ];
 
     private static async Task<List<string>> QueryAsync(string connection, string sql)
