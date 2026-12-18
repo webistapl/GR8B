@@ -130,6 +130,9 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             await ValidateRevisionAsync(order, last!, lines, errors, ct);
         else
             await ValidateProjectChoiceAsync(cmd, order, errors, ct);
+        var invoiceError = await InvoiceSourceIntegrity.ConfirmationErrorAsync(_db, cmd.DataAreaId, order.RecId,
+            isRevision ? last!.ProjectRecId : cmd.ExistingProjectId, ct);
+        if (invoiceError != null) errors.Add(invoiceError);
         if (errors.Count > 0)
             return new(ConfirmOutcome.Invalid, null, null, errors);
 
@@ -209,10 +212,12 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         }
         catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
         {
-            // Potwierdzenie nadaje projekt zamówieniu; faktura robocza bez tego projektu zostałaby rozspójniona.
+            // Potwierdzenie nadaje projekt zamówieniu; faktura robocza bez tego projektu (np. dodana równolegle po walidacji)
+            // zostałaby rozspójniona. Komunikat wymienia faktury do ręcznego rozwiązania.
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            return Fail(ConfirmOutcome.Invalid, "Zamówienie ma faktury robocze z innym projektem lub bez projektu; potwierdzenie nadałoby mu projekt niezgodny z nimi. Zmień najpierw faktury.");
+            return Fail(ConfirmOutcome.Invalid, await InvoiceSourceIntegrity.ConfirmationErrorAsync(_db, cmd.DataAreaId, cmd.OrderId, null, ct)
+                ?? InvoiceSourceIntegrity.ChangedSourceMessage);
         }
         catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex is DbUpdateException { InnerException: PostgresException { SqlState: "23505" } })
         {

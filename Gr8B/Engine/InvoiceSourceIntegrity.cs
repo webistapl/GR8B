@@ -19,6 +19,31 @@ public static class InvoiceSourceIntegrity
     public const string OrderProjectCheck = "CK_SalesInvoiceTable_OrderProject";
     public const string ProjectCustomerCheck = "CK_SalesInvoiceTable_ProjectCustomer";
 
+    /// <summary>Nowa faktura do zamówienia (albo nowe powiązanie z zamówieniem) wymaga projektu zamówienia (decyzja po #183).</summary>
+    public const string OrderRequiresProjectCheck = "CK_SalesInvoiceTable_OrderRequiresProject";
+
+    public const string OrderWithoutProjectMessage =
+        "Zamówienie nie ma projektu. Fakturę do zamówienia można utworzyć dopiero, gdy zamówienie ma projekt (nadaje go potwierdzenie zamówienia).";
+
+    /// <summary>Odmowa bazy: faktura do zamówienia bez projektu.</summary>
+    public static bool IsOrderWithoutProject(Exception ex) =>
+        (ex as DbUpdateException)?.InnerException is PostgresException { SqlState: "23514", ConstraintName: OrderRequiresProjectCheck };
+
+    /// <summary>
+    /// Błąd potwierdzenia, jeżeli zamówienie ma faktury robocze niezgodne z projektem, który nada potwierdzenie
+    /// (<paramref name="projectId"/> null: nowy projekt). Istniejących faktur nie zmieniamy automatycznie: użytkownik
+    /// rozwiązuje je ręcznie, a dopiero potem potwierdza zamówienie.
+    /// </summary>
+    public static async Task<string?> ConfirmationErrorAsync(AppDbContext db, string dataAreaId, long orderId, long? projectId, CancellationToken ct = default)
+    {
+        var invoices = await db.SalesInvoiceTables.AsNoTracking().InCompany(dataAreaId)
+            .Where(i => i.SalesOrderId == orderId && (projectId == null || i.ProjectId == null || i.ProjectId != projectId))
+            .OrderBy(i => i.InvoiceId).Select(i => i.InvoiceId).ToListAsync(ct);
+        return invoices.Count == 0 ? null
+            : $"Zamówienie ma faktury robocze ({string.Join(", ", invoices)}) bez projektu lub z innym projektem niż potwierdzany. "
+              + "Potwierdzenie nie zmienia ich automatycznie: usuń te faktury robocze albo odłącz je od zamówienia, a następnie potwierdź zamówienie.";
+    }
+
     private static readonly HashSet<string> Constraints = new(StringComparer.Ordinal)
     {
         OrderCustomerConstraint, OrderProjectConstraint, OrderProjectCheck, ProjectCustomerCheck
