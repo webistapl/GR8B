@@ -49,6 +49,7 @@ public class PostgreSqlQuotationCreateRetryTests
     {
         var f = await db.SeedAsync();
         await SeedSequencesAsync(db);
+        await SetDefaultDraftAsync(db); // nowa oferta dostaje domyślny status roboczy ROB (#167)
         var employee = await db.AddEmployeeAsync();
         return new Env { Db = db, F = f, User = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks()), Employee = employee };
     }
@@ -221,6 +222,7 @@ public class PostgreSqlQuotationCreateRetryTests
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         await SeedSequencesAsync(db);
+        await SetDefaultDraftAsync(db); // nowa oferta dostaje domyślny status roboczy ROB (#167)
         var rep = await db.AddEmployeeAsync();
         string email;
         long dev1;

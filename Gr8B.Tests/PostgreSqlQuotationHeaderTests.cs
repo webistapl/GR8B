@@ -25,7 +25,7 @@ public class PostgreSqlQuotationHeaderTests
         await app.SaveChangesAsync();
     }
 
-    private static async Task SetDefaultDraftAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    internal static async Task SetDefaultDraftAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         await using var app = db.NewApp();
         var status = await app.SalesQuotationStatuses.SingleAsync(s => s.RecId == db.QuotationStatus);
