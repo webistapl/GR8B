@@ -5715,7 +5715,7 @@ namespace Gr8B.Data.Migrations.App
 
                     b.ToTable("SalesQuotationStatusChange", "erp", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover')");
+                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover','Convert')");
 
                             t.HasCheckConstraint("CK_SalesQuotationStatusChange_Version", "\"VersionNo\" >= 1");
                         });

@@ -66,6 +66,10 @@ public sealed class SalesQuotationConversionService
             errors.Add("Projekt wskazany w ofercie nie jest aktywny w tej spółce.");
         if (cmd.OrderTypeId <= 0 || !await _db.OrderTypeTables.AnyAsync(t => t.RecId == cmd.OrderTypeId, ct))
             errors.Add("Wybierz typ zamówienia.");
+        var confirmedStatus = await _db.SalesQuotationStatuses.AsNoTracking()
+            .Where(s => s.IsActive && s.StatusCode == QuotationStatusCodes.Confirmed).Select(s => s.RecId).Take(2).ToListAsync(ct);
+        if (confirmedStatus.Count != 1)
+            errors.Add($"Słownik statusów ofert wymaga dokładnie jednego aktywnego stanu {QuotationStatusCodes.Confirmed}.");
         var draftStatus = await _db.SalesOrderStatuses.AsNoTracking().Where(s => s.IsActive && s.IsDefault).Select(s => s.RecId).Take(2).ToListAsync(ct);
         if (draftStatus.Count != 1)
             errors.Add("Brak jednego aktywnego domyślnego statusu zamówienia roboczego w słowniku statusów.");
@@ -138,7 +142,14 @@ public sealed class SalesQuotationConversionService
             };
             _db.SalesOrders.Add(order);
             await _db.SaveChangesAsync(ct);
-            // Odnośnik zwrotny na karcie oferty; oferta pozostaje niezmienna treściowo (wersje są migawką).
+            // Odnośnik zwrotny i stan Potwierdzona (POT); treść oferty pozostaje niezmienna (wersje są migawką).
+            _db.SalesQuotationStatusChanges.Add(new SalesQuotationStatusChange
+            {
+                DataAreaId = cmd.DataAreaId, QuotationRecId = header.RecId, Action = SalesQuotationReleaseService.ActionConvert,
+                VersionNo = version.VersionNo, FromStatus = header.SalesQuotationStatus, ToStatus = confirmedStatus[0],
+                Reason = $"Zamówienie {number}", ActorAccount = cmd.Actor.Account, ActorEmployeeId = cmd.Actor.EmployeeId, ChangedDateTime = now
+            });
+            header.SalesQuotationStatus = confirmedStatus[0];
             header.SalesOrderId = order.RecId;
             header.ModifiedBy = cmd.Actor.EmployeeId;
             header.ModifiedDateTime = now;

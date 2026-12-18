@@ -106,7 +106,7 @@ public sealed class SalesQuotationStatusChangeConfiguration : IEntityTypeConfigu
         entity.HasKey(e => e.RecId);
         entity.ToTable("SalesQuotationStatusChange", t =>
         {
-            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover')");
+            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover','Convert')");
             t.HasCheckConstraint("CK_SalesQuotationStatusChange_Version", "\"VersionNo\" >= 1");
         });
         entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();

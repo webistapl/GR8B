@@ -13,6 +13,9 @@ public static class QuotationStatusCodes
 
     /// <summary>Wydana / Sent: istnieje niezmienna wersja przeznaczona do przekazania klientowi.</summary>
     public const string Released = "WYD";
+
+    /// <summary>Potwierdzona / Confirmed: wersja została przekonwertowana do zamówienia; treść i wersje są tylko do odczytu.</summary>
+    public const string Confirmed = "POT";
 }
 
 public sealed record QuotationActor(long EmployeeId, string Account);
@@ -36,6 +39,7 @@ public sealed class SalesQuotationReleaseService
     public const string ActionRelease = "Release";
     public const string ActionNewRevision = "NewRevision";
     public const string ActionHandover = "Handover";
+    public const string ActionConvert = "Convert";
 
     private readonly AppDbContext _db;
     private readonly IFinanceProfileGate _gate;

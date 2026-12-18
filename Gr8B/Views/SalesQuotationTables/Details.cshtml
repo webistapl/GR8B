@@ -162,7 +162,7 @@
                     {
                         <tr>
                             <td>@c.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td>
-                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", _ => c.Action })</td>
+                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", "Convert" => "Konwersja do zamówienia", _ => c.Action })</td>
                             <td>@c.VersionNo</td>
                             <td>@c.ActorAccount</td>
                             <td>@c.Reason</td>

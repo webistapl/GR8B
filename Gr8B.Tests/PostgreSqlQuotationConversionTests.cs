@@ -100,7 +100,10 @@ public class PostgreSqlQuotationConversionTests
             var lines = order.SalesOrderLines.OrderBy(l => l.LineNumber).ToList();
             Assert.Equal(version.Lines.OrderBy(l => l.LineNum).Select(l => (l.LineNum, l.ItemId, l.UnitId, l.Qty, l.SalesPrice, l.LineAmount, (long?)l.RecId, (long?)l.QuotationLineRecId)),
                 lines.Select(l => (l.LineNumber, l.ItemId, l.UnitId!.Value, l.Qty, l.SalesPrice, l.TotalLineAmount!.Value, l.SourceQuotationVersionLineRecId, l.QuotationLineId)));
-            Assert.Equal(order.RecId, (await read.SalesQuotationTables.AsNoTracking().SingleAsync(x => x.RecId == q)).SalesOrderId);
+            var quotation = await read.SalesQuotationTables.AsNoTracking().Include(x => x.SalesQuotationStatusNavigation).SingleAsync(x => x.RecId == q);
+            Assert.Equal((order.RecId, QuotationStatusCodes.Confirmed), (quotation.SalesOrderId!.Value, quotation.SalesQuotationStatusNavigation.StatusCode));
+            var log = await read.SalesQuotationStatusChanges.AsNoTracking().OrderBy(x => x.RecId).LastAsync();
+            Assert.Equal(("Convert", 1, quotation.SalesQuotationStatus, "Zamówienie SO-001", "editor"), (log.Action, log.VersionNo, log.ToStatus, log.Reason, log.ActorAccount));
         }
 
         // Ponowienie po utracie odpowiedzi: ten sam wynik, bez drugiego zamówienia i bez zużycia numeru.
@@ -168,9 +171,20 @@ public class PostgreSqlQuotationConversionTests
         Assert.Equal(QuotationOutcome.Invalid, rounding.Outcome);
         Assert.Contains(rounding.Errors, e => e.Contains("P06"));
 
+        // Słownik bez aktywnego stanu POT: kontrolowana odmowa zamiast zgadywania RecId.
+        await using (var app = db.NewApp())
+        {
+            (await app.SalesQuotationStatuses.SingleAsync(x => x.StatusCode == QuotationStatusCodes.Confirmed)).IsActive = false;
+            await app.SaveChangesAsync();
+        }
+        var noStatus = await ConvertAsync(c, q, v2);
+        Assert.Equal(QuotationOutcome.Invalid, noStatus.Outcome);
+        Assert.Contains(noStatus.Errors, e => e.Contains("POT"));
+
         Assert.Equal(0, await OrdersAsync(c));
         await using var read = db.NewApp();
         Assert.All(await read.SalesQuotationTables.AsNoTracking().ToListAsync(), x => Assert.Null(x.SalesOrderId));
+        Assert.DoesNotContain(await read.SalesQuotationStatusChanges.AsNoTracking().Select(x => x.Action).ToListAsync(), a => a == "Convert");
         Assert.Equal(1, (await read.NumberSequences.AsNoTracking().SingleAsync(n => n.DataAreaId == "DEV1" && n.Code == "SO")).NextNumber);
     }
 
