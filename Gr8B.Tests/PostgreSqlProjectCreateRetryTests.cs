@@ -202,6 +202,40 @@ public class PostgreSqlProjectCreateRetryTests
         Assert.Equal((1, 1, 2), await e.CountsAsync());
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Project_name_is_unique_per_company_and_other_companies_do_not_reveal_names(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var e = await SetUpAsync(db);
+        using var scope = e.User.BeginScope(new Actor(Account, "editor"), e.Employee);
+
+        // Ta sama nazwa w dwóch spółkach jest dozwolona (D02): każda spółka ma własny projekt.
+        DetailsId(await e.CreateAsync("DEV1", e.Input(e.F.Cust1, "Wspólna nazwa")));
+        DetailsId(await e.CreateAsync("DEV2", e.Input(e.F.Cust2, "Wspólna nazwa")));
+
+        // W tej samej spółce nazwa jest zajęta: odmowa walidacji (nowy formularz), bez zapisu i bez rezerwacji numeru.
+        await using (var app = db.NewApp(e.User))
+        {
+            var controller = e.In(app, "DEV1");
+            Assert.IsType<ViewResult>(await controller.Create(e.Input(e.F.Cust1, "Wspólna nazwa")));
+            Assert.Contains(nameof(ProjTableVM.ProjName), controller.ModelState.Keys);
+        }
+        Assert.Equal((1, 1, 2), await e.CountsAsync("DEV1"));
+        Assert.Equal((1, 1, 2), await e.CountsAsync("DEV2"));
+
+        // Sprawdzenie dostępności nazwy widzi tylko projekty własnej spółki.
+        DetailsId(await e.CreateAsync("DEV1", e.Input(e.F.Cust1, "Tylko DEV1")));
+        async Task<bool> Available(string company, string name)
+        {
+            await using var app = db.NewApp(e.User);
+            return Assert.IsType<bool>((await e.In(app, company).IsProjNameAvailable(name)).Value);
+        }
+        Assert.False(await Available("DEV1", "Tylko DEV1"));
+        Assert.True(await Available("DEV2", "Tylko DEV1"));
+    }
+
     private static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
     {
         services.RemoveAll<DbContextOptions<TContext>>();
