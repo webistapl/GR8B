@@ -16,7 +16,7 @@ namespace Gr8B.Controllers
     [Route("SalesQuotationLines")]
     public class SalesQuotationLinesController : Controller
     {
-        public const string EditableStatusCode = "ROB";
+        public const string EditableStatusCode = QuotationStatusCodes.Draft;
 
         private readonly AppDbContext _context;
         private readonly ICompanyContext _company;

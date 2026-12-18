@@ -535,7 +535,6 @@ internal sealed class CustTableConfiguration : IEntityTypeConfiguration<CustTabl
         .HasColumnType("timestamp with time zone");
         entity.Property(e => e.CustAlias).HasMaxLength(20);
         entity.Property(e => e.CustName).HasMaxLength(100);
-        entity.Property(e => e.CustomerTypeId).HasDefaultValue(1L);
         entity.Property(e => e.Email).HasMaxLength(255);
         entity.Property(e => e.IsActive).HasDefaultValue(true);
         entity.Property(e => e.ModifiedDateTime).HasColumnType("timestamp with time zone");
@@ -1485,7 +1484,6 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         entity.Property(e => e.ModifiedDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.ProjId).HasMaxLength(50);
         entity.Property(e => e.ProjName).HasMaxLength(100);
-        entity.Property(e => e.ProjPriority).HasDefaultValue(0L);
         entity.Property(e => e.RiskLevelId).HasComment("Identyfikator poziomu ryzyka projektu - powiązany z tabelą RiskLevel");
         entity.Property(e => e.StartDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.VendId).HasComment("Identyfikator dostawcy/wykonawcy - powiązany z tabelą VendTable");
@@ -2183,7 +2181,6 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         entity.Property(e => e.ExpectedShipDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.ExtSalesOrderId).HasMaxLength(50);
         entity.Property(e => e.ModifiedDateTime).HasColumnType("timestamp with time zone");
-        entity.Property(e => e.OrderTypeId).HasDefaultValue(1L);
         entity.Property(e => e.SalesOrderId)
         .HasMaxLength(20)
         .HasComment("Identyfikator");
@@ -2462,7 +2459,6 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         entity.Property(e => e.QuotationId)
         .HasMaxLength(20)
         .IsUnicode(false);
-        entity.Property(e => e.SalesQuotationStatus).HasDefaultValueSql("0");
         entity.Property(e => e.ValidUntilDate).HasColumnType("timestamp with time zone");
 
         entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.SalesQuotationTableCreatedByNavigations).HasForeignKey(d => d.CreatedBy);

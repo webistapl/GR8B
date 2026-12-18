@@ -8,6 +8,7 @@ public sealed record OperationRightInfo(string Code, string Name);
 /// </summary>
 public static class OperationRights
 {
+    public const string SalesQuotationRelease = "SalesQuotation.Release";
     public const string SalesOrderMaintain = "SalesOrder.Maintain";
     public const string SalesOrderConfirm = "SalesOrder.Confirm";
     public const string ProjectMaintain = "Project.Maintain";
@@ -25,6 +26,7 @@ public static class OperationRights
 
     public static readonly IReadOnlyList<OperationRightInfo> All = new OperationRightInfo[]
     {
+        new(SalesQuotationRelease, "Wydanie wersji oferty i odnotowanie przekazania"),
         new(SalesOrderMaintain, "Prowadzenie zamówień sprzedaży"),
         new(SalesOrderConfirm, "Potwierdzenie zamówienia sprzedaży"),
         new(ProjectMaintain, "Prowadzenie projektów"),
