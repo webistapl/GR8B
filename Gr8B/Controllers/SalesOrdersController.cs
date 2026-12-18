@@ -452,7 +452,17 @@ namespace Gr8B.Controllers
                 .SumAsync(l => l.TotalLineAmount ?? 0m);
             header.TotalAmount = others + (entity.SalesLineStatus != CancelledLineStatus ? entity.TotalLineAmount ?? 0m : 0m);
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                // Pozycja i suma nagłówka są zapisywane jedną transakcją; xmin nagłówka chroni przed nadpisaniem równoległej zmiany.
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Nagłówek zmieniono między odczytem a zapisem: transakcja wycofana w całości (pozycja i suma), jawny konflikt zamiast 500.
+                _context.ChangeTracker.Clear();
+                return Conflict("Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i ponów zmianę pozycji.");
+            }
 
             return Ok(new
             {

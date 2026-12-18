@@ -246,4 +246,62 @@ public class PostgreSqlOrderTests
         Assert.Equal("preserve", stored.Description);
     }
 
+    /// <summary>Przed zapisem kontrolera zmienia nagłówek niezależnym połączeniem (okno między odczytem i zapisem).</summary>
+    private sealed class ConcurrentHeaderWrite(PostgreSqlCompanyKeysTests.TemporaryDb db, long orderId) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await using var other = db.NewApp();
+            await other.Database.ExecuteSqlInterpolatedAsync($@"UPDATE erp.""SalesOrder"" SET ""Description"" = 'równoległa zmiana' WHERE ""RecId"" = {orderId}", cancellationToken);
+            return result;
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Concurrent_header_change_during_line_edit_returns_conflict_without_partial_change(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var f = await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var order = await db.AddOrderAsync("DEV1", "CONFLICT-LINE", f.Cust1, null, employee);
+        var quotation = await db.AddQuotationAsync("DEV1", "ITEM-CONFLICT", f.Cust1, null);
+        var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
+        long id;
+        await using (var seed = db.NewApp())
+        {
+            var item = await seed.SalesQuotationLines.SingleAsync(l => l.RecId == quotationLine);
+            var line = new SalesOrderLine { SalesOrderId = order, ItemId = item.ItemId, UnitId = item.UnitId, Qty = 1m, SalesPrice = 10m, TotalLineAmount = 10m };
+            seed.Add(line);
+            var header = await seed.SalesOrders.SingleAsync(o => o.RecId == order);
+            header.TotalAmount = 10m;
+            await seed.SaveChangesAsync();
+            id = line.RecId;
+        }
+        var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = user.BeginScope(new Actor("editor", "editor"), employee);
+
+        // Każda trasa zapisu pozycji: niezależna zmiana nagłówka w oknie zapisu daje 409, a nie błąd serwera.
+        foreach (var route in new[] { "EditLine", "SaveLine", "UpdateLineInline" })
+        {
+            await using (var app = db.NewApp(user, new ConcurrentHeaderWrite(db, order)))
+            {
+                var c = new SalesOrdersController(app, Mapper, null!, NullLogger<SalesOrdersController>.Instance, user, new FixedCompanyContext("DEV1"))
+                { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+                var dto = new Gr8B.DTO.SalesOrderLineEditDto { RecId = id, Qty = 5m, SalesPrice = 10m };
+                var result = route switch { "EditLine" => await c.EditLine(dto), "SaveLine" => await c.SaveLine(dto), _ => await c.UpdateLineInline(dto) };
+                Assert.IsType<ConflictObjectResult>(result);
+            }
+
+            // Brak częściowej zmiany: pozycja i suma bez zmian, równoległa zmiana nagłówka zachowana.
+            await using var verify = db.NewApp();
+            var stored = await verify.SalesOrderLines.AsNoTracking().SingleAsync(l => l.RecId == id);
+            Assert.Equal((1m, 10m), (stored.Qty, stored.TotalLineAmount!.Value));
+            var storedHeader = await verify.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order);
+            Assert.Equal((10m, "równoległa zmiana"), (storedHeader.TotalAmount!.Value, storedHeader.Description));
+        }
+    }
+
 }
