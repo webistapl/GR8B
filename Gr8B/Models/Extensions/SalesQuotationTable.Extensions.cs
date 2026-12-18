@@ -14,4 +14,7 @@ public partial class SalesQuotationTable : Gr8B.Companies.ICompanyOwned
     [EntityAppField]
     [NotMapped]
     public string? AppNote { get; set; }
+
+    /// <summary>US-012: oferta źródłowa, z której ta oferta powstała przez „Kopiuj do nowej oferty” (ta sama spółka).</summary>
+    public long? CopiedFromQuotationRecId { get; set; }
 }

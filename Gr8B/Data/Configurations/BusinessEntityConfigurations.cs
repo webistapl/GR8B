@@ -2425,6 +2425,10 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesQuotationTable_DataAreaId_RecId");
+        // US-012: kopia do nowej oferty wskazuje źródło w tej samej spółce; źródło nie może zostać usunięte.
+        entity.HasIndex(e => new { e.DataAreaId, e.CopiedFromQuotationRecId }, "IX_SalesQuotationTable_CopiedFrom");
+        entity.HasOne<SalesQuotationTable>().WithMany().HasForeignKey(e => new { e.DataAreaId, e.CopiedFromQuotationRecId })
+            .HasPrincipalKey(e => new { e.DataAreaId, e.RecId }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_CopiedFrom");
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
