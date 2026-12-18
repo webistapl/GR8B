@@ -1,4 +1,4 @@
-﻿@model Gr8B.Models.SalesInvoiceTable
+@model Gr8B.Models.SalesInvoiceTable
 
 @{
     ViewData["Title"] = "Delete";
@@ -259,8 +259,9 @@
         </dd>
     </dl>
     
-    <form asp-action="Delete">
+    <form asp-action="Delete" asp-route-id="@Model.RecId">
         <input type="hidden" asp-for="RecId" />
+        <input type="hidden" name="version" value="@Model.Version" />
         <input type="submit" value="Delete" class="btn btn-danger" /> |
         <a asp-action="Index">Back to List</a>
     </form>

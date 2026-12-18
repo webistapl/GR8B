@@ -79,7 +79,7 @@ Do rozstrzygnięcia nie wolno zakładać wspólnej kartoteki towarów ani dopisy
 Każdy PR: lista encji i tras, migracja z backfillem tylko dla danych deweloperskich (`tools/dev-seed-companies.sql`, bez operacji na bazie użytkownika), kryteria odmowy obcych referencji i utraty aktualizacji, test dwóch spółek na rzeczywistym PostgreSQL (`GR8B_POSTGRES_TEST_A`).
 
 1. **#153 → master** (po poprawkach review): zamówienia i pozycje. Następnie #148, #151, #152 w tej kolejności.
-2. **Faktury robocze (US-017/018)**: spółkowość `SalesInvoiceTable/Line`, usunięcie odczytów bez spółki; zależy od 1.
+2. **Faktury robocze (US-017/018)**: ~~spółkowość `SalesInvoiceTable/Line`, usunięcie odczytów bez spółki~~ — **wdrożone w TSK-011 (migracja `InvoicesPerCompany`)**: `DataAreaId` i `Version` na fakturze, `DataAreaId` na pozycji, złożone FK (klient, projekt, zamówienie, nagłówek pozycji, projekt pozycji), numer unikalny w spółce, kontroler w spółce z konfliktem wersji, spółka i autorstwo z serwera. Dalej poza zakresem: `SalesInvoiceLine.SalesOrderLineId` (pozycja zamówienia nie ma własnej spółki; spółkę sprawdza serwis przez zamówienie), stany i księgowanie faktury (US-017/018, `SettlementDraft`).
 3. **Aktywności CRM (TSK-018)**: po #155; `DataAreaId`, złożone FK do klienta i kontaktu, `Version`.
 4. **Zakupy (TSK-043..)**: `PurchOrder/Line` i dostawcy po decyzji w p. 4.4.
 5. **Pracownicy i powiązanie z kontem (US-035)**: `Employee.DataAreaId`, jawna tabela powiązania konta, test wielu spółek.
