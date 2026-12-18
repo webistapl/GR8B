@@ -60,15 +60,24 @@ public static partial class CustomerDuplicateFinder
         return words;
     }
 
+    /// <summary>Rozmiar strony kandydatów czytanych z bazy; wyszukiwanie przegląda wszystkie strony, bez limitu wyników.</summary>
+    public const int CandidatePage = 500;
+
     /// <summary>
-    /// Wzorzec ILIKE z najdłuższego słowa znormalizowanej nazwy. Litery, które w polszczyźnie mają odpowiednik
-    /// diakrytyczny, zastępuje „_”, więc „lodzka” znajduje także zapis „Łódzka”; dokładne porównanie następuje w pamięci.
+    /// Wyrażenie regularne PostgreSQL (dopasowanie bez wielkości liter) z najdłuższego słowa znormalizowanej nazwy, które nie
+    /// wyklucza żadnej nazwy o tym samym kluczu: po każdym znaku dopuszcza kropki i znaki łączące (normalizacja usuwa je bez
+    /// odstępu, „A.B.C” → „abc”), a każda litera może być też dowolnym znakiem spoza ASCII (diakrytyki: „Łódzka” → „lodzka”).
+    /// Dokładne porównanie następuje w pamięci.
     /// </summary>
-    private static string? Probe(string nameKey)
+    internal static string? Probe(string nameKey)
     {
         var word = nameKey.Split(' ', StringSplitOptions.RemoveEmptyEntries).OrderByDescending(w => w.Length).FirstOrDefault();
         if (word == null) return null;
-        return "%" + new string(word.Select(ch => "acelnosz".Contains(ch) ? '_' : ch).ToArray()) + "%";
+        const string removable = "[.\u0300-\u036f]*";
+        var pattern = new StringBuilder();
+        foreach (var ch in word)
+            pattern.Append(char.IsLetter(ch) ? $"[{ch}\u0080-\uffff]" : ch.ToString()).Append(removable);
+        return pattern.ToString();
     }
 
     /// <summary>Kartoteki spółki z tym samym NIP-em albo nazwą po normalizacji; <paramref name="excludeRecId"/> pomija edytowaną kartotekę.</summary>
@@ -77,29 +86,45 @@ public static partial class CustomerDuplicateFinder
     {
         var nipKey = NormalizeNip(nip);
         var nameKey = NormalizeName(name);
-        var probe = Probe(nameKey);
         if (nipKey == null && nameKey.Length == 0) return [];
+        var probe = Probe(nameKey);
 
-        // Zawężenie w bazie: NIP z samymi znakami alfanumerycznymi kończy się kluczem (także z prefiksem kraju) albo nazwa
-        // zawiera najdłuższe słowo nazwy; dokładna reguła jest sprawdzana niżej, w pamięci.
-        var nameLike = probe;
-        var candidates = await db.CustTables.AsNoTracking().InCompany(dataAreaId)
-            .Where(c => excludeRecId == null || c.RecId != excludeRecId)
-            .Where(c => (nipKey != null && c.Nip != null && Regex.Replace(c.Nip.ToUpper(), "[^0-9A-Z]", "").EndsWith(nipKey))
-                        || (nameLike != null && EF.Functions.ILike(c.CustName, nameLike)))
-            .Select(c => new { c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive })
-            .Take(200)
-            .ToListAsync(ct);
-
-        var result = new List<CustomerDuplicate>();
-        foreach (var c in candidates.OrderBy(c => c.CustName).ThenBy(c => c.RecId))
+        IQueryable<CustTable> Own() => db.CustTables.AsNoTracking().InCompany(dataAreaId)
+            .Where(c => excludeRecId == null || c.RecId != excludeRecId);
+        var found = new Dictionary<long, CustomerDuplicate>();
+        void Check(long recId, string alias, string custName, string? custNip, bool active)
         {
-            var sameNip = nipKey != null && NormalizeNip(c.Nip) == nipKey;
-            var sameName = nameKey.Length > 0 && NormalizeName(c.CustName) == nameKey;
-            if (!sameNip && !sameName) continue;
+            var sameNip = nipKey != null && NormalizeNip(custNip) == nipKey;
+            var sameName = nameKey.Length > 0 && NormalizeName(custName) == nameKey;
+            if (!sameNip && !sameName) return;
             var reason = sameNip && sameName ? "ten sam NIP i nazwa" : sameNip ? "ten sam NIP" : "podobna nazwa";
-            result.Add(new CustomerDuplicate(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive, reason));
+            found[recId] = new CustomerDuplicate(recId, alias, custName, custNip, active, reason);
         }
-        return result;
+
+        // 1. NIP osobno i bez limitu: zawężenie (NIP z samymi znakami alfanumerycznymi kończy się kluczem, także z prefiksem
+        //    kraju) jest prawie dokładne, więc dopasowania po NIP nigdy nie giną wśród kandydatów po nazwie.
+        if (nipKey != null)
+        {
+            var byNip = await Own().Where(c => c.Nip != null && Regex.Replace(c.Nip.ToUpper(), "[^0-9A-Z]", "").EndsWith(nipKey))
+                .Select(c => new { c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive }).ToListAsync(ct);
+            foreach (var c in byNip) Check(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive);
+        }
+
+        // 2. Nazwa: zawężenie nadmiarowe, więc kandydaci są czytani stronami po RecId aż do końca; żadna strona nie ucina wyniku.
+        if (probe != null)
+        {
+            long after = 0;
+            while (true)
+            {
+                var page = await Own().Where(c => c.RecId > after && Regex.IsMatch(c.CustName, probe, RegexOptions.IgnoreCase))
+                    .OrderBy(c => c.RecId).Take(CandidatePage)
+                    .Select(c => new { c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive }).ToListAsync(ct);
+                foreach (var c in page) Check(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive);
+                if (page.Count < CandidatePage) break;
+                after = page[^1].RecId;
+            }
+        }
+
+        return found.Values.OrderBy(c => c.CustName).ThenBy(c => c.RecId).ToList();
     }
 }

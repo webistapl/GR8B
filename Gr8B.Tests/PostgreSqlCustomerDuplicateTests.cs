@@ -1,3 +1,4 @@
+using Npgsql;
 using Gr8B.Controllers;
 using Gr8B.Engine;
 using Gr8B.Models;
@@ -77,6 +78,59 @@ public class PostgreSqlCustomerDuplicateTests
         Assert.DoesNotContain(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "Łódzka Stal", "1234567890", steel), d => d.RecId == steel);
         Assert.Empty(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "Nowy Klient", "5555555555"));
         Assert.Empty(await CustomerDuplicateFinder.FindAsync(app, "DEV1", " ", " "));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Finder_reads_every_candidate_and_keeps_nip_matches_ahead_of_name_candidates(string variable)
+    {
+        // Review P1: zawężenie po nazwie celowo zwraca nadmiar. Więcej niż strona kandydatów z tym samym długim słowem,
+        // ale inną pełną nazwą, poprzedza (mniejszym RecId) rzeczywisty duplikat; dawniej Take(200) ucinał go bez śladu.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        var first = await CustomerAsync(db, "DEV1", "SZUM-0", "Konstantynopolitanczykowianeczka Szum 0", null);
+        var noise = CustomerDuplicateFinder.CandidatePage + 50;
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            await new NpgsqlCommand($"""
+                INSERT INTO erp."CustTable" ("DataAreaId", "CustAlias", "CustName", "IsActive", "CustomerTypeId")
+                SELECT 'DEV1', 'SZUM-' || g, 'Konstantynopolitanczykowianeczka Szum ' || g, true, c."CustomerTypeId"
+                FROM generate_series(1, {noise}) g CROSS JOIN (SELECT "CustomerTypeId" FROM erp."CustTable" WHERE "RecId" = {first}) c
+                """, sql).ExecuteNonQueryAsync();
+        }
+        var twin = await CustomerAsync(db, "DEV1", "BLIZ", "Konstantynopolitanczykowianeczka Trading Sp. z o.o.", null);
+        var sameNip = await CustomerAsync(db, "DEV1", "NIP", "Konstantynopolitanczykowianeczka Szum NIP", "PL 777-000-11-22");
+
+        await using var app = db.NewApp();
+        var byName = await CustomerDuplicateFinder.FindAsync(app, "DEV1", "KONSTANTYNOPOLITANCZYKOWIANECZKA TRADING S.A.", null);
+        Assert.Equal(twin, Assert.Single(byName).RecId);
+        var byNip = await CustomerDuplicateFinder.FindAsync(app, "DEV1", "Konstantynopolitanczykowianeczka Zupelnie Inna", "7770001122");
+        Assert.Equal((sameNip, "ten sam NIP"), (Assert.Single(byNip).RecId, byNip[0].Reason));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Finder_matches_names_with_punctuation_inside_words_and_polish_letters(string variable)
+    {
+        // Review P2: kropki wewnątrz słowa są usuwane bez odstępu, więc „A.B.C.D.E.F” i „ABCDEF” mają ten sam klucz; zawężenie
+        // w bazie nie może ich wykluczyć. To samo dla polskich znaków w obie strony i znaków łączących (zapis rozłożony).
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        var dotted = await CustomerAsync(db, "DEV1", "DOT", "A.B.C.D.E.F Serwis", null);
+        var polish = await CustomerAsync(db, "DEV1", "PL", "Żółćkowski Łącznik S.A.", null);
+        var decomposed = await CustomerAsync(db, "DEV1", "NFD", "Zo\u0301ltkowa Spo\u0301ldzielnia", null);
+        await using var app = db.NewApp();
+
+        Assert.Equal(dotted, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "ABCDEF Serwis", null)).RecId);
+        Assert.Equal(dotted, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "abc.def serwis sp. z o.o.", null)).RecId);
+        Assert.Equal(polish, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "zolckowski lacznik", null)).RecId);
+        Assert.Equal(polish, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "ŻÓŁĆKOWSKI ŁĄCZNIK", null)).RecId);
+        Assert.Equal(decomposed, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "Zółtkowa Spółdzielnia", null)).RecId);
+        // Inne słowo z tymi samymi literami w innym układzie nie jest duplikatem.
+        Assert.Empty(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "FEDCBA Serwis", null));
     }
 
     [PostgreSqlTheory]
