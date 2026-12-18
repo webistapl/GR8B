@@ -113,11 +113,12 @@ namespace Gr8B.Controllers
                 await FillListsAsync(input);
                 return View(input);
             }
-            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex) || InvoiceSourceIntegrity.IsOrderWithoutProject(ex))
             {
                 // Źródło zmieniło się równolegle po walidacji: baza odmawia, formularz wraca z danymi.
                 _context.ChangeTracker.Clear();
-                ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.ChangedSourceMessage);
+                ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.IsOrderWithoutProject(ex)
+                    ? InvoiceSourceIntegrity.OrderWithoutProjectMessage : InvoiceSourceIntegrity.ChangedSourceMessage);
                 await FillListsAsync(input);
                 return View(input);
             }
@@ -170,11 +171,12 @@ namespace Gr8B.Controllers
                 await FillListsAsync(current);
                 return View(current);
             }
-            catch (DbUpdateException ex) when (IsNumberTaken(ex) || InvoiceSourceIntegrity.IsViolation(ex))
+            catch (DbUpdateException ex) when (IsNumberTaken(ex) || InvoiceSourceIntegrity.IsViolation(ex) || InvoiceSourceIntegrity.IsOrderWithoutProject(ex))
             {
                 _context.ChangeTracker.Clear();
                 if (IsNumberTaken(ex)) ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
-                else ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.ChangedSourceMessage);
+                else ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.IsOrderWithoutProject(ex)
+                    ? InvoiceSourceIntegrity.OrderWithoutProjectMessage : InvoiceSourceIntegrity.ChangedSourceMessage);
                 input.RecId = id;
                 input.Version = version;
                 await FillListsAsync(input);
@@ -263,6 +265,10 @@ namespace Gr8B.Controllers
                 ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Wybrane zamówienie nie istnieje w tej spółce.");
             else if (order != null)
             {
+                // Nowa faktura do zamówienia albo nowe powiązanie wymaga projektu zamówienia. Istniejące faktury do zamówień
+                // bez projektu zostają bez automatycznych zmian i można je dalej edytować lub usunąć.
+                if (order.ProjId == null && (stored == null || stored.SalesOrderId != input.SalesOrderId))
+                    ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), InvoiceSourceIntegrity.OrderWithoutProjectMessage);
                 if (order.CustId != input.CustId)
                     ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Zamówienie dotyczy innego klienta niż faktura.");
                 if (order.ProjId != input.ProjectId)

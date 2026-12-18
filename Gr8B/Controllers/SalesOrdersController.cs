@@ -924,6 +924,10 @@ namespace Gr8B.Controllers
             if (order == null || order.SalesOrderStatus == 7)//(long)SalesOrderStatus.Cancelled)
                 return false;
 
+            // Faktura do zamówienia wymaga projektu zamówienia (InvoiceSourceIntegrity.OrderRequiresProjectCheck).
+            if (order.ProjId == null)
+                return false;
+
             // Sprawdź czy istnieją nieanulowane pozycje
             if (!order.SalesOrderLines.Any(l => l.SalesLineStatus != 7))
                 return false;
