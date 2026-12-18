@@ -92,7 +92,7 @@ namespace Gr8B.Controllers
             var contact = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
             if (contact == null) return NotFound();
 
-            await ValidateReferencesAsync(input);
+            await ValidateReferencesAsync(input, contact.CustAccount);
             if (!ModelState.IsValid)
             {
                 await FillListsAsync(input);
@@ -157,13 +157,15 @@ namespace Gr8B.Controllers
         }
 
         /// <summary>Klient musi istnieć w bieżącej spółce, a stanowisko i dział w słownikach (bez ukrytego RecId).</summary>
-        private async Task ValidateReferencesAsync(CrmContactPerson input)
+        private async Task ValidateReferencesAsync(CrmContactPerson input, long? unchangedCustId = null)
         {
             ModelState.Remove(nameof(CrmContactPerson.DataAreaId));
             ModelState.Remove(nameof(CrmContactPerson.FullName));
             ModelState.Remove(nameof(CrmContactPerson.CustAccountNavigation)); // niezwiązane nawigacje nie są wejściem formularza
-            if (input.CustAccount <= 0 || !await _context.CustTables.InCompany(await _company.CodeAsync()).AnyAsync(c => c.RecId == input.CustAccount))
-                ModelState.AddModelError(nameof(CrmContactPerson.CustAccount), "Wybierz klienta bieżącej spółki.");
+            var customerError = input.CustAccount <= 0 ? MasterDataReferences.CustomerMissing
+                : await MasterDataReferences.CustomerErrorAsync(_context, await _company.CodeAsync(), input.CustAccount, unchangedCustId);
+            if (customerError != null)
+                ModelState.AddModelError(nameof(CrmContactPerson.CustAccount), customerError);
             if (input.Position != null && !await _context.CrmPositionTables.AnyAsync(p => p.RecId == input.Position))
                 ModelState.AddModelError(nameof(CrmContactPerson.Position), "Wybrane stanowisko nie istnieje.");
             if (input.Department != null && !await _context.CrmDepartmentTables.AnyAsync(d => d.RecId == input.Department))

@@ -30,7 +30,6 @@ public partial class AppDbContext
     {
 
         modelBuilder.IgnoreAppFields();
-        modelBuilder.ApplyConfiguration(new CrmActivityTableMapping());
 
  
         modelBuilder.Entity<SalesQuotationTable>()

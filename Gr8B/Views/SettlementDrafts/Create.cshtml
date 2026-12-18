@@ -1,0 +1,41 @@
+@model Gr8B.ViewModels.SettlementDraftFormVM
+@{ ViewData["Title"] = "Nowy dokument roboczy rozliczenia"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Dokument roboczy rozliczenia zamówienia @Model.OrderNumber</h1>
+    <div class="alert alert-info">Szkic nie zajmuje ilości i nie gwarantuje wyłączności: dostępność zostanie sprawdzona ponownie przy zatwierdzeniu.</div>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form asp-action="Create" method="post">
+        <input type="hidden" name="OrderId" value="@Model.Input.OrderId" />
+        <input type="hidden" name="RequestKey" value="@Model.Input.RequestKey" />
+        <div class="form-group">
+            <label for="ProposedDate">Proponowana data dokumentu</label>
+            <input type="date" class="form-control" id="ProposedDate" name="ProposedDate" value="@Model.Input.ProposedDate?.ToString("yyyy-MM-dd")" />
+        </div>
+        @if (Model.Rows.Count == 0) { <p class="text-muted">Brak zaakceptowanych realizacji tego zamówienia.</p> }
+        else
+        {
+        <table class="table table-sm">
+            <thead><tr><th></th><th>Realizacja</th><th>Poz.</th><th>Rodzaj</th><th>Data</th><th class="text-right">Zaakceptowano</th><th class="text-right">Zajęte</th><th class="text-right">Dostępne</th><th>Ilość</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Rows.Count; i++)
+            {
+                var r = Model.Rows[i];
+                var posted = Model.Input.Lines.FirstOrDefault(x => x.FulfillmentLineId == r.FulfillmentLineId);
+                <tr>
+                    <td><input type="hidden" name="Lines[@i].FulfillmentLineId" value="@r.FulfillmentLineId" /><input type="checkbox" name="Lines[@i].Selected" value="true" @(posted?.Selected == true ? "checked" : "") /></td>
+                    <td>#@r.FulfillmentNo</td><td>@r.LineNumber</td><td>@(r.Kind == "Goods" ? "towar" : "usługa")</td><td>@r.ActualDate.ToString("yyyy-MM-dd")</td>
+                    <td class="text-right">@r.Accepted.ToString("0.####")</td><td class="text-right">@r.Allocated.ToString("0.####")</td><td class="text-right">@r.Available.ToString("0.####")</td>
+                    <td><input class="form-control form-control-sm" style="width:6rem" name="Lines[@i].Qty" value="@posted?.Qty?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        }
+        <div class="form-group"><label for="Notes">Uwagi</label><textarea class="form-control" id="Notes" name="Notes" maxlength="500">@Model.Input.Notes</textarea></div>
+        <button type="submit" class="btn btn-success">Zapisz szkic</button>
+        <a asp-action="Index" asp-route-orderId="@Model.Input.OrderId" class="btn btn-link">Anuluj</a>
+    </form>
+</div>

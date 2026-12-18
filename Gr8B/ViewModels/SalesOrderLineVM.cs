@@ -22,6 +22,8 @@ namespace Gr8B.ViewModels
 
         public long SalesOrderId { get; set; }
 
+        public uint Version { get; set; }
+
         public long ItemId { get; set; }
 
         public DateTime? CompletionDate { get; set; }
