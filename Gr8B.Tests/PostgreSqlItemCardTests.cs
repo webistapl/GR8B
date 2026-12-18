@@ -233,6 +233,86 @@ public class PostgreSqlItemCardTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Kind_change_and_a_parallel_purchase_line_cannot_leave_a_used_item_with_a_changed_kind(string variable)
+    {
+        // Pozycja zakupu nie ma FK do kartoteki (ItemId int) i nie ma dziś ścieżki zapisu w aplikacji: zapis idzie
+        // bezpośrednio przez EF, tak jak zrobiłby to przyszły kod (#171) albo ręczny SQL.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var employee = await db.AddEmployeeAsync();
+        var d = await DictionariesAsync(db);
+        var (user, scope) = Actor(employee);
+        using var _ = scope;
+        long first, second, order;
+        await using (var app = db.NewApp(user))
+        {
+            var service = new ItemCardService(app, user);
+            first = (await service.CreateAsync(Input(d, "PRACE-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            second = (await service.CreateAsync(Input(d, "PRACE-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            var po = new PurchOrder { PurchOrderId = "PO-RACE" };
+            app.PurchOrders.Add(po);
+            await app.SaveChangesAsync();
+            order = po.RecId;
+        }
+        PurchOrderLine PurchLine(long item) => new() { PurchOrderId = order, ItemId = checked((int)item), QtyOrdered = 1, Price = 10, TotalAmount = 10 };
+
+        // 1. Pozycja zakupu przed zmianą rodzaju: zmiana czeka na transakcję zakupu i po jej zatwierdzeniu jest odrzucona.
+        await using (var doc = db.NewApp())
+        {
+            await using var tx = await doc.Database.BeginTransactionAsync();
+            doc.PurchOrderLines.Add(PurchLine(first));
+            await doc.SaveChangesAsync();
+
+            var form = Form(await ReadAsync(db, first));
+            form.ItemKind = ItemKinds.Service;
+            var change = Task.Run(async () =>
+            {
+                await using var app = db.NewApp(user);
+                return await new ItemCardService(app, user).UpdateAsync(form);
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            Assert.Equal(ItemCardService.KindOfUsedMessage, (await change).Errors[nameof(InventTableVM.ItemKind)]);
+        }
+        Assert.Equal(ItemKinds.Goods, (await ReadAsync(db, first)).ItemKind);
+
+        // 2. Zmiana rodzaju przed pozycją zakupu: pozycja czeka na zatwierdzenie zmiany i powstaje dla nowego rodzaju.
+        await using (var kind = new NpgsqlConnection(db.ConnectionString))
+        {
+            await kind.OpenAsync();
+            await using var tx = await kind.BeginTransactionAsync();
+            await new NpgsqlCommand($"""UPDATE erp."InventTable" SET "ItemKind" = 'SERVICE' WHERE "RecId" = {second}""", kind, tx).ExecuteNonQueryAsync();
+            var line = Task.Run(async () =>
+            {
+                await using var doc = db.NewApp();
+                doc.PurchOrderLines.Add(PurchLine(second));
+                await doc.SaveChangesAsync();
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            await line;
+        }
+        Assert.Equal(ItemKinds.Service, (await ReadAsync(db, second)).ItemKind);
+
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            // Od teraz kartoteka jest użyta przez zakup: zmiana rodzaju odrzucona także bezpośrednio w bazie.
+            var used = await Assert.ThrowsAsync<PostgresException>(() =>
+                new NpgsqlCommand($"""UPDATE erp."InventTable" SET "ItemKind" = 'GOODS' WHERE "RecId" = {second}""", sql).ExecuteNonQueryAsync());
+            Assert.Equal(ItemCardService.KindOfUsedConstraint, used.ConstraintName);
+            // Pozycja zakupu z nieistniejącą kartoteką nie powstaje (brak sieroty, jak przy FK).
+            var orphan = await Assert.ThrowsAsync<PostgresException>(() => new NpgsqlCommand(
+                $"""INSERT INTO erp."PurchOrderLine" ("PurchOrderId", "ItemId", "PurchOrderLineStatus", "DiscountAmount", "DiscountPercentage", "TotalAmount") VALUES ({order}, 999999, 0, 0, 0, 0)""",
+                sql).ExecuteNonQueryAsync());
+            Assert.Equal((PostgresErrorCodes.ForeignKeyViolation, "FK_PurchOrderLine_InventTable"), (orphan.SqlState, orphan.ConstraintName));
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(2, await read.PurchOrderLines.CountAsync(l => l.PurchOrderId == order));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Used_item_is_retired_not_deleted_and_stale_edits_conflict(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);

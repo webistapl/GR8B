@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -11,7 +11,7 @@ namespace Gr8B.Data.Migrations.App
     /// blokadę do FOR UPDATE: czeka na niezatwierdzone pozycje dokumentów, a dokumenty zapisywane później czekają na zmianę.
     /// Dopiero potem sprawdza użycie na świeżym odczycie (READ COMMITTED), więc w żadnej kolejności transakcji nie powstanie
     /// dokument z kartoteką o zmienionym rodzaju. Lista tabel odpowiada ItemCardService.IsUsedAsync; pozycje zakupu nie mają
-    /// FK do kartoteki (ItemId int), więc dla nich działa tylko sprawdzenie, bez oczekiwania na blokadę.
+    /// FK do kartoteki (ItemId int), więc blokadę FOR KEY SHARE bierze dla nich trigger z migracji PurchOrderLineItemKeyShare.
     /// </summary>
     public partial class ItemKindOfUsedItemGuard : Migration
     {
