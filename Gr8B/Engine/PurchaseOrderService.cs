@@ -108,6 +108,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
 
             PurchOrder order;
             var existingLines = new List<PurchOrderLine>();
+            var historicalLines = new HashSet<long>();
             if (cmd.OrderId == null)
             {
                 string number;
@@ -126,6 +127,13 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
             }
             else
             {
+                // Przyjęcia, odwrócenia oraz anulowania używają tej samej blokady nagłówka.
+                if (!await _db.PurchOrders.AsNoTracking().InCompany(cmd.DataAreaId).AnyAsync(o => o.RecId == cmd.OrderId, ct))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return Fail(WorkOrderOutcome.NotFound, "Zamówienie zakupu nie istnieje w tej spółce.");
+                }
+                await PurchOrderLocks.LockAsync(_db, cmd.OrderId.Value, ct);
                 order = (await _db.PurchOrders.InCompany(cmd.DataAreaId).Include(o => o.Lines).FirstOrDefaultAsync(o => o.RecId == cmd.OrderId, ct))!;
                 if (order == null)
                 {
@@ -144,6 +152,17 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                 }
                 _db.Entry(order).Property(o => o.Version).OriginalValue = cmd.Version;
                 existingLines = order.Lines.ToList();
+                var receivedLineIds = await _db.PurchOrderReceipts.AsNoTracking()
+                    .Where(r => r.DataAreaId == cmd.DataAreaId && r.PurchOrderRecId == order.RecId)
+                    .Select(r => r.PurchOrderLineRecId).Distinct().ToListAsync(ct);
+                historicalLines.UnionWith(receivedLineIds);
+                historicalLines.UnionWith(existingLines.Where(l => (l.QtyRecieved ?? 0m) > 0m || l.QtyCancelled > 0m).Select(l => l.RecId));
+                if (historicalLines.Count > 0 &&
+                    (order.ProjId != cmd.Header.ProjectId || order.VendId != cmd.Header.VendorId || order.CurrencyCode != cmd.Header.CurrencyId))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return Fail(WorkOrderOutcome.Invalid, "Zamówienie ma historię przyjęć lub anulowań. Zmiana projektu, dostawcy lub waluty wymaga osobnego zamówienia.");
+                }
             }
 
             var h = cmd.Header;
@@ -167,6 +186,12 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                         continue;
                     }
                     keep.Add(line.RecId);
+                    if (historicalLines.Contains(line.RecId) &&
+                        (line.ItemId != input.ItemId || line.RefSalesOrderLine != input.SourceSalesLineId))
+                    {
+                        lineErrors.Add($"Pozycja {line.LineNumber} ma historię przyjęć lub anulowań. Nie można zmienić kartoteki, jednostki ani źródła.");
+                        continue;
+                    }
                     var floor = (line.QtyRecieved ?? 0m) + line.QtyCancelled;
                     if (input.Qty < floor)
                     {
@@ -179,7 +204,11 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                     line = new PurchOrderLine { LineNumber = nextNo++, PurchOrder = order, QtyRecieved = 0m };
                     order.Lines.Add(line);
                 }
-                line.ItemId = input.ItemId; line.Unit = item.UnitId; line.QtyOrdered = input.Qty; line.Price = input.Price;
+                line.ItemId = input.ItemId;
+                // Jeżeli kartoteka zmieniła jednostkę, historyczna pozycja zachowuje tę, w której wykonano przyjęcie.
+                if (line.RecId == 0 || !historicalLines.Contains(line.RecId))
+                    line.Unit = item.UnitId;
+                line.QtyOrdered = input.Qty; line.Price = input.Price;
                 line.DiscountPercentage = input.DiscountPercent; line.DiscountAmount = input.DiscountAmount;
                 line.TotalAmount = LineTotal(input.Qty, input.Price, input.DiscountPercent, input.DiscountAmount);
                 line.RefSalesOrderLine = input.SourceSalesLineId;
@@ -212,6 +241,10 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                 _db.ChangeTracker.Clear();
                 return new(WorkOrderOutcome.Invalid, null, null, lineErrors);
             }
+
+            if (cmd.OrderId != null)
+                // Także edycja samych pozycji zmienia wersję dokumentu.
+                _db.Entry(order).Property(o => o.Description).IsModified = true;
 
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
