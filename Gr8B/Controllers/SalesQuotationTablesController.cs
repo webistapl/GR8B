@@ -37,10 +37,11 @@ namespace Gr8B.Controllers
         private async Task<IQueryable<SalesQuotationTable>> OwnAsync() => _context.SalesQuotationTables.InCompany(await _company.CodeAsync());
 
         /// <summary>Klient i projekt dokumentu muszą należeć do jego spółki; baza egzekwuje to złożonymi kluczami obcymi.</summary>
-        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long custId, long? projectId)
+        private async Task<string?> ValidateReferencesAsync(string dataAreaId, long custId, long? projectId, long? unchangedCustId = null)
         {
-            if (!await _context.CustTables.AnyAsync(c => c.RecId == custId && c.DataAreaId == dataAreaId))
-                return "Wybrany klient nie istnieje w tej spółce.";
+            var customerError = await MasterDataReferences.CustomerErrorAsync(_context, dataAreaId, custId, unchangedCustId);
+            if (customerError != null)
+                return customerError;
             if (projectId != null && !await _context.ProjTables.AnyAsync(p => p.RecId == projectId && p.DataAreaId == dataAreaId))
                 return "Wybrany projekt nie istnieje w tej spółce.";
             return null;
@@ -243,13 +244,13 @@ namespace Gr8B.Controllers
         }
 
         /// <summary>Daty, klient i projekt spółki, słowniki: błędy trafiają do ModelState, nic nie jest zgadywane.</summary>
-        private async Task ValidateHeaderAsync(string dataAreaId, QuotationFormVM input)
+        private async Task ValidateHeaderAsync(string dataAreaId, QuotationFormVM input, long? unchangedCustId = null)
         {
             if (input.QuotationDate == null) ModelState.AddModelError(nameof(QuotationFormVM.QuotationDate), "Podaj datę oferty.");
             if (input.ValidUntilDate == null) ModelState.AddModelError(nameof(QuotationFormVM.ValidUntilDate), "Podaj datę ważności.");
             if (input.QuotationDate != null && input.ValidUntilDate != null && input.ValidUntilDate.Value.Date < input.QuotationDate.Value.Date)
                 ModelState.AddModelError(nameof(QuotationFormVM.ValidUntilDate), "Data ważności nie może być wcześniejsza niż data oferty.");
-            var referenceError = await ValidateReferencesAsync(dataAreaId, input.CustId, input.ProjectId);
+            var referenceError = await ValidateReferencesAsync(dataAreaId, input.CustId, input.ProjectId, unchangedCustId);
             if (referenceError != null) ModelState.AddModelError(string.Empty, referenceError);
             if (!await _context.CurrencyTables.AnyAsync(c => c.RecId == input.CurrencyCode))
                 ModelState.AddModelError(nameof(QuotationFormVM.CurrencyCode), "Wybierz walutę ze słownika.");
@@ -306,7 +307,7 @@ namespace Gr8B.Controllers
             input.QuotationId = entity.QuotationId;
             input.StatusName = entity.SalesQuotationStatusNavigation?.StatusName;
 
-            await ValidateHeaderAsync(entity.DataAreaId, input);
+            await ValidateHeaderAsync(entity.DataAreaId, input, entity.CustId); // zachowany klient dokumentu może być już wycofany
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(input);
