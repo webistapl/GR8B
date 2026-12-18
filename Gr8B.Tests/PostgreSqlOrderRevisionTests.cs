@@ -195,6 +195,36 @@ public class PostgreSqlOrderRevisionTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Reverting_keeps_lines_cancelled_in_an_earlier_confirmed_version(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var (order, _) = await ConfirmedOrderAsync(c, "SO-R3B");
+        var actor = new OrderActor(c.Employee, "editor");
+        long line2;
+        await using (var read = db.NewApp())
+            line2 = (await read.SalesOrderLines.AsNoTracking().SingleAsync(l => l.SalesOrderId == order && l.LineNumber == 2)).RecId;
+
+        // v1 zawiera pozycję 2; w v2 jest ona anulowana, więc migawka v2 jej nie ma, a v1 nadal na nią wskazuje.
+        Assert.True((await Revise(c, async s => await s.ReopenAsync("DEV1", order, await VersionAsync(c, order), "zmiana", actor))).Success);
+        await EditAsync(c, async app => (await app.SalesOrderLines.SingleAsync(l => l.RecId == line2)).SalesLineStatus = SalesOrderConfirmationService.CancelledLineStatus);
+        await using (var app = db.NewApp())
+            Assert.Equal(ConfirmOutcome.Confirmed, (await Service(app).ConfirmAsync(Cmd(c, order, await VersionAsync(c, order)) with { NewProject = null })).Outcome);
+
+        // Ponowne otwarcie i odrzucenie zmian: pozycja 2 zostaje anulowana, a nie usunięta (wcześniej FK dawał błąd 500).
+        Assert.True((await Revise(c, async s => await s.ReopenAsync("DEV1", order, await VersionAsync(c, order), "zmiana 2", actor))).Success);
+        var reverted = await Revise(c, async s => await s.RevertRevisionAsync("DEV1", order, await VersionAsync(c, order), "bez zmian", actor));
+        Assert.True(reverted.Success, string.Join("; ", reverted.Errors));
+
+        await using var r = db.NewApp();
+        var kept = await r.SalesOrderLines.AsNoTracking().SingleAsync(l => l.RecId == line2);
+        Assert.Equal(SalesOrderConfirmationService.CancelledLineStatus, kept.SalesLineStatus);
+        Assert.Equal(c.ConfirmedStatus, (await r.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).SalesOrderStatus);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Remainder_cancellation_keeps_the_executed_quantity_and_is_limited_to_the_open_rest(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
