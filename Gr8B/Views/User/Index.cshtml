@@ -144,6 +144,7 @@
                 Role: form.Role.value
             };
 
+            // .then(onOk, onErr): wyjątek w obsłudze sukcesu nie może pokazać drugiego toastu błędu.
             axios.post('/User/AjaxCreate', data)
                 .then(res => {
                     Toastify({
@@ -151,21 +152,22 @@
                         duration: 3000,
                         gravity: "top",
                         position: "right",
-                        backgroundColor: "#28a745"
+                        style: { background: "#28a745" }
                     }).showToast();
 
                     form.reset();
-                    bootstrap.Modal.getInstance(document.getElementById("createUserModal")).hide();
+                    // Nie używamy window.bootstrap: bundle Bootstrap 4.6.2 z _Layout nadpisuje go wersją 4 (bez getInstance).
+                    // Zamknięcie przez data API Bootstrapa 5 (data-bs-dismiss) działa niezależnie od tego globala.
+                    document.querySelector('#createUserModal [data-bs-dismiss="modal"]').click();
                     // Możesz tu dodać logikę dynamicznego dodania użytkownika do tabeli
-                })
-                .catch(err => {
+                }, err => {
                     const msg = err.response?.data || "Nieoczekiwany błąd serwera.";
                     Toastify({
                         text: "❌ Błąd: " + msg,
                         duration: 5000,
                         gravity: "top",
                         position: "right",
-                        backgroundColor: "#dc3545"
+                        style: { background: "#dc3545" }
                     }).showToast();
                 });
         });

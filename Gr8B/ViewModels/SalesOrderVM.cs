@@ -1,4 +1,4 @@
-﻿using Gr8B.Models;
+using Gr8B.Models;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace Gr8B.ViewModels
@@ -13,7 +13,7 @@ namespace Gr8B.ViewModels
         /// <summary>
         /// Identyfikator
         /// </summary>
-        public string SalesOrderId { get; set; } = null!;
+        public string? SalesOrderId { get; set; }
 
         /// <summary>
         /// Opis do zamówienia
@@ -52,6 +52,9 @@ namespace Gr8B.ViewModels
 
         public long? CurrencyCode { get; set; }
 
+        /// <summary>Token współbieżności zamówienia (xmin); wymagany przy edycji.</summary>
+        public uint Version { get; set; }
+
         public long SalesRepId { get; set; }
 
         public long OrderTypeId { get; set; }
@@ -64,11 +67,11 @@ namespace Gr8B.ViewModels
 
         public virtual Employee? ModifiedByNavigation { get; set; }
 
-        public virtual OrderTypeTable OrderType { get; set; } = null!;
+        public virtual OrderTypeTable? OrderType { get; set; }
 
         public virtual ProjTable? Proj { get; set; }
 
-        public virtual Employee SalesRep { get; set; } = null!;
+        public virtual Employee? SalesRep { get; set; }
       
 
         // Słowniki jako dropdowny
@@ -79,10 +82,10 @@ namespace Gr8B.ViewModels
         public List<SelectListItem>? OrderTypeOptions { get; set; }
         public List<SelectListItem>? PaymentTermsOptions { get; set; }
         public List<SelectListItem>? ShippingMethodOptions { get; set; }
-        public virtual SalesOrderStatus SalesOrderStatusNavigation { get; set; } = null!;
+        public virtual SalesOrderStatus? SalesOrderStatusNavigation { get; set; }
         public List<SelectListItem>? SalesOrderStatuses { get; set; }
 
-        public List<SalesOrderLineVM> SalesOrderLines { get; set; }   
+        public List<SalesOrderLineVM> SalesOrderLines { get; set; } = new();
 
     }
 

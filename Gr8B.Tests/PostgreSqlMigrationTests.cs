@@ -1,4 +1,4 @@
-﻿using Gr8B.Controllers;
+using Gr8B.Controllers;
 using Gr8B.Engine;
 using Microsoft.AspNetCore.Http;
 using Gr8B.Models;
