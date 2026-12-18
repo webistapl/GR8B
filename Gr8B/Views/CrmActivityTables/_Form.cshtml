@@ -1,0 +1,82 @@
+@model Gr8B.ViewModels.ActivityFormVM
+@{
+    var contacts = (List<(long RecId, long CustAccount, string Text)>)ViewBag.Contacts;
+    var opportunities = (List<(long RecId, long CustId, string Title)>)ViewBag.Opportunities;
+}
+
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (ViewBag.MissingTypes == true)
+{
+    <div class="alert alert-warning">Brak aktywnych typów aktywności. Uzupełnij słownik typów, aby zapisać aktywność.</div>
+}
+<input type="hidden" asp-for="RecId" />
+<input type="hidden" asp-for="Version" />
+<div class="form-group">
+    <label asp-for="Subject" class="control-label"></label>
+    <input asp-for="Subject" class="form-control" maxlength="200" />
+    <span asp-validation-for="Subject" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ActivityTypeId" class="control-label"></label>
+    <select asp-for="ActivityTypeId" class="form-control" asp-items="ViewBag.ActivityTypes"><option value="">Wybierz typ...</option></select>
+    <span asp-validation-for="ActivityTypeId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="CustId" class="control-label"></label>
+    <select asp-for="CustId" class="form-control" asp-items="ViewBag.Customers" id="actCust"><option value="">Wybierz klienta...</option></select>
+    <span asp-validation-for="CustId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ContactPersonRecId" class="control-label"></label>
+    <select asp-for="ContactPersonRecId" class="form-control" id="actContact">
+        <option value="">(brak)</option>
+        @foreach (var c in contacts)
+        {
+            <option value="@c.RecId" data-cust="@c.CustAccount" selected="@(Model.ContactPersonRecId == c.RecId)">@c.Text</option>
+        }
+    </select>
+    <span asp-validation-for="ContactPersonRecId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="OpportunityId" class="control-label"></label>
+    <select asp-for="OpportunityId" class="form-control" id="actOpp">
+        <option value="">(bez szansy)</option>
+        @foreach (var o in opportunities)
+        {
+            <option value="@o.RecId" data-cust="@o.CustId" selected="@(Model.OpportunityId == o.RecId)">@o.Title</option>
+        }
+    </select>
+    <span asp-validation-for="OpportunityId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ActivityDate" class="control-label"></label>
+    <input asp-for="ActivityDate" type="date" class="form-control" />
+    <span asp-validation-for="ActivityDate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="OwnerId" class="control-label"></label>
+    <select asp-for="OwnerId" class="form-control" asp-items="ViewBag.Employees"><option value="">Wybierz osobę...</option></select>
+    <span asp-validation-for="OwnerId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="Description" class="control-label"></label>
+    <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+    <span asp-validation-for="Description" class="text-danger"></span>
+</div>
+
+<script>
+    // Podpowiedź: listy kontaktów i szans pokazują tylko pozycje wybranego klienta; serwer i baza i tak to egzekwują.
+    (function () {
+        var cust = document.getElementById('actCust');
+        function filter(select) {
+            Array.prototype.forEach.call(select.options, function (o) {
+                var owner = o.getAttribute('data-cust');
+                o.hidden = !!owner && owner !== cust.value;
+                if (o.hidden && o.selected) select.value = '';
+            });
+        }
+        function apply() { filter(document.getElementById('actContact')); filter(document.getElementById('actOpp')); }
+        cust.addEventListener('change', apply);
+        apply();
+    })();
+</script>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gr8B.Companies;
@@ -223,9 +223,10 @@ namespace Gr8B.Controllers
         private async Task<long?> ResolveDraftStatusAsync()
         {
             var defaults = await _context.SalesQuotationStatuses.AsNoTracking().Where(s => s.IsDefault && s.IsActive)
-                .Select(s => s.RecId).Take(2).ToListAsync();
-            if (defaults.Count == 1) return defaults[0];
-            ModelState.AddModelError(string.Empty, "Słownik statusów ofert musi mieć dokładnie jeden aktywny status domyślny (roboczy).");
+                .Select(s => new { s.RecId, s.StatusCode }).Take(2).ToListAsync();
+            if (defaults.Count == 1 && defaults[0].StatusCode == SalesQuotationLinesController.EditableStatusCode)
+                return defaults[0].RecId;
+            ModelState.AddModelError(string.Empty, "Słownik statusów ofert musi mieć dokładnie jeden aktywny status domyślny o kodzie ROB.");
             return null;
         }
 
@@ -282,6 +283,8 @@ namespace Gr8B.Controllers
             var quotation = await (await OwnAsync()).AsNoTracking().Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
             if (quotation == null)
                 return NotFound();
+            if (quotation.SalesQuotationStatusNavigation?.StatusCode != SalesQuotationLinesController.EditableStatusCode)
+                return Conflict("Nagłówek oferty można zmieniać tylko w statusie roboczym.");
             var model = ToForm(quotation);
             await PrepareDropdownsAsync(model);
             return View(model);
@@ -298,6 +301,8 @@ namespace Gr8B.Controllers
             var entity = await (await OwnAsync()).Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
             if (entity == null)
                 return NotFound();
+            if (entity.SalesQuotationStatusNavigation?.StatusCode != SalesQuotationLinesController.EditableStatusCode)
+                return Conflict("Nagłówek oferty można zmieniać tylko w statusie roboczym.");
             input.QuotationId = entity.QuotationId;
             input.StatusName = entity.SalesQuotationStatusNavigation?.StatusName;
 

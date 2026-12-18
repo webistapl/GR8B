@@ -25,6 +25,14 @@ public class PostgreSqlQuotationHeaderTests
         await app.SaveChangesAsync();
     }
 
+    private static async Task SetDefaultDraftAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    {
+        await using var app = db.NewApp();
+        var status = await app.SalesQuotationStatuses.SingleAsync(s => s.RecId == db.QuotationStatus);
+        status.StatusCode = SalesQuotationLinesController.EditableStatusCode;
+        await app.SaveChangesAsync();
+    }
+
     internal static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
     {
         services.RemoveAll<DbContextOptions<TContext>>();
@@ -58,6 +66,7 @@ public class PostgreSqlQuotationHeaderTests
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         await SeedSequencesAsync(db);
+        await SetDefaultDraftAsync(db);
         var employee = await db.AddEmployeeAsync();
         var user = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
         using var scope = user.BeginScope(new Actor("editor-account", "editor"), employee);
@@ -166,6 +175,13 @@ public class PostgreSqlQuotationHeaderTests
             ["QuotationId"] = "FORGED-1", ["SalesQuotationStatus"] = "999999", ["SalesOrderId"] = "1", ["CreatedBy"] = "999999",
             ["__RequestVerificationToken"] = FormToken(page)
         };
+        using var rejected = await client.PostAsync("/SalesQuotationTables/Create?company=DEV1", new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.Contains("o kodzie ROB", await rejected.Content.ReadAsStringAsync());
+        await using (var read = db.NewApp())
+            Assert.False(await read.SalesQuotationTables.AnyAsync());
+        await SetDefaultDraftAsync(db);
+
         var posted = await client.PostAsync("/SalesQuotationTables/Create?company=DEV1", new FormUrlEncodedContent(fields));
         var body = posted.StatusCode == HttpStatusCode.Redirect ? "" : WebUtility.HtmlDecode(await posted.Content.ReadAsStringAsync());
         Assert.True(posted.StatusCode == HttpStatusCode.Redirect, "Create nie przekierował: " + posted.StatusCode + " " + Regex.Replace(body, "<[^>]+>|\\s+", " ").Trim()[..Math.Min(body.Length, 500)]);
@@ -201,5 +217,23 @@ public class PostgreSqlQuotationHeaderTests
             Assert.Equal("SQ-001", saved.QuotationId);
             Assert.Equal(db.QuotationStatus, saved.SalesQuotationStatus);
         }
+
+        await using (var other = db.NewApp())
+        {
+            var finalStatus = new SalesQuotationStatus { StatusId = 2, StatusCode = "END", StatusName = "Końcowa", IsActive = true };
+            other.Add(finalStatus);
+            await other.SaveChangesAsync();
+            var saved = await other.SalesQuotationTables.SingleAsync();
+            saved.SalesQuotationStatus = finalStatus.RecId;
+            await other.SaveChangesAsync();
+            editFields["Version"] = saved.Version.ToString();
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync($"/SalesQuotationTables/Edit/{id}?company=DEV1")).StatusCode);
+        editFields["Notes"] = "Próba zmiany końcowej oferty";
+        using var refusedEdit = await client.PostAsync($"/SalesQuotationTables/Edit/{id}?company=DEV1", new FormUrlEncodedContent(editFields));
+        Assert.Equal(HttpStatusCode.Conflict, refusedEdit.StatusCode);
+        await using (var read = db.NewApp())
+            Assert.Equal("po edycji", (await read.SalesQuotationTables.AsNoTracking().SingleAsync()).Notes);
     }
 }

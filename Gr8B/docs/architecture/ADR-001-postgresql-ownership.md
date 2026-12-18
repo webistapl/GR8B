@@ -1,6 +1,6 @@
 ﻿# ADR-001 — nowa baza PostgreSQL i własność modeli
 
-Status: propozycja architektoniczna do review przed scaleniem migracji. Zakres: [TSK-007 #58](https://github.com/webistapl/GR8B/issues/58), [US-004 #24](https://github.com/webistapl/GR8B/issues/24). Baza analizy: master po #128/#129. Implementacja jest osobnym, zależnym PR TSK-008. Ten ADR nie potwierdza jeszcze wykonania migracji.
+Status: **przyjęty** (historyczna propozycja zachowana poniżej): dokumentacja scalona w [#130](https://github.com/webistapl/GR8B/pull/130), fundament PostgreSQL i izolowane migracje w [#132](https://github.com/webistapl/GR8B/pull/132). Decyzja nie rozstrzyga własności słowników wspólnych ani kartoteki towarów; patrz [mapa izolacji spółek](company-isolation-map.md). Zakres: [TSK-007 #58](https://github.com/webistapl/GR8B/issues/58), [US-004 #24](https://github.com/webistapl/GR8B/issues/24). Baza analizy: master po #128/#129. Implementacja jest osobnym, zależnym PR TSK-008. Ten ADR nie potwierdza jeszcze wykonania migracji.
 
 ## Kontekst i decyzja
 
