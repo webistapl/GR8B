@@ -1,4 +1,4 @@
-﻿@model Gr8B.Models.SalesOrder
+@model Gr8B.Models.SalesOrder
 
 @{
     Layout = null;
@@ -69,7 +69,9 @@
     </dl>
     
     <form asp-action="Delete">
+        <input type="hidden" name="__Company" value="@Model.DataAreaId" />
         <input type="hidden" asp-for="RecId" />
+        <input type="hidden" name="version" value="@Model.Version" />
         <input type="submit" value="Delete" class="btn btn-danger" /> |
         <a asp-action="Index">Back to List</a>
     </form>
