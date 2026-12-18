@@ -130,7 +130,7 @@
         <div class="card-body">
             @if (Model.Measures.CloseIssues.Any())
             {
-                <p class="mb-2">Przed zamknięciem projektu wyjaśnij otwarte części dokumentów:</p>
+                <p class="mb-2">Przed zamknięciem projektu wyjaśnij otwarte części dokumentów. Zamknięcie mimo nich wymaga prawa „@Gr8B.Security.OperationRights.NameOf(Gr8B.Security.OperationRights.ProjectCloseWithException)” i powodu.</p>
                 <ul class="mb-2">
                     @foreach (var i in Model.Measures.CloseIssues)
                     {

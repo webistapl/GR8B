@@ -11,6 +11,7 @@ public static class OperationRights
     public const string SalesOrderMaintain = "SalesOrder.Maintain";
     public const string SalesOrderConfirm = "SalesOrder.Confirm";
     public const string ProjectMaintain = "Project.Maintain";
+    public const string ProjectCloseWithException = "Project.CloseWithException";
     public const string SalesFulfillmentConfirm = "SalesFulfillment.Confirm";
     public const string SalesFulfillmentReverse = "SalesFulfillment.Reverse";
     public const string SalesProposalPrepare = "SalesProposal.Prepare";
@@ -28,6 +29,7 @@ public static class OperationRights
         new(SalesOrderMaintain, "Prowadzenie zamówień sprzedaży"),
         new(SalesOrderConfirm, "Potwierdzenie zamówienia sprzedaży"),
         new(ProjectMaintain, "Prowadzenie projektów"),
+        new(ProjectCloseWithException, "Zamknięcie projektu z wyjątkiem (otwarte części)"),
         new(SalesFulfillmentConfirm, "Potwierdzenie realizacji (dostawy/wykonania)"),
         new(SalesFulfillmentReverse, "Cofnięcie potwierdzenia realizacji"),
         new(SalesProposalPrepare, "Przygotowanie propozycji rozliczenia"),

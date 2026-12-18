@@ -43,6 +43,31 @@ public static class ProjectCloseIssueCodes
     public const string UnsettledExecution = "UNSETTLED_EXECUTION";
 }
 
+/// <summary>Wynik oceny zamknięcia projektu: dozwolone wprost, dozwolone jako wyjątek z powodem albo odrzucone.</summary>
+public sealed record ProjectCloseDecision(bool Allowed, bool IsException, string? Error);
+
+/// <summary>
+/// Reguła zamknięcia projektu (spec. 04, 7.4; US-015 kryterium 4). Projekt bez otwartych części można zamknąć z prawem
+/// <see cref="Gr8B.Security.OperationRights.ProjectMaintain"/>. Otwarte części wymagają osobnego prawa
+/// <see cref="Gr8B.Security.OperationRights.ProjectCloseWithException"/> i powodu, który trafia do historii zamknięcia.
+/// Wywołuje ją przejście fazy projektu na zamknięty (pozostała część TSK-029).
+/// </summary>
+public static class ProjectClosePolicy
+{
+    public const int MinReasonLength = 10;
+
+    public static ProjectCloseDecision Decide(ProjectMeasuresResult measures, bool hasExceptionRight, string? reason)
+    {
+        if (measures.CloseIssues.Count == 0)
+            return new(true, false, null);
+        if (!hasExceptionRight)
+            return new(false, false, $"Projekt ma otwarte części ({measures.CloseIssues.Count}). Zamknięcie z wyjątkiem wymaga prawa „{Gr8B.Security.OperationRights.NameOf(Gr8B.Security.OperationRights.ProjectCloseWithException)}”.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < MinReasonLength)
+            return new(false, true, $"Podaj powód zamknięcia z wyjątkiem (co najmniej {MinReasonLength} znaków).");
+        return new(true, true, null);
+    }
+}
+
 public interface IProjectMeasuresService
 {
     /// <summary>Mierniki projektu w spółce; null, gdy projekt nie istnieje w tej spółce.</summary>
