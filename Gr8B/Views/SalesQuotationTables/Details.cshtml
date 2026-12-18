@@ -79,7 +79,25 @@
             </form>
             <span class="text-muted small">Wydanie utrwala treść i kwoty; edycja wydanej wersji nie jest możliwa.</span>
         }
-        @if (Model.IsReleased)
+        @if (Model.Order != null)
+        {
+            <span id="quotationOrder">Zamówienie: <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.Order.Value.RecId">@Model.Order.Value.Number</a></span>
+        }
+        @if (Model.IsReleased && Model.Order == null && Model.Versions.Any())
+        {
+            <form asp-action="Convert" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="versionId" value="@Model.Versions.First().RecId" />
+                <select name="orderTypeId" class="form-select form-select-sm" required>
+                    <option value="">- typ zamówienia -</option>
+                    @foreach (var t in Model.OrderTypes)
+                    {
+                        <option value="@t.Value">@t.Text</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-sm btn-success text-nowrap"><i class="fas fa-file-signature"></i> Utwórz zamówienie z wersji @Model.Versions.First().VersionNo</button>
+            </form>
+        }
+        @if (Model.IsReleased && Model.Order == null)
         {
             <form asp-action="NewRevision" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
                 <input type="hidden" name="version" value="@Model.Quotation.Version" />

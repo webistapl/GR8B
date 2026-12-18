@@ -28,4 +28,10 @@ public class SalesQuotationTableVM
 
     /// <summary>Błędy ostatniej odrzuconej operacji (wydanie, nowa wersja, przekazanie).</summary>
     public List<string> ActionErrors { get; set; } = new();
+
+    /// <summary>Zamówienie utworzone z oferty (TSK-024): numer i RecId do odnośnika.</summary>
+    public (long RecId, string Number)? Order { get; set; }
+
+    /// <summary>Typy zamówień do formularza konwersji.</summary>
+    public List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> OrderTypes { get; set; } = new();
 }
