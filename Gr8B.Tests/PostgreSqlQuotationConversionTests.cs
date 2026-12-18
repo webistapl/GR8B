@@ -221,6 +221,73 @@ public class PostgreSqlQuotationConversionTests
         Assert.Equal(2, await read.SalesOrderLines.CountAsync(l => l.SalesOrderId == results[0].OrderRecId));
     }
 
+    /// <summary>Tuż przed blokadą oferty (po walidacji) uruchamia jednorazowo działanie innej sesji.</summary>
+    private sealed class BeforeQuotationLock(Func<Task> competitor) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done && command.CommandText.Contains("FOR UPDATE") && command.CommandText.Contains("SalesQuotationTable"))
+            {
+                _done = true;
+                await competitor();
+            }
+            return result;
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Version_superseded_between_validation_and_lock_is_not_converted(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var (q, v1) = await ReleasedAsync(c, "SQ-W");
+
+        // Konwersja wersji 1 przeszła walidację (wersja 1 była najnowsza); zanim uzyska blokadę oferty, inna sesja otwiera
+        // nową wersję i ją wydaje. Po blokadzie oferta znów jest wydana, ale wersja 1 jest zastąpiona: brak zamówienia.
+        long v2 = 0;
+        var interceptor = new BeforeQuotationLock(async () =>
+        {
+            await using (var other = db.NewApp())
+            {
+                var version = (await other.SalesQuotationTables.AsNoTracking().SingleAsync(x => x.RecId == q)).Version;
+                Assert.Equal(QuotationOutcome.Done, (await new SalesQuotationReleaseService(other, new OpenGate()).NewRevisionAsync("DEV1", q, version, "zmiana", c.Actor)).Outcome);
+            }
+            v2 = await ReleaseAsync(c, q);
+        });
+        ConvertQuotationResult stale;
+        await using (var app = db.NewApp(interceptor: interceptor))
+            stale = await new SalesQuotationConversionService(app, new NumberSequenceService(app)).ConvertAsync(new("DEV1", q, v1, c.Db.OrderType, c.Actor));
+        Assert.NotEqual(0, v2);
+        Assert.Equal(QuotationOutcome.Conflict, stale.Outcome);
+        Assert.Contains(stale.Errors, e => e.Contains("zastąpiona wersją 2"));
+        Assert.Equal(0, await OrdersAsync(c));
+        await using (var read = db.NewApp())
+        {
+            var header = await read.SalesQuotationTables.AsNoTracking().Include(x => x.SalesQuotationStatusNavigation).SingleAsync(x => x.RecId == q);
+            Assert.Equal((QuotationStatusCodes.Released, (long?)null), (header.SalesQuotationStatusNavigation!.StatusCode, header.SalesOrderId));
+            Assert.DoesNotContain(await read.SalesQuotationStatusChanges.AsNoTracking().Where(x => x.QuotationRecId == q).Select(x => x.Action).ToListAsync(), a => a == "Convert");
+        }
+
+        // Najnowsza wersja konwertuje się normalnie, a jej ponowienia (także równoległe) dają to samo zamówienie.
+        var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => ConvertAsync(c, q, v2)));
+        Assert.Single(results, r => r.Outcome == QuotationOutcome.Done);
+        Assert.All(results, r => Assert.True(r.Success, string.Join(" ", r.Errors)));
+        Assert.Single(results.Select(r => r.OrderRecId).Distinct());
+        Assert.Equal(QuotationOutcome.Repeated, (await ConvertAsync(c, q, v2)).Outcome);
+        Assert.Equal(QuotationOutcome.Conflict, (await ConvertAsync(c, q, v1)).Outcome);
+        await using (var read = db.NewApp())
+        {
+            var order = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.SourceQuotationRecId == q);
+            Assert.Equal(v2, order.SourceQuotationVersionRecId);
+        }
+    }
+
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]

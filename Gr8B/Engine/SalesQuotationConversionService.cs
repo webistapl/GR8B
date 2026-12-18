@@ -121,6 +121,14 @@ public sealed class SalesQuotationConversionService
                 await tx.RollbackAsync(CancellationToken.None);
                 return Fail(QuotationOutcome.Conflict, "Oferta została w międzyczasie otwarta do zmiany. Odśwież stronę.");
             }
+            // Walidacja przed blokadą mogła widzieć wersję, którą w międzyczasie zastąpiła nowa wydana wersja (otwarcie
+            // i wydanie też blokują wiersz oferty): pod blokadą sprawdzamy ponownie, że konwertujemy najnowszą wersję.
+            var latestLocked = await _db.SalesQuotationVersions.AsNoTracking().Where(v => v.QuotationRecId == quotation.RecId).MaxAsync(v => v.VersionNo, ct);
+            if (version.VersionNo != latestLocked)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return Fail(QuotationOutcome.Conflict, $"Wersja {version.VersionNo} została w międzyczasie zastąpiona wersją {latestLocked}. Konwertować można tylko najnowszą wydaną wersję. Odśwież stronę.");
+            }
 
             var now = DateTime.UtcNow;
             var lines = version.Lines.OrderBy(l => l.LineNum).ToList();
