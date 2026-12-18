@@ -12,7 +12,7 @@ Stan na 2026-12-16. Zakres: jedna kanoniczna szansa (`CrmOpportunityTable`) bez 
 
 ## Reguły
 
-- **Etap** (`StageId`, słownik `CrmOpportunityStageTable`) i **wynik** (`Outcome`: `Open`, `Won`, `Lost`, `Cancelled`) to osobne pola. Zmiana etapu możliwa tylko dla otwartej szansy; każda zmiana (także etap początkowy) dopisuje wiersz do `CrmOpportunityStageHistory` w tej samej transakcji co zmianę szansy.
+- **Etap** (`StageId`, słownik spółki `CrmOpportunityStageTable`) i **wynik** (`Outcome`: `Open`, `Won`, `Lost`, `Cancelled`) to osobne pola. Zmiana etapu możliwa tylko dla otwartej szansy; każda zmiana (także etap początkowy) dopisuje wiersz do `CrmOpportunityStageHistory` w tej samej transakcji co zmianę szansy.
 - **Zamknięcie** ręcznie: przegrana lub anulowanie; wymagany niepusty powód (do 500 znaków) i data (nie z przyszłości); zapisywany jest też autor (`ClosedBy`). Wygrana nie jest ustawiana ręcznie: wynika z potwierdzenia zamówienia z oferty szansy (osobne zadania). Zamknięta szansa jest tylko do odczytu. Brak ponownego otwarcia (nie ma takiej decyzji w specyfikacji).
 - **Klient i kontakt**: klient z tej samej spółki (złożony FK); kontakt musi należeć do TEGO klienta i spółki (złożony FK `DataAreaId, CustId, ContactPersonRecId` do alternatywnego klucza kontaktu). Obce referencje odrzuca serwis i baza.
 - **Kwota** netto ≥ 0, dwa miejsca po przecinku, wymaga waluty; prawdopodobieństwo 0-100. Profil walut i zaokrągleń (P06) pozostaje do rozstrzygnięcia: szansa przechowuje tylko wskazaną walutę, bez przeliczeń.
@@ -25,7 +25,7 @@ Stan na 2026-12-16. Zakres: jedna kanoniczna szansa (`CrmOpportunityTable`) bez 
 
 ## Otwarte decyzje i ograniczenia
 
-- Słownik etapów jest globalny i nie ma ekranu administracji; specyfikacja (5.2) przewiduje słownik spółki. Do czasu decyzji `tools/dev-seed-companies.sql` zawiera demonstracyjne etapy z propozycji procesu (nie jest to dana produkcyjna). Nowa baza bez etapów pokazuje ostrzeżenie zamiast domyślnego RecId.
+- Słownik etapów jest słownikiem spółki (decyzja właściciela z 18 grudnia 2026, zgodna ze specyfikacją 5.2): każdy etap ma `DataAreaId`, nazwa jest unikalna w spółce, a szansa i historia etapów wskazują etap własnej spółki przez złożone FK. Etap innej spółki serwis odrzuca jak nieistniejący. Migracja `OpportunityStagesPerCompany` kopiuje dotychczasowe etapy globalne do każdej spółki i odmawia, gdy istnieją już szanse lub historia. Ekranu administracji słownika nadal nie ma; `tools/dev-seed-companies.sql` zakłada demonstracyjne etapy z propozycji procesu w DEV1 i DEV2 (nie są daną produkcyjną). Nowa baza bez etapów pokazuje ostrzeżenie zamiast domyślnego RecId.
 - Migracja `OpportunityProcess` odmawia, gdy tabela szans zawiera wiersze (brak spółki do przypisania); w repozytorium nigdy nie było do niej UI ani danych.
 - Leady (`LeadId`) pozostają kolumną bez ekranu (zależą od P09). Wygrana, powiązanie z ofertami i raport wartości: osobne zadania.
 - Odpowiedzialny to dowolny pracownik; powiązanie konto-pracownik i ograniczenie do członków spółki wynikają z US-005/US-035.

@@ -366,6 +366,14 @@ internal sealed class CrmOpportunityStageTableConfiguration : IEntityTypeConfigu
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.IsActive).HasDefaultValue(true);
         entity.Property(e => e.Name).HasMaxLength(50);
+
+        // Słownik spółki: etapy, ich kolejność i aktywność dobiera każda spółka osobno; szansa i historia wskazują
+        // wyłącznie etap własnej spółki (złożone FK po DataAreaId).
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStage_Company");
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunityStage_DataAreaId_RecId");
+        entity.HasIndex(e => new { e.DataAreaId, e.Name }, "UQ_CrmOpportunityStage_Company_Name").IsUnique();
     }
 }
 
@@ -426,10 +434,12 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
         .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK__CrmOpport__Respo__286DEFE4");
 
+        // Etap pochodzi ze słownika tej samej spółki, co szansa.
         entity.HasOne(d => d.Stage).WithMany(p => p.CrmOpportunityTables)
-        .HasForeignKey(d => d.StageId)
+        .HasForeignKey(d => new { d.DataAreaId, d.StageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.Restrict)
-        .HasConstraintName("FK__CrmOpport__Stage__2685A772");
+        .HasConstraintName("FK_CrmOpportunity_Stage");
 
         entity.HasOne(d => d.Currency).WithMany()
         .HasForeignKey(d => d.CurrencyId)
@@ -458,9 +468,11 @@ internal sealed class CrmOpportunityStageHistoryConfiguration : IEntityTypeConfi
         .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_CrmOpportunityStageHistory_Opportunity");
 
-        entity.HasOne(d => d.FromStage).WithMany().HasForeignKey(d => d.FromStageId)
+        entity.HasOne(d => d.FromStage).WithMany().HasForeignKey(d => new { d.DataAreaId, d.FromStageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStageHistory_FromStage");
-        entity.HasOne(d => d.ToStage).WithMany().HasForeignKey(d => d.ToStageId)
+        entity.HasOne(d => d.ToStage).WithMany().HasForeignKey(d => new { d.DataAreaId, d.ToStageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStageHistory_ToStage");
     }
 }

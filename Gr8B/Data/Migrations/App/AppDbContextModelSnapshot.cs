@@ -915,9 +915,9 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasKey("RecId");
 
-                    b.HasIndex("FromStageId");
+                    b.HasIndex("DataAreaId", "FromStageId");
 
-                    b.HasIndex("ToStageId");
+                    b.HasIndex("DataAreaId", "ToStageId");
 
                     b.HasIndex(new[] { "DataAreaId", "OpportunityId" }, "IX_CrmOpportunityStageHistory_Opportunity");
 
@@ -939,6 +939,12 @@ namespace Gr8B.Data.Migrations.App
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -964,6 +970,12 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasKey("RecId")
                         .HasName("PK__CrmOppor__360414DF557E756D");
+
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_CrmOpportunityStage_DataAreaId_RecId");
+
+                    b.HasIndex(new[] { "DataAreaId", "Name" }, "UQ_CrmOpportunityStage_Company_Name")
+                        .IsUnique();
 
                     b.ToTable("CrmOpportunityStageTable", "erp");
                 });
@@ -1068,7 +1080,7 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("ResponsibleId");
 
-                    b.HasIndex("StageId");
+                    b.HasIndex("DataAreaId", "StageId");
 
                     b.HasIndex("DataAreaId", "CustId", "ContactPersonRecId");
 
@@ -6034,16 +6046,10 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "FromStage")
                         .WithMany()
-                        .HasForeignKey("FromStageId")
+                        .HasForeignKey("DataAreaId", "FromStageId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CrmOpportunityStageHistory_FromStage");
-
-                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "ToStage")
-                        .WithMany()
-                        .HasForeignKey("ToStageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("FK_CrmOpportunityStageHistory_ToStage");
 
                     b.HasOne("Gr8B.Models.CrmOpportunityTable", "Opportunity")
                         .WithMany("StageHistory")
@@ -6053,11 +6059,30 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_CrmOpportunityStageHistory_Opportunity");
 
+                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "ToStage")
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ToStageId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunityStageHistory_ToStage");
+
                     b.Navigation("FromStage");
 
                     b.Navigation("Opportunity");
 
                     b.Navigation("ToStage");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.CrmOpportunityStageTable", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunityStage_Company");
                 });
 
             modelBuilder.Entity("Gr8B.Models.CrmOpportunityTable", b =>
@@ -6088,13 +6113,6 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK__CrmOpport__Respo__286DEFE4");
 
-                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "Stage")
-                        .WithMany("CrmOpportunityTables")
-                        .HasForeignKey("StageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("FK__CrmOpport__Stage__2685A772");
-
                     b.HasOne("Gr8B.Models.CustTable", "Cust")
                         .WithMany("CrmOpportunityTables")
                         .HasForeignKey("DataAreaId", "CustId")
@@ -6102,6 +6120,14 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CrmOpportunity_CustTable");
+
+                    b.HasOne("Gr8B.Models.CrmOpportunityStageTable", "Stage")
+                        .WithMany("CrmOpportunityTables")
+                        .HasForeignKey("DataAreaId", "StageId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CrmOpportunity_Stage");
 
                     b.HasOne("Gr8B.Models.CrmContactPerson", "ContactPersonRec")
                         .WithMany("CrmOpportunityTables")

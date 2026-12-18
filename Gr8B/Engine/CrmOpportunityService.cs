@@ -65,8 +65,8 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         var company = await _company.CodeAsync(ct);
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
         var errors = await ValidateAsync(company, input, null, ct);
-        if (!await _db.CrmOpportunityStageTables.AnyAsync(s => s.RecId == input.StageId && s.IsActive, ct))
-            errors[nameof(OpportunityInput.StageId)] = "Wybierz aktywny etap szansy.";
+        if (!await ActiveStageExistsAsync(company, input.StageId, ct))
+            errors[nameof(OpportunityInput.StageId)] = "Wybierz aktywny etap szansy bieżącej spółki.";
         if (errors.Count > 0) return OpportunityResult.Invalid(errors);
 
         var now = DateTime.UtcNow;
@@ -111,8 +111,8 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
         if (toStageId == opportunity.StageId)
             return OpportunityResult.Fail(OpportunityFailure.Invalid, nameof(OpportunityInput.StageId), "Szansa jest już na wybranym etapie.");
-        if (!await _db.CrmOpportunityStageTables.AnyAsync(s => s.RecId == toStageId && s.IsActive, ct))
-            return OpportunityResult.Fail(OpportunityFailure.Invalid, nameof(OpportunityInput.StageId), "Wybierz aktywny etap szansy.");
+        if (!await ActiveStageExistsAsync(company, toStageId, ct))
+            return OpportunityResult.Fail(OpportunityFailure.Invalid, nameof(OpportunityInput.StageId), "Wybierz aktywny etap szansy bieżącej spółki.");
 
         var now = DateTime.UtcNow;
         _db.Entry(opportunity).Property(o => o.Version).OriginalValue = version;
@@ -157,6 +157,10 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
     }
 
     private IQueryable<CrmOpportunityTable> Own(string company) => _db.CrmOpportunityTables.InCompany(company);
+
+    /// <summary>Etap ze słownika bieżącej spółki; etap innej spółki traktujemy jak nieistniejący.</summary>
+    private Task<bool> ActiveStageExistsAsync(string company, long stageId, CancellationToken ct)
+        => _db.CrmOpportunityStageTables.InCompany(company).AnyAsync(s => s.RecId == stageId && s.IsActive, ct);
 
     private static OpportunityResult NotFound() => OpportunityResult.Fail(OpportunityFailure.NotFound, string.Empty, "Nie znaleziono szansy.");
 
