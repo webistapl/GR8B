@@ -12,6 +12,12 @@ public class QuotationFormVM
 
     public uint Version { get; set; }
 
+    /// <summary>
+    /// Token jednej operacji utworzenia (US-007): nadaje go serwer przy otwarciu formularza i zachowuje przy ponowieniu
+    /// oraz przy poprawie błędów walidacji; nowy formularz dostaje nowy token.
+    /// </summary>
+    public Guid CreateToken { get; set; }
+
     /// <summary>Tylko do wyświetlenia (numer nadany przez serwer); nie jest wiązany z formularza.</summary>
     public string? QuotationId { get; set; }
 

@@ -15,6 +15,7 @@
     <div class="card-body">
         <form asp-action="Create">
             <div asp-validation-summary="All" class="text-danger"></div>
+            <input type="hidden" asp-for="CreateToken" />
 
             <div class="row">
                 <!-- Sekcja 1: Daty -->

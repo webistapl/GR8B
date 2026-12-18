@@ -106,18 +106,38 @@ namespace Gr8B.Controllers
                 CurrencyCode = await _context.CurrencyTables.Where(c => c.CurrencyCode == "PLN").Select(c => c.RecId).FirstOrDefaultAsync(),
                 PaymentTerms = await _context.PaymentTermsTables.Where(p => p.IsDefault == true).Select(p => (long?)p.RecId).FirstOrDefaultAsync(),
                 QuotationDate = DateTime.UtcNow.Date,
-                ValidUntilDate = DateTime.UtcNow.Date.AddDays(14) // domyślnie 2 tygodnie ważności
+                ValidUntilDate = DateTime.UtcNow.Date.AddDays(14), // domyślnie 2 tygodnie ważności
+                CreateToken = Guid.NewGuid() // jedna operacja utworzenia na otwarty formularz (US-007)
             };
             await PrepareDropdownsAsync(model);
             return View(model);
         }
 
         // POST: SalesQuotationTables/Create
+        // Ponowienie tego samego formularza (ten sam token) zwraca wcześniej utworzoną ofertę zamiast duplikatu (US-007).
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
+        public async Task<IActionResult> Create([Bind("CreateToken,QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
         {
             var dataAreaId = await _company.CodeAsync();
+            var accountId = _userContextService.RequireActor().AccountId;
+            if (input.CreateToken == Guid.Empty)
+            {
+                // Formularz bez tokenu (np. otwarty przed wdrożeniem): nowy token, a zapis wymaga świadomego ponowienia.
+                ModelState.AddModelError(string.Empty, "Formularz nie ma identyfikatora operacji. Sprawdź dane i zapisz ponownie.");
+                ModelState.Remove(nameof(QuotationFormVM.CreateToken));
+                input.CreateToken = Guid.NewGuid();
+                await PrepareDropdownsAsync(input);
+                return View(input);
+            }
+
+            var operations = new DocumentCreateOperations(_context);
+            var requestHash = CreateRequestHash(input);
+            // Udana operacja jest rozpoznawana przed walidacją i rezerwacją numeru: ponowienie nie zależy od zmian słowników.
+            var completed = await operations.FindAsync(dataAreaId, DocumentCreateOperations.SalesQuotation, accountId, input.CreateToken);
+            if (completed != null)
+                return await CompletedCreateAsync(completed, requestHash, input);
+
             await ValidateHeaderAsync(dataAreaId, input);
             var statusId = await ResolveDraftStatusAsync();
             if (!ModelState.IsValid)
@@ -127,30 +147,77 @@ namespace Gr8B.Controllers
             }
 
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-            // Numer nadaje serwer w numeracji spółki; użytkownik go nie podaje i nie edytuje.
-            var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", dataAreaId, employeeRecId);
-            var now = DateTime.UtcNow;
-            var quotation = new SalesQuotationTable
+            long quotationRecId;
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                DataAreaId = dataAreaId, QuotationId = quotationId, SalesQuotationStatus = statusId!.Value,
-                CreatedBy = employeeRecId, ModifiedBy = employeeRecId, CreatedDateTime = now, ModifiedDateTime = now
-            };
-            Apply(quotation, input);
-            _context.Add(quotation);
-            try
-            {
-                await _context.SaveChangesAsync();
+                // Zajęcie operacji przed numerem: równoległe żądanie z tym samym tokenem czeka tutaj i nie rezerwuje numeru.
+                var claim = await operations.TryClaimAsync(dataAreaId, DocumentCreateOperations.SalesQuotation, accountId, input.CreateToken, requestHash);
+                if (claim == null)
+                {
+                    await transaction.RollbackAsync();
+                    completed = await operations.FindAsync(dataAreaId, DocumentCreateOperations.SalesQuotation, accountId, input.CreateToken);
+                    if (completed != null)
+                        return await CompletedCreateAsync(completed, requestHash, input);
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać oferty. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(input);
+                    return View(input);
+                }
+
+                // Numer nadaje serwer w numeracji spółki; użytkownik go nie podaje i nie edytuje.
+                var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", dataAreaId, employeeRecId);
+                var now = DateTime.UtcNow;
+                var quotation = new SalesQuotationTable
+                {
+                    DataAreaId = dataAreaId, QuotationId = quotationId, SalesQuotationStatus = statusId!.Value,
+                    CreatedBy = employeeRecId, ModifiedBy = employeeRecId, CreatedDateTime = now, ModifiedDateTime = now
+                };
+                Apply(quotation, input);
+                _context.Add(quotation);
+                try
+                {
+                    await _context.SaveChangesAsync();
+                    await operations.CompleteAsync(claim.Value, quotation.RecId);
+                    await transaction.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    // Numer lub klucz obcy odrzucone przez bazę: wycofanie usuwa też zajęcie operacji, bez cichego sukcesu.
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać oferty. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(input);
+                    return View(input);
+                }
+                quotationRecId = quotation.RecId;
             }
-            catch (DbUpdateException)
-            {
-                // Numer lub klucz obcy odrzucone przez bazę (np. równoległy zapis): bez cichego sukcesu.
-                _context.ChangeTracker.Clear();
-                ModelState.AddModelError(string.Empty, "Nie udało się zapisać oferty. Sprawdź dane i ponów zapis.");
-                await PrepareDropdownsAsync(input);
-                return View(input);
-            }
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Details), new { id = quotationRecId });
         }
+
+        /// <summary>
+        /// Wynik zatwierdzonej operacji: ta sama treść zwraca odnośnik do tej samej oferty, inna treść to jawny konflikt.
+        /// Kontrola członkostwa spółki już się odbyła (filtr), a oferta jest czytana wyłącznie w bieżącej spółce.
+        /// </summary>
+        private async Task<IActionResult> CompletedCreateAsync(DocumentCreateOperation completed, string requestHash, QuotationFormVM input)
+        {
+            var quotation = completed.DocumentRecId == null ? null
+                : await (await OwnAsync()).AsNoTracking().Where(q => q.RecId == completed.DocumentRecId)
+                    .Select(q => new { q.RecId, q.QuotationId }).FirstOrDefaultAsync();
+            if (quotation != null && string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal))
+                return RedirectToAction(nameof(Details), new { id = quotation.RecId });
+
+            ModelState.AddModelError(string.Empty, quotation == null
+                ? "Ta operacja została już zakończona, ale jej oferta nie jest dostępna. Otwórz nowy formularz."
+                : $"Ten formularz utworzył już ofertę {quotation.QuotationId} z innymi danymi. Otwórz ofertę albo nowy formularz.");
+            await PrepareDropdownsAsync(input);
+            var conflict = View(input);
+            conflict.StatusCode = StatusCodes.Status409Conflict;
+            return conflict;
+        }
+
+        /// <summary>Treść żądania utworzenia w postaci znormalizowanej jak przy zapisie (daty bez czasu, uwagi po przycięciu).</summary>
+        private static string CreateRequestHash(QuotationFormVM input) => DocumentCreateOperations.Hash(
+            "v1", input.QuotationDate?.Date, input.ValidUntilDate?.Date, input.CustId, input.ProjectId, input.CurrencyCode,
+            input.PaymentTerms, input.DeliveryTermsId, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim());
 
         /// <summary>Status roboczy ustawia serwer: jedyny aktywny status domyślny; w przeciwnym razie błąd modelu.</summary>
         private async Task<long?> ResolveDraftStatusAsync()
