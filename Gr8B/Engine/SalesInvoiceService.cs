@@ -62,7 +62,7 @@ namespace Gr8B.Engine
 
                 // 2. Sprawdzenie czy faktura już istnieje
                 var existingInvoice = await _context.SalesInvoiceTables
-                    .FirstOrDefaultAsync(i => i.SalesOrderId == salesOrderId);
+                    .FirstOrDefaultAsync(i => i.DataAreaId == dataAreaId && i.SalesOrderId == salesOrderId);
 
                 if (existingInvoice != null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Invoice already exists for this sales order");
@@ -70,6 +70,7 @@ namespace Gr8B.Engine
                 // 3. Tworzenie nagłówka faktury
                 var invoice = new SalesInvoiceTable
                 {
+                    DataAreaId = dataAreaId,
                     InvoiceId = await _numberSequenceService.GetNextNumberAsync(NumberSequenceCode, dataAreaId, userId),
                     InvoiceDate = DateOnly.FromDateTime(DateTime.Today),
                     DueDate = DateOnly.FromDateTime(DateTime.Today.AddDays(30)),
@@ -78,6 +79,7 @@ namespace Gr8B.Engine
                     ExchangeRate = 1,
                     SalesOrderId = salesOrder.RecId,
                     CustId = (long)salesOrder.CustId,
+                    ProjectId = salesOrder.ProjId, // projekt faktury = projekt zamówienia (InvoiceSourceIntegrity)
                     NetAmount = 0,
                     TaxAmount = 0,
                     GrossAmount = 0,
@@ -98,6 +100,7 @@ namespace Gr8B.Engine
 
                     var invoiceLine = new SalesInvoiceLine
                     {
+                        DataAreaId = dataAreaId,
                         LineNumber = orderLine.LineNumber,
                         //LineTypeId = orderLine.Typ,
                         ItemId = orderLine.ItemId,
@@ -114,6 +117,7 @@ namespace Gr8B.Engine
                         GrossAmount = lineGrossAmount,
                         TaxGroupId = 1,//orderLine.TaxGroupId,
                         LineStatusId = (long)LineStatus.Open,
+                        SalesOrderId = salesOrder.RecId,
                         SalesOrderLineId = orderLine.RecId,
                         ProjectId = salesOrder.ProjId,
                         CreatedBy = userId,

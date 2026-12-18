@@ -186,6 +186,11 @@ public sealed class SalesOrderRevisionService : ISalesOrderRevisionService
             _db.ChangeTracker.Clear();
             return Fail(OrderActionOutcome.Conflict, "Zamówienie zostało zmienione przez inną osobę. Odśwież stronę i ponów operację.");
         }
+        catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+        {
+            _db.ChangeTracker.Clear();
+            return Fail(OrderActionOutcome.Invalid, "Zamówienie ma faktury robocze z innym klientem lub projektem niż przywracane warunki. Zmień najpierw faktury.");
+        }
         catch (DbUpdateException)
         {
             // Odrzucenie przez bazę (np. klucz obcy dziennika): bez częściowego zapisu i bez błędu 500.
