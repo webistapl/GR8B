@@ -38,6 +38,12 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CompanyMembership> CompanyMemberships { get; set; }
 
+    public virtual DbSet<OperationRightAssignment> OperationRightAssignments { get; set; }
+
+    public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }
+
+    public virtual DbSet<OperationRightChangeLog> OperationRightChangeLogs { get; set; }
+
     public virtual DbSet<DocumentCreateOperation> DocumentCreateOperations { get; set; }
 
     public virtual DbSet<ContractTypeDictionary> ContractTypeDictionaries { get; set; }
