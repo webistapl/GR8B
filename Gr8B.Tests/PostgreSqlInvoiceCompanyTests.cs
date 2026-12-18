@@ -581,8 +581,17 @@ public class PostgreSqlInvoiceCompanyTests
             Assert.Equal("Faktury z klientem innym niz klient zamowienia: 1; z projektem innym niz projekt zamowienia: 1; z projektem innego klienta: 1. "
                          + "Popraw te dane przed migracja InvoiceSourceConsistency.", pg.MessageText);
         }
+        // Odrzucona migracja nie jest zastosowana; stan zatrzymuje się na migracji tuż przed nią (inne gałęzie mogą
+        // dodać niezależne migracje między „previous” a odrzuconą).
         await using (var app = db.NewApp())
-            Assert.Equal(previous, (await app.Database.GetAppliedMigrationsAsync()).Last());
+        {
+            const string rejected = "20261218212905_InvoiceSourceConsistency";
+            var all = app.Database.GetMigrations().ToList();
+            var applied = (await app.Database.GetAppliedMigrationsAsync()).ToList();
+            Assert.DoesNotContain(rejected, applied);
+            Assert.Contains(previous, applied);
+            Assert.Equal(all[all.IndexOf(rejected) - 1], applied.Last());
+        }
 
         // Migracja niczego nie poprawiła sama; po ręcznej poprawie przechodzi.
         await Exec($"""UPDATE erp."SalesInvoiceTable" SET "CustId" = {w.F.Cust1}, "ProjectId" = {w.F.Proj1} WHERE "RecId" = {invoice}""");
