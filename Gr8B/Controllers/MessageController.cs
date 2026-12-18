@@ -15,7 +15,8 @@ namespace Gr8B.Controllers
         public ActionResult UnreadedMessages()
         {
             //var userId = User.Identity.GetUserId();
-            var count = 8;// MessageService.GetUnreadMessagesCount(userId);
+            var count = 8; // DEMO (US-036): stała wartość, brak powiązania z MessageService; nie używać jako danych.
+            // MessageService.GetUnreadMessagesCount(userId);
 
             return PartialView("_UnreadedMessages", count);
         }

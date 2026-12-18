@@ -1,11 +1,14 @@
-// Smoke test przeglądarkowy (TSK-067). Użycie: node smoke.js <katalog-hosta> <etykieta> <wyjście.json>
+// Smoke test przeglądarkowy (TSK-067, US-036). Użycie: node smoke.js <katalog-hosta> <etykieta> <wyjście.json>
+// Katalog hosta zawiera url.txt i credentials.txt (login, hasło). Przeglądarka: Microsoft Edge, albo ścieżka
+// z GR8B_SMOKE_BROWSER (np. Google Chrome), jeśli Edge nie jest zainstalowany. Host: SmokeHost (SQLite) albo
+// aplikacja uruchomiona na izolowanym PostgreSQL (wtedy ekrany ERP, w tym Home, działają naprawdę).
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 const [dir, label, out] = process.argv.slice(2);
 const base = fs.readFileSync(dir + '/url.txt', 'utf8').trim();
 const [user, pass] = fs.readFileSync(dir + '/credentials.txt', 'utf8').split('\n');
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await chromium.launch(process.env.GR8B_SMOKE_BROWSER ? { executablePath: process.env.GR8B_SMOKE_BROWSER, headless: true } : { channel: 'msedge', headless: true });
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   const res = { label, base, scenarios: {} };
@@ -51,19 +54,24 @@ const [user, pass] = fs.readFileSync(dir + '/credentials.txt', 'utf8').split('\n
     await page.fill('#createUserForm input[name=Email]', 'smoke-' + label + Date.now() + '@example.test');
     await page.fill('#createUserForm input[name=Password]', 'Sm0ke!' + Date.now());
     await page.fill('#createUserForm input[name=FirstName]', 'Smoke');
+    const role = await page.locator('#createUserForm select[name=Role] option').evaluateAll(o => (o.find(x => x.value) || {}).value);
+    if (role) await page.selectOption('#createUserForm select[name=Role]', role);
     const [resp] = await Promise.all([
       page.waitForResponse(r => r.url().includes('/User/AjaxCreate')),
       page.click('#createUserForm button[type=submit]')]);
     log().notes.push('AjaxCreate status=' + resp.status() + ', nagłówek CSRF wysłany=' + !!resp.request().headers()['requestverificationtoken']);
     await page.waitForTimeout(800);
-    log().notes.push('toast=' + (await page.locator('.toastify').allInnerTexts()).join('|').slice(0, 80) + ', modal zamknięty=' + !(await page.locator('#createUserModal.show').count()));
+    const toasts = await page.locator('.toastify').allInnerTexts();
+    log().notes.push('liczba toastów=' + toasts.length + ' [' + toasts.join('|').slice(0, 80) + '], modal zamknięty=' + !(await page.locator('#createUserModal.show').count()));
     // negatywny: żądanie bez tokenu
     const bad = (await page.request.post(base + '/User/AjaxCreate', { data: {} })).status();
     log().notes.push('POST bez tokenu status=' + bad);
   });
   await step('5-home-dashboard', async () => {
     await page.goto(base + '/Home', { waitUntil: 'networkidle' });
-    log().notes.push('Chart=' + (await page.evaluate(() => typeof window.Chart)) + ', bootstrap=' + (await page.evaluate(() => typeof window.bootstrap)) + ', sidebar=' + (await page.locator('#accordionSidebar').count()));
+    await page.waitForTimeout(800);
+    log().notes.push('status strony=' + (await page.title()) + ', Chart=' + (await page.evaluate(() => typeof window.Chart)) + ', bootstrap=' + (await page.evaluate(() => typeof window.bootstrap)) + ', sidebar=' + (await page.locator('#accordionSidebar').count())
+      + ', wykresy zainicjowane=' + (await page.evaluate(() => ['myPieChart', 'myAreaChart'].map(id => !!(window.Chart && Chart.getChart(id))).join('/'))));
   });
   fs.writeFileSync(out, JSON.stringify(res, null, 2));
   await browser.close();

@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Gr8B.Models;
 using Gr8B.ViewModels;
 
@@ -14,7 +14,8 @@ namespace Gr8B.Mapping
             CreateMap<CustTable, CustTableVM>()
                 .ForMember(dest => dest.CustomerType, opt => opt.MapFrom(src => src.CustomerType ?? new CustomerTypeTable()));
 
-            CreateMap<SalesOrderVM, SalesOrder>();
+            CreateMap<SalesOrderVM, SalesOrder>()
+                .ForMember(d => d.DataAreaId, o => o.Ignore());
             //.ForMember(dest => dest.CustomerType, opt => opt.Ignore()); // Ignorowanie nawigacji
 
             CreateMap<SalesOrder, SalesOrderVM>();
@@ -38,6 +39,7 @@ namespace Gr8B.Mapping
             // Mapowanie odwrotne
             // Autor i czas utworzenia/modyfikacji nigdy nie pochodzą z formularza; ustala je kontroler z kontraktu wykonawcy.
             CreateMap<ProjTableVM, ProjTable>()
+            .ForMember(d => d.ProjId, o => o.Ignore()) // numer nadaje serwer (PRJ w spółce); formularz go nie zmienia
             .ForMember(d => d.DataAreaId, o => o.Ignore())
                 .ForMember(d => d.CreatedBy, o => o.Ignore())
                 .ForMember(d => d.CreatedDate, o => o.Ignore())
