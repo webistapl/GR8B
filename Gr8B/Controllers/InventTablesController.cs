@@ -71,306 +71,136 @@ namespace Gr8B.Controllers
 
             return View(items);
         }
-        /*
-
-        // GET: InventTables/Details/5
-        public async Task<IActionResult> Details(string id)
-        {
-            if (id == null) return NotFound();
-
-            var invent = await _context.InventTables
-                .Include(i => i.UnitId)
-                .Include(i => i.VendorId)
-                .Include(i => i.CurrencyId)
-                .Include(i => i.InventGroupId)
-                .Include(i => i.InventType)
-                .Include(i => i.SalesOrderLines)
-                    .ThenInclude(sol => sol.SalesOrder) // 👈 Dodajemy relację
-                .FirstOrDefaultAsync(i => i.ItemId == id);
-
-            if (invent == null) return NotFound();
-
-            var vm = new InventCreateVM
-            {
-                Invent = _mapper.Map<InventTableVM>(invent)
-            };
-
-            return View(vm);
-        }*/
+        private ItemCardService Items => new(_context, _userContext);
 
         public async Task<IActionResult> Details(long id)
         {
-            if (id == null) return NotFound();
-
-            var invent = await _context.InventTables//.FirstOrDefaultAsync(i => i.RecId == id);
-            /*
-                .Include(i => i.UnitId)
-                .Include(i => i.VendorId)
-                .Include(i => i.CurrencyId)
-                .Include(i => i.InventGroupId)
-                .Include(i => i.InventTypeId)*/
-                .Include(i => i.SalesOrderLines)
-                    .ThenInclude(sol => sol.SalesOrder) // 👈 Dodajemy relację
-                .FirstOrDefaultAsync(i => i.RecId == id);
-
-            if (invent == null) return NotFound();
-
-            //var vm = new InventCreateVM
-            // {
-            var Invent = _mapper.Map<InventTableVM>(invent);
-            //};
-
-            return View(Invent);
+            var vm = await _context.InventTables.AsNoTracking().Where(i => i.RecId == id).Select(i => new InventTableVM
+            {
+                RecId = i.RecId, Version = i.Version, ItemId = i.ItemId, ItemName = i.ItemName, Ean = i.Ean,
+                ItemKind = i.ItemKind, FulfillmentMethod = i.FulfillmentMethod,
+                Length = i.Length, Width = i.Width, Height = i.Height, Weight = i.Weight, PackQty = i.PackQty, PalletQty = i.PalletQty,
+                Price = i.Price, CurrencyId = i.CurrencyId, VendorId = i.VendorId, InventGroupId = i.InventGroupId,
+                InventTypeId = i.InventTypeId, UnitId = i.UnitId, IsActive = i.IsActive,
+                UnitCode = _context.UnitTables.Where(u => u.RecId == i.UnitId).Select(u => u.UnitId).FirstOrDefault(),
+                CurrencyCode = _context.CurrencyTables.Where(c => c.RecId == i.CurrencyId).Select(c => c.CurrencyCode).FirstOrDefault(),
+                GroupName = _context.InventGroupTables.Where(g => g.RecId == i.InventGroupId).Select(g => g.InventGroupName).FirstOrDefault(),
+                TypeName = i.InventType.TypeName,
+                VendorName = _context.VendTables.Where(v => v.RecId == i.VendorId).Select(v => v.VendName).FirstOrDefault(),
+            }).FirstOrDefaultAsync();
+            if (vm == null) return NotFound();
+            vm.IsUsed = await Items.IsUsedAsync(id);
+            vm.SalesOrderLines = await _context.SalesOrderLines.AsNoTracking().Include(l => l.SalesOrder)
+                .Where(l => l.ItemId == id).ToListAsync();
+            if (TempData?["ItemMessage"] is string message) ViewBag.ItemMessage = message;
+            return View(vm);
         }
-
 
         // GET: InventTables/Create
         [HttpGet]
-        public IActionResult Create()
+        public async Task<IActionResult> Create()
         {
-            var model = new InventCreateVM
-            {
-                Invent = new InventTableVM(),
-
-                VendorList = _context.VendTables
-                    .Select(v => new SelectListItem { Value = v.RecId.ToString(), Text = v.VendName })
-                    .ToList(),
-
-                CurrencyList = _context.CurrencyTables
-                    .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyCode })
-                    .ToList(),
-
-                GroupList = _context.InventGroupTables
-                    .Select(g => new SelectListItem { Value = g.RecId.ToString(), Text = g.InventGroupName })
-                    .ToList(),
-
-                TypeList = _context.InventTypeTables
-                    .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName })
-                    .ToList(),
-
-                UnitList = _context.UnitTables
-                    .Select(u => new SelectListItem { Value = u.RecId.ToString(), Text = u.UnitId })
-                    .ToList()
-            };
-
+            var model = new InventCreateVM { Invent = new InventTableVM() };
+            await FillListsAsync(model);
             return View(model);
         }
-
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(InventCreateVM model)
         {
-            // Ponowne załadowanie list, gdy model jest nieprawidłowy
-            model.VendorList = _context.VendTables
-                .Select(v => new SelectListItem { Value = v.RecId.ToString(), Text = v.VendName })
-                .ToList();
-
-            model.CurrencyList = _context.CurrencyTables
-                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyCode })
-                .ToList();
-
-            model.GroupList = _context.InventGroupTables
-                .Select(g => new SelectListItem { Value = g.RecId.ToString(), Text = g.InventGroupName })
-                .ToList();
-
-            model.TypeList = _context.InventTypeTables
-                .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName })
-                .ToList();
-
-            model.UnitList = _context.UnitTables
-                .Select(u => new SelectListItem { Value = u.RecId.ToString(), Text = u.UnitId })
-                .ToList();
-
-            if (!ModelState.IsValid)
+            if (ModelState.IsValid)
             {
-                // Jeśli model nieprawidłowy, wracamy do widoku z komunikatami
-                return View(model);
+                var result = await Items.CreateAsync(model.Invent);
+                if (result.Succeeded) return RedirectToAction(nameof(Details), new { id = result.RecId });
+                AddErrors(result);
             }
-
-            // Autor to pracownik powiązany z kontem; bez powiązania zapis jest odrzucany (403), bez wartości zastępczej.
-            var employeeRecId = await _userContext.RequireEmployeeRecIdAsync();
-
-            // Mapowanie z VM do modelu domenowego
-            var entity = new InventTable
-            {
-                ItemId = model.Invent.ItemId,
-                ItemName = model.Invent.ItemName,
-                Ean = model.Invent.Ean,
-                Length = model.Invent.Length,
-                Width = model.Invent.Width,
-                Height = model.Invent.Height,
-                Weight = model.Invent.Weight,
-                PackQty = model.Invent.PackQty,
-                PalletQty = model.Invent.PalletQty,
-                Price = model.Invent.Price,
-                CurrencyId = model.Invent.CurrencyId,
-                VendorId = model.Invent.VendorId,
-                InventGroupId = model.Invent.InventGroupId,
-                InventTypeId = model.Invent.InventTypeId,
-                UnitId = model.Invent.UnitId,
-                IsActive = model.Invent.IsActive,
-                CreatedBy = employeeRecId,
-                CreatedDateTime = DateTime.UtcNow
-            };
-
-            _context.InventTables.Add(entity);
-            _context.SaveChanges();
-
-            return RedirectToAction(nameof(Index));
+            await FillListsAsync(model);
+            return View(model);
         }
 
         // GET: InventTables/Edit/5
         [HttpGet]
-        public IActionResult Edit(long id)
+        public async Task<IActionResult> Edit(long id)
         {
-            var invent = _context.InventTables.FirstOrDefault(i => i.RecId == id);
-            if (invent == null)
-            {
-                return NotFound();
-            }
-
+            var invent = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == id);
+            if (invent == null) return NotFound();
             var model = new InventCreateVM
             {
                 Invent = new InventTableVM
                 {
-                    RecId = invent.RecId,
-                    ItemId = invent.ItemId,
-                    ItemName = invent.ItemName,
-                    Ean = invent.Ean,
-                    Length = invent.Length,
-                    Width = invent.Width,
-                    Height = invent.Height,
-                    Weight = invent.Weight,
-                    PackQty = invent.PackQty,
-                    PalletQty = invent.PalletQty,
-                    Price = invent.Price,
-                    CurrencyId = invent.CurrencyId,
-                    VendorId = invent.VendorId,
-                    InventGroupId = invent.InventGroupId,
-                    InventTypeId = invent.InventTypeId,
-                    UnitId = invent.UnitId,
-                    IsActive = invent.IsActive
-                },
-                VendorList = _context.VendTables
-                    .Select(v => new SelectListItem { Value = v.RecId.ToString(), Text = v.VendAlias })
-                    .ToList(),
-                CurrencyList = _context.CurrencyTables
-                    .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyCode })
-                    .ToList(),
-                GroupList = _context.InventGroupTables
-                    .Select(g => new SelectListItem { Value = g.RecId.ToString(), Text = g.InventGroupAlias })
-                    .ToList(),
-                TypeList = _context.InventTypeTables
-                    .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeCode })
-                    .ToList(),
-                UnitList = _context.UnitTables
-                    .Select(u => new SelectListItem { Value = u.RecId.ToString(), Text = u.UnitId })
-                    .ToList()
+                    RecId = invent.RecId, Version = invent.Version, ItemId = invent.ItemId, ItemName = invent.ItemName, Ean = invent.Ean,
+                    ItemKind = invent.ItemKind, FulfillmentMethod = invent.FulfillmentMethod,
+                    Length = invent.Length, Width = invent.Width, Height = invent.Height, Weight = invent.Weight,
+                    PackQty = invent.PackQty, PalletQty = invent.PalletQty, Price = invent.Price, CurrencyId = invent.CurrencyId,
+                    VendorId = invent.VendorId, InventGroupId = invent.InventGroupId, InventTypeId = invent.InventTypeId,
+                    UnitId = invent.UnitId, IsActive = invent.IsActive
+                }
             };
-
+            await FillListsAsync(model);
             return View(model);
         }
 
-
-
-        // POST: InventTables/Edit/5
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(InventCreateVM model)
         {
-            if (!ModelState.IsValid)
+            if (ModelState.IsValid)
             {
-                // Jeżeli model jest niepoprawny, załaduj listy rozwijane ponownie
-                model.VendorList = _context.VendTables
-                    .Select(v => new SelectListItem { Value = v.RecId.ToString(), Text = v.VendName })
-                    .ToList();
-
-                model.CurrencyList = _context.CurrencyTables
-                    .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyCode })
-                    .ToList();
-
-                model.GroupList = _context.InventGroupTables
-                    .Select(g => new SelectListItem { Value = g.RecId.ToString(), Text = g.InventGroupAlias })
-                    .ToList();
-
-                model.TypeList = _context.InventTypeTables
-                    .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeCode })
-                    .ToList();
-
-                model.UnitList = _context.UnitTables
-                    .Select(u => new SelectListItem { Value = u.RecId.ToString(), Text = u.UnitId })
-                    .ToList();
-
-                return View(model);
+                var result = await Items.UpdateAsync(model.Invent);
+                if (result.NotFound) return NotFound();
+                if (result.Succeeded) return RedirectToAction(nameof(Details), new { id = result.RecId });
+                AddErrors(result);
             }
-
-            var entity = _context.InventTables.FirstOrDefault(i => i.RecId == model.Invent.RecId);
-            if (entity == null)
-            {
-                return NotFound();
-            }
-
-            // Aktualizacja pól
-            entity.ItemId = model.Invent.ItemId;
-            entity.ItemName = model.Invent.ItemName;
-            entity.Ean = model.Invent.Ean;
-            entity.Length = model.Invent.Length;
-            entity.Width = model.Invent.Width;
-            entity.Height = model.Invent.Height;
-            entity.Weight = model.Invent.Weight;
-            entity.PackQty = model.Invent.PackQty;
-            entity.PalletQty = model.Invent.PalletQty;
-            entity.Price = model.Invent.Price;
-            entity.CurrencyId = model.Invent.CurrencyId;
-            entity.VendorId = model.Invent.VendorId;
-            entity.InventGroupId = model.Invent.InventGroupId;
-            entity.InventTypeId = model.Invent.InventTypeId;
-            entity.UnitId = model.Invent.UnitId;
-            entity.IsActive = model.Invent.IsActive;
-            entity.ModifiedBy = await _userContext.RequireEmployeeRecIdAsync();
-            entity.ModifiedDateTime = DateTime.UtcNow;
-
-            _context.SaveChanges();
-
-            return RedirectToAction("Index");
+            await FillListsAsync(model);
+            return View(model);
         }
-
 
         // GET: InventTables/Delete/5
         public async Task<IActionResult> Delete(long? id)
         {
-            if (id == null)
-            {
-                return NotFound();
-            }
-
-            var inventTable = await _context.InventTables
-                .Include(i => i.InventType)
-                .FirstOrDefaultAsync(m => m.RecId == id);
-            if (inventTable == null)
-            {
-                return NotFound();
-            }
-
+            if (id == null) return NotFound();
+            var inventTable = await _context.InventTables.AsNoTracking().Include(i => i.InventType).FirstOrDefaultAsync(m => m.RecId == id);
+            if (inventTable == null) return NotFound();
+            ViewBag.IsUsed = await Items.IsUsedAsync(inventTable.RecId);
             return View(inventTable);
         }
 
-        // POST: InventTables/Delete/5
+        // POST: InventTables/Delete/5 — tylko nieużyta kartoteka; użytą trzeba wycofać (TSK-015/TSK-016).
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(long id)
+        public async Task<IActionResult> DeleteConfirmed(long id, uint version)
         {
-            var inventTable = await _context.InventTables.FindAsync(id);
-            if (inventTable != null)
-            {
-                _context.InventTables.Remove(inventTable);
-            }
+            var result = await Items.DeleteAsync(id, version);
+            if (result.NotFound) return NotFound();
+            if (result.Succeeded) return RedirectToAction(nameof(Index));
+            if (TempData != null) TempData["ItemMessage"] = string.Join(" ", result.Errors.Values);
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
-            await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Index));
+        private void AddErrors(ItemResult result)
+        {
+            foreach (var (field, message) in result.Errors)
+                ModelState.AddModelError(string.IsNullOrEmpty(field) ? string.Empty : "Invent." + field, message);
+        }
+
+        /// <summary>Listy wyboru: aktywne pozycje słowników oraz wartość już zapisana w kartotece; brak słownika jest komunikatem.</summary>
+        private async Task FillListsAsync(InventCreateVM model)
+        {
+            var m = model.Invent ??= new InventTableVM();
+            model.VendorList = await _context.VendTables.AsNoTracking().OrderBy(v => v.VendName)
+                .Select(v => new SelectListItem { Value = v.RecId.ToString(), Text = v.VendAlias + " - " + v.VendName }).ToListAsync();
+            model.CurrencyList = await _context.CurrencyTables.AsNoTracking().Where(c => c.IsActive || c.RecId == m.CurrencyId).OrderBy(c => c.CurrencyCode)
+                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CurrencyCode }).ToListAsync();
+            model.GroupList = await _context.InventGroupTables.AsNoTracking().Where(g => g.IsActive || g.RecId == m.InventGroupId).OrderBy(g => g.InventGroupName)
+                .Select(g => new SelectListItem { Value = g.RecId.ToString(), Text = g.InventGroupName }).ToListAsync();
+            model.TypeList = await _context.InventTypeTables.AsNoTracking().Where(t => t.IsActive || t.RecId == m.InventTypeId).OrderBy(t => t.TypeName)
+                .Select(t => new SelectListItem { Value = t.RecId.ToString(), Text = t.TypeName }).ToListAsync();
+            model.UnitList = await _context.UnitTables.AsNoTracking().Where(u => u.IsActive || u.RecId == m.UnitId).OrderBy(u => u.UnitId)
+                .Select(u => new SelectListItem { Value = u.RecId.ToString(), Text = u.UnitId }).ToListAsync();
+            model.KindList = ItemKinds.All.Select(k => new SelectListItem(ItemKinds.Label(k), k)).ToList();
+            model.FulfillmentList = FulfillmentMethods.All.Select(f => new SelectListItem(FulfillmentMethods.Label(f), f)).ToList();
+            model.MissingDictionaries = await Items.MissingDictionariesAsync();
         }
 
         private bool InventTableExists(long id)

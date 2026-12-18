@@ -1907,14 +1907,18 @@ namespace Gr8B.Data.Migrations.App
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.Property<long>("CurrencyId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(11L);
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Ean")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("EAN");
+
+                    b.Property<string>("FulfillmentMethod")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<double?>("Height")
                         .HasColumnType("double precision");
@@ -1923,9 +1927,7 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     b.Property<long>("InventTypeId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(1L);
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -1936,6 +1938,12 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ItemKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("ItemName")
                         .HasMaxLength(255)
@@ -1964,8 +1972,14 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long>("UnitId")
                         .HasColumnType("bigint");
 
-                    b.Property<long>("VendorId")
+                    b.Property<long?>("VendorId")
                         .HasColumnType("bigint");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<double?>("Weight")
                         .HasColumnType("double precision");
@@ -1977,6 +1991,8 @@ namespace Gr8B.Data.Migrations.App
                         .HasName("PK_ProductTable");
 
                     b.HasIndex("InventTypeId");
+
+                    b.HasIndex("UnitId");
 
                     b.HasIndex(new[] { "CurrencyId" }, "IDX_InventTable_Currency");
 
@@ -1994,7 +2010,14 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex(new[] { "ItemId" }, "UQ_ItemId")
                         .IsUnique();
 
-                    b.ToTable("InventTable", "erp");
+                    b.ToTable("InventTable", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventTable_FulfillmentMethod", "\"FulfillmentMethod\" IN ('PURCHASE', 'PRODUCTION', 'OWN_WORK')");
+
+                            t.HasCheckConstraint("CK_InventTable_ItemId", "length(btrim(\"ItemId\")) > 0");
+
+                            t.HasCheckConstraint("CK_InventTable_ItemKind", "\"ItemKind\" IN ('GOODS', 'SERVICE')");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.InventTypeTable", b =>
@@ -7032,11 +7055,38 @@ namespace Gr8B.Data.Migrations.App
 
             modelBuilder.Entity("Gr8B.Models.InventTable", b =>
                 {
+                    b.HasOne("Gr8B.Models.CurrencyTable", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_InventTable_Currency");
+
+                    b.HasOne("Gr8B.Models.InventGroupTable", null)
+                        .WithMany()
+                        .HasForeignKey("InventGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_InventTable_InventGroup");
+
                     b.HasOne("Gr8B.Models.InventTypeTable", "InventType")
                         .WithMany("InventTables")
                         .HasForeignKey("InventTypeId")
                         .IsRequired()
                         .HasConstraintName("FK_InventTable_InventType");
+
+                    b.HasOne("Gr8B.Models.UnitTable", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_InventTable_Unit");
+
+                    b.HasOne("Gr8B.Models.VendTable", null)
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_InventTable_Vendor");
 
                     b.Navigation("InventType");
                 });

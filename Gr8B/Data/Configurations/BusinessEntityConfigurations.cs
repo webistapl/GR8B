@@ -827,7 +827,26 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         .HasName("PK_ProductTable")
         ;
 
-        entity.ToTable("InventTable");
+        entity.ToTable("InventTable", tb =>
+        {
+            // TSK-015: rodzaj (towar/usługa) i sposób realizacji (zakup/produkcja/praca własna) to dwa niezależne kody.
+            tb.HasCheckConstraint("CK_InventTable_ItemKind", "\"ItemKind\" IN ('GOODS', 'SERVICE')");
+            tb.HasCheckConstraint("CK_InventTable_FulfillmentMethod", "\"FulfillmentMethod\" IN ('PURCHASE', 'PRODUCTION', 'OWN_WORK')");
+            tb.HasCheckConstraint("CK_InventTable_ItemId", "length(btrim(\"ItemId\")) > 0");
+        });
+        entity.Property(e => e.ItemKind).HasMaxLength(16).IsUnicode(false).IsRequired();
+        entity.Property(e => e.FulfillmentMethod).HasMaxLength(16).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+
+        // TSK-015: słowniki kartoteki są wskazywane kluczem obcym; bez domyślnych RecId (np. waluta 11, typ 1).
+        entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.UnitId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Unit");
+        entity.HasOne<CurrencyTable>().WithMany().HasForeignKey(e => e.CurrencyId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Currency");
+        entity.HasOne<InventGroupTable>().WithMany().HasForeignKey(e => e.InventGroupId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_InventGroup");
+        entity.HasOne<VendTable>().WithMany().HasForeignKey(e => e.VendorId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Vendor");
 
         entity.HasIndex(e => e.CurrencyId, "IDX_InventTable_Currency");
 
@@ -848,11 +867,9 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
-        entity.Property(e => e.CurrencyId).HasDefaultValue(11L);
         entity.Property(e => e.Ean)
         .HasMaxLength(50)
         .HasColumnName("EAN");
-        entity.Property(e => e.InventTypeId).HasDefaultValue(1L);
         entity.Property(e => e.IsActive).HasDefaultValue(true);
         entity.Property(e => e.ItemId).HasMaxLength(50);
         entity.Property(e => e.ItemName).HasMaxLength(255);

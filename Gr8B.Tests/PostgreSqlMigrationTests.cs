@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(23, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(24, (await app.Database.GetAppliedMigrationsAsync()).Count());
         Assert.False(auth.Database.HasPendingModelChanges());
         Assert.False(app.Database.HasPendingModelChanges());
 
@@ -118,6 +118,7 @@ public class PostgreSqlMigrationTests
         var controller = new InventTablesController(app, null!, null!, userContext);
         var created = await controller.Create(new InventCreateVM { Invent = new InventTableVM {
             ItemId = "TSK8-ITEM", ItemName = "Probe", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
+            ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase,
             VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1.2345m } });
         Assert.IsType<RedirectToActionResult>(created);
         app.ChangeTracker.Clear();

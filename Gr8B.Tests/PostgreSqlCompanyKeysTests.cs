@@ -387,7 +387,8 @@ public class PostgreSqlCompanyKeysTests
                 app.AddRange(currency, unit, vendor, group, type);
                 await app.SaveChangesAsync();
                 var item = new InventTable { ItemId = "LNE-1", ItemName = "Line item", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
-                    VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1m };
+                    VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1m,
+                    ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase };
                 app.Add(item);
                 await app.SaveChangesAsync();
                 _itemFixtures = (item.RecId, unit.RecId);

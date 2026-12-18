@@ -1,4 +1,4 @@
-﻿@model Gr8B.Models.InventTable
+@model Gr8B.Models.InventTable
 
 @{
     ViewData["Title"] = "Delete";
@@ -133,8 +133,13 @@
         </dd>
     </dl>
     
+    @if (ViewBag.IsUsed == true)
+    {
+        <div class="alert alert-warning" data-item-used>Kartoteka jest użyta w dokumentach. Historia pozostaje: wycofaj ją (dezaktywuj) zamiast usuwać.</div>
+    }
     <form asp-action="Delete">
         <input type="hidden" asp-for="RecId" />
+        <input type="hidden" name="version" value="@Model.Version" />
         <input type="submit" value="Delete" class="btn btn-danger" /> |
         <a asp-action="Index">Back to List</a>
     </form>
