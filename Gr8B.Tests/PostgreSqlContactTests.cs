@@ -23,7 +23,7 @@ public class PostgreSqlContactTests
 
         var foreign = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddContactAsync("DEV2", f.Cust1, "Obcy"));
         Assert.Equal("FK_CrmContactPerson_CustTable", ((PostgresException)foreign.InnerException!).ConstraintName);
-        var missing = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddContactAsync("DEV1", 0, "Brak"));
+        var missing = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddContactAsync("DEV1", 987654321, "Brak"));
         Assert.Equal("23503", ((PostgresException)missing.InnerException!).SqlState);
         var company = await Assert.ThrowsAsync<DbUpdateException>(() => db.AddContactAsync("NOPE", f.Cust1, "Spolka"));
         Assert.Equal("23503", ((PostgresException)company.InnerException!).SqlState);

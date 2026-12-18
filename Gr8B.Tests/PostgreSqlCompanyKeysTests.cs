@@ -163,7 +163,10 @@ public class PostgreSqlCompanyKeysTests
 
         var own2 = await db.AddProjectAsync("DEV2", "OWN-3", f.Cust2);
         await using var app = db.NewApp();
-        ProjTablesController In(string company) => new(app, new NumberSequenceService(app), null!, null!, new FixedCompanyContext(company));
+        // Utworzenie wymaga konta wykonawcy (operacja US-007 jest przypisana do konta); odmowa walidacji nie zapisuje niczego.
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), await db.AddEmployeeAsync());
+        ProjTablesController In(string company) => new(app, new NumberSequenceService(app), null!, userContext, new FixedCompanyContext(company));
 
         // Lookup: formularz i wyszukiwarka spółki DEV2 nie pokazują klienta DEV1 (ani jego nazwy), DEV1 widzi własnego.
         var create2 = Assert.IsType<ViewResult>(await In("DEV2").Create());
@@ -176,7 +179,7 @@ public class PostgreSqlCompanyKeysTests
 
         // Aplikacja: podstawienie CustId klienta DEV1 w spółce DEV2 jest odrzucone przed zapisem (Create i Edit).
         var createController = In("DEV2");
-        var posted = new Gr8B.ViewModels.ProjTableVM { ProjName = "Podstawiony", CustId = f.Cust1, IsActive = true };
+        var posted = new Gr8B.ViewModels.ProjTableVM { CreateToken = Guid.NewGuid(), ProjName = "Podstawiony", CustId = f.Cust1, IsActive = true };
         var createResult = Assert.IsType<ViewResult>(await createController.Create(posted));
         Assert.False(createController.ModelState.IsValid);
         Assert.Contains(nameof(Gr8B.ViewModels.ProjTableVM.CustId), createController.ModelState.Keys);
@@ -240,6 +243,10 @@ public class PostgreSqlCompanyKeysTests
         }
 
         public long Currency => _currency;
+
+        public long Priority => _priority;
+
+        public string ConnectionString => _connection;
 
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
@@ -375,6 +382,38 @@ public class PostgreSqlCompanyKeysTests
                 _itemFixtures = (item.RecId, unit.RecId);
             }
         }
+        public long OrderStatus { get; private set; }
+        public long OrderType { get; private set; }
+
+        /// <summary>Zamówienie sprzedaży spółki (klient i projekt tej samej spółki wymuszają złożone FK).</summary>
+        public async Task<long> AddOrderAsync(string dataAreaId, string number, long? custId, long? projectId, long salesRepId)
+        {
+            await using var app = NewApp();
+            await EnsureOrderFixturesAsync(app);
+            var order = new SalesOrder { DataAreaId = dataAreaId, SalesOrderId = number, CustId = custId, ProjId = projectId, SalesOrderStatus = OrderStatus,
+                OrderTypeId = OrderType, SalesRepId = salesRepId, CreatedDate = DateTime.UtcNow };
+            app.SalesOrders.Add(order);
+            await app.SaveChangesAsync();
+            return order.RecId;
+        }
+
+        public async Task EnsureOrderFixturesAsync(AppDbContext? app = null)
+        {
+            if (OrderStatus != 0) return;
+            await using var own = app == null ? NewApp() : null;
+            var ctx = app ?? own!;
+            var status = new SalesOrderStatus { StatusId = 1, StatusCode = "OPEN", StatusName = "Open", IsActive = true, IsDefault = true };
+            var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
+            ctx.AddRange(status, type);
+            // Numerator zamówień w każdej istniejącej spółce: numer nowego zamówienia nadaje serwer (US-007, TSK-013).
+            foreach (var company in await ctx.Companies.Select(c => c.DataAreaId).ToListAsync())
+                if (!await ctx.NumberSequences.AnyAsync(n => n.DataAreaId == company && n.Code == Gr8B.Controllers.SalesOrdersController.NumberSequenceCode))
+                    ctx.NumberSequences.Add(new NumberSequence { DataAreaId = company, Code = Gr8B.Controllers.SalesOrdersController.NumberSequenceCode,
+                        Format = "SO-{###}", NextNumber = 1, ResetAnnually = false, LastReset = DateTime.UtcNow, CreatedDateTime = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+            (OrderStatus, OrderType) = (status.RecId, type.RecId);
+        }
+
         public async Task<long> AddEmployeeAsync()
         {
             await using var app = NewApp();

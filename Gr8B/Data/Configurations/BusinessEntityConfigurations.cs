@@ -185,33 +185,57 @@ internal sealed class CrmActivityTableConfiguration : IEntityTypeConfiguration<C
     {
         entity.HasKey(e => e.RecId).HasName("PK__CrmActiv__360414DFDE62AD2B");
 
-        entity.ToTable("CrmActivityTable");
+        entity.ToTable("CrmActivityTable", tb =>
+        {
+            tb.HasCheckConstraint("CK_CrmActivity_Status", "\"Status\" IN ('Planned', 'InProgress', 'Done', 'Cancelled')");
+            // Stany końcowe zapisują datę i autora; anulowanie wymaga niepustego powodu, stany otwarte nie mają danych zamknięcia.
+            tb.HasCheckConstraint("CK_CrmActivity_Closure",
+                "(\"Status\" IN ('Planned', 'InProgress') AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) " +
+                "OR (\"Status\" = 'Done' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) " +
+                "OR (\"Status\" = 'Cancelled' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+        });
+
+        entity.HasIndex(e => new { e.DataAreaId, e.Status, e.OwnerId, e.ActivityDate }, "IX_CrmActivity_Company_Status_Owner_Date");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.CreatedByAccountId).HasMaxLength(450);
         entity.Property(e => e.ModifiedByAccountId).HasMaxLength(450);
         entity.Property(e => e.Subject).HasMaxLength(200);
+        entity.Property(e => e.Status).HasMaxLength(16).IsUnicode(false).HasDefaultValue(ActivityStatus.Planned);
+        entity.Property(e => e.CloseReason).HasMaxLength(500);
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmActivity_Company");
 
         entity.HasOne(d => d.ActivityType).WithMany(p => p.CrmActivityTables)
         .HasForeignKey(d => d.ActivityTypeId)
-        .OnDelete(DeleteBehavior.ClientSetNull)
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK__CrmActivi__Activ__0CC5D56F");
 
+        // Klient, kontakt klienta i szansa należą do tej samej spółki co aktywność; kontakt obcego klienta odrzuca baza.
+        entity.HasOne(d => d.Cust).WithMany(p => p.CrmActivityTables)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmActivity_CustTable");
+
         entity.HasOne(d => d.ContactPersonRec).WithMany(p => p.CrmActivityTables)
-        .HasForeignKey(d => d.ContactPersonRecId)
-        .OnDelete(DeleteBehavior.SetNull)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId, d.ContactPersonRecId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.CustAccount, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_CrmActivity_ContactPerson");
 
-        entity.HasOne(d => d.Cust).WithMany(p => p.CrmActivityTables)
-        .HasForeignKey(d => d.CustId)
-        .OnDelete(DeleteBehavior.ClientSetNull)
-        .HasConstraintName("FK__CrmActivi__CustI__0BD1B136");
+        entity.HasOne(d => d.Opportunity).WithMany(p => p.Activities)
+        .HasForeignKey(d => new { d.DataAreaId, d.OpportunityId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmActivity_Opportunity");
 
         entity.HasOne(d => d.Owner).WithMany(p => p.CrmActivityTables)
         .HasForeignKey(d => d.OwnerId)
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK__CrmActivi__Owner__0DB9F9A8");
-        entity.HasKey(e => e.RecId);
-        entity.Ignore(e => e.Owner);
     }
 }
 
@@ -240,6 +264,8 @@ internal sealed class CrmContactPersonConfiguration : IEntityTypeConfiguration<C
         entity.ToTable("CrmContactPerson");
 
         entity.HasIndex(e => e.CustAccount, "IX_CrmContactPerson_CustAccount");
+        // Cel złożonego FK szansy: kontakt jest identyfikowany razem z klientem i spółką.
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.CustAccount, e.RecId }).HasName("AK_CrmContactPerson_Company_Cust_RecId");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.Email).HasMaxLength(150);
@@ -340,20 +366,14 @@ internal sealed class CrmOpportunityStageTableConfiguration : IEntityTypeConfigu
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.IsActive).HasDefaultValue(true);
         entity.Property(e => e.Name).HasMaxLength(50);
-    }
-}
 
-internal sealed class CrmOpportunityStatusTableConfiguration : IEntityTypeConfiguration<CrmOpportunityStatusTable>
-{
-    public void Configure(EntityTypeBuilder<CrmOpportunityStatusTable> entity)
-    {
-        entity.HasKey(e => e.RecId).HasName("PK__CrmOppor__360414DF04FBE795");
-
-        entity.ToTable("CrmOpportunityStatusTable");
-
-        entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
-        entity.Property(e => e.IsActive).HasDefaultValue(true);
-        entity.Property(e => e.Name).HasMaxLength(50);
+        // Słownik spółki: etapy, ich kolejność i aktywność dobiera każda spółka osobno; szansa i historia wskazują
+        // wyłącznie etap własnej spółki (złożone FK po DataAreaId).
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStage_Company");
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunityStage_DataAreaId_RecId");
+        entity.HasIndex(e => new { e.DataAreaId, e.Name }, "UQ_CrmOpportunityStage_Company_Name").IsUnique();
     }
 }
 
@@ -363,20 +383,47 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
     {
         entity.HasKey(e => e.RecId).HasName("PK__CrmOppor__360414DF9A0B288E");
 
-        entity.ToTable("CrmOpportunityTable");
+        entity.ToTable("CrmOpportunityTable", tb =>
+        {
+            tb.HasCheckConstraint("CK_CrmOpportunity_Outcome", "\"Outcome\" IN ('Open', 'Won', 'Lost', 'Cancelled')");
+            // Wynik końcowy zapisuje datę i autora; przegrana i anulowanie wymagają niepustego powodu.
+            tb.HasCheckConstraint("CK_CrmOpportunity_Closure",
+                "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) " +
+                "OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) " +
+                "OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL " +
+                "AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+            tb.HasCheckConstraint("CK_CrmOpportunity_Probability", "\"Probability\" IS NULL OR (\"Probability\" BETWEEN 0 AND 100)");
+            tb.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
+        });
+
+        entity.HasIndex(e => new { e.DataAreaId, e.Outcome, e.ResponsibleId }, "IX_CrmOpportunity_Company_Outcome_Responsible");
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunity_DataAreaId_RecId");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.EstRevenue).HasColumnType("numeric(18, 2)");
-        entity.Property(e => e.Title).HasMaxLength(200);
+        entity.Property(e => e.Title).HasMaxLength(200).IsRequired();
+        entity.Property(e => e.Source).HasMaxLength(100);
+        entity.Property(e => e.Outcome).HasMaxLength(16).IsUnicode(false).HasDefaultValue(OpportunityOutcome.Open);
+        entity.Property(e => e.CloseReason).HasMaxLength(500);
 
-        entity.HasOne(d => d.ContactPersonRec).WithMany(p => p.CrmOpportunityTables)
-        .HasForeignKey(d => d.ContactPersonRecId)
-        .OnDelete(DeleteBehavior.SetNull)
-        .HasConstraintName("FK_CrmOpportunity_ContactPerson");
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunity_Company");
 
+        // Klient szansy jest z tej samej spółki, co szansa.
         entity.HasOne(d => d.Cust).WithMany(p => p.CrmOpportunityTables)
-        .HasForeignKey(d => d.CustId)
-        .HasConstraintName("FK__CrmOpport__CustI__249D5F00");
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmOpportunity_CustTable");
+
+        // Kontakt musi należeć do TEGO klienta i tej samej spółki; kontakt obcej firmy odrzuca baza.
+        entity.HasOne(d => d.ContactPersonRec).WithMany(p => p.CrmOpportunityTables)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId, d.ContactPersonRecId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.CustAccount, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmOpportunity_ContactPerson");
 
         entity.HasOne(d => d.Lead).WithMany(p => p.CrmOpportunityTables)
         .HasForeignKey(d => d.LeadId)
@@ -384,15 +431,49 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
 
         entity.HasOne(d => d.Responsible).WithMany(p => p.CrmOpportunityTables)
         .HasForeignKey(d => d.ResponsibleId)
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK__CrmOpport__Respo__286DEFE4");
 
+        // Etap pochodzi ze słownika tej samej spółki, co szansa.
         entity.HasOne(d => d.Stage).WithMany(p => p.CrmOpportunityTables)
-        .HasForeignKey(d => d.StageId)
-        .HasConstraintName("FK__CrmOpport__Stage__2685A772");
+        .HasForeignKey(d => new { d.DataAreaId, d.StageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmOpportunity_Stage");
 
-        entity.HasOne(d => d.Status).WithMany(p => p.CrmOpportunityTables)
-        .HasForeignKey(d => d.StatusId)
-        .HasConstraintName("FK__CrmOpport__Statu__2779CBAB");
+        entity.HasOne(d => d.Currency).WithMany()
+        .HasForeignKey(d => d.CurrencyId)
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmOpportunity_Currency");
+    }
+}
+
+internal sealed class CrmOpportunityStageHistoryConfiguration : IEntityTypeConfiguration<CrmOpportunityStageHistory>
+{
+    public void Configure(EntityTypeBuilder<CrmOpportunityStageHistory> entity)
+    {
+        entity.HasKey(e => e.RecId);
+        entity.ToTable("CrmOpportunityStageHistory");
+        entity.HasIndex(e => new { e.DataAreaId, e.OpportunityId }, "IX_CrmOpportunityStageHistory_Opportunity");
+
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.ChangedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStageHistory_Company");
+
+        // Historia należy do szansy tej samej spółki i nie znika razem z nią po cichu.
+        entity.HasOne(d => d.Opportunity).WithMany(p => p.StageHistory)
+        .HasForeignKey(d => new { d.DataAreaId, d.OpportunityId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_CrmOpportunityStageHistory_Opportunity");
+
+        entity.HasOne(d => d.FromStage).WithMany().HasForeignKey(d => new { d.DataAreaId, d.FromStageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStageHistory_FromStage");
+        entity.HasOne(d => d.ToStage).WithMany().HasForeignKey(d => new { d.DataAreaId, d.ToStageId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunityStageHistory_ToStage");
     }
 }
 
@@ -1375,7 +1456,8 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
 
         entity.HasIndex(e => e.ManagerId, "IX_ProjTable_ManagerId");
 
-        entity.HasIndex(e => e.ProjId, "IX_ProjTable_ProjId").IsUnique();
+        // Numer projektu jest unikalny w spółce (D02, COM-02): każda spółka numeruje od własnego PRJ-001.
+        entity.HasIndex(e => new { e.DataAreaId, e.ProjId }, "UQ_ProjTable_Company_ProjId").IsUnique();
 
         entity.HasIndex(e => e.RiskLevelId, "IX_ProjTable_RiskLevelId");
 
@@ -2040,6 +2122,12 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
 
         entity.ToTable("SalesOrder", tb => tb.HasComment("Zamówienia produktów"));
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasIndex(e => new { e.DataAreaId, e.SalesOrderId }, "UQ_SalesOrder_Company_SalesOrderId").IsUnique();
+
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
 
         entity.Property(e => e.RecId).HasComment("Autonumer");
@@ -2071,7 +2159,9 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         .HasConstraintName("FK_SalesOrder_Currency");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.SalesOrders)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesOrder_Customer");
 
         entity.HasOne(d => d.ModifiedByNavigation).WithMany(p => p.SalesOrderModifiedByNavigations)
@@ -2084,7 +2174,9 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         .HasConstraintName("FK_SalesOrder_OrderType");
 
         entity.HasOne(d => d.Proj).WithMany(p => p.SalesOrders)
-        .HasForeignKey(d => d.ProjId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesOrder_ProjTable");
 
         entity.HasOne(d => d.SalesOrderStatusNavigation).WithMany(p => p.SalesOrders)
@@ -2110,6 +2202,9 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         entity.ToTable("SalesOrderLine");
 
         entity.HasIndex(e => e.ItemId, "IX_SalesOrderLine_ItemId");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        // Numer pozycji jest unikalny w zamówieniu: równoległe dodanie dwóch pozycji nie zduplikuje LP.
+        entity.HasIndex(e => new { e.SalesOrderId, e.LineNumber }, "UQ_SalesOrderLine_Order_LineNumber").IsUnique();
 
         entity.Property(e => e.BatchNumber).HasMaxLength(50);
         entity.Property(e => e.ClosedDate).HasColumnType("timestamp with time zone");
