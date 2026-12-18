@@ -328,6 +328,9 @@ namespace Gr8B.Controllers
             if (!await IsEditableAsync(entity)) return Conflict(LockedMessage);
 
             await ValidateInputAsync(input, entity.DataAreaId, id);
+            // Faktury robocze zamówienia muszą zachować jego klienta i projekt (InvoiceSourceIntegrity, egzekwuje też baza).
+            var invoiceError = await InvoiceSourceIntegrity.OrderChangeErrorAsync(_context, entity.DataAreaId, id, input.CustId, input.ProjId);
+            if (invoiceError != null) ModelState.AddModelError(string.Empty, invoiceError);
             if (!ModelState.IsValid)
                 return await FormViewAsync(input, entity);
 
@@ -364,6 +367,16 @@ namespace Gr8B.Controllers
                 ModelState.AddModelError(string.Empty, "Zamówienie zostało zmienione przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
                 await LoadSelectListsAsync(currentVm);
                 return View(currentVm);
+            }
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            {
+                // Faktura powstała równolegle po sprawdzeniu: baza odmawia zmiany klienta lub projektu.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, await InvoiceSourceIntegrity.OrderChangeErrorAsync(_context, entity.DataAreaId, id, input.CustId, input.ProjId)
+                    ?? InvoiceSourceIntegrity.ChangedSourceMessage);
+                var current = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
+                if (current == null) return NotFound();
+                return await FormViewAsync(input, current);
             }
 
             return RedirectToAction(nameof(Index));
