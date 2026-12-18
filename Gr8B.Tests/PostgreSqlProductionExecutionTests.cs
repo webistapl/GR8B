@@ -37,10 +37,10 @@ public partial class PostgreSqlProductionTests
         return await new ProductionExecutionService(app).ReportOutputAsync(new ReportOutputCommand(company, order, Today, good, scrap, reason, null, key ?? Guid.NewGuid(), p.S.C.Employee, "wykonawca"));
     }
 
-    private static async Task<ProductionResult> Decide(Prod p, long report, bool approve = true, bool surplus = false, string? reason = null)
+    private static async Task<ProductionResult> Decide(Prod p, long report, bool approve = true, bool surplus = false, string? reason = null, long? employee = null, string account = "kierownik")
     {
         await using var app = p.S.C.Db.NewApp();
-        return await new ProductionExecutionService(app).DecideOutputAsync(new DecideOutputCommand("DEV1", report, approve, surplus, reason, p.S.C.Employee, "kierownik"));
+        return await new ProductionExecutionService(app).DecideOutputAsync(new DecideOutputCommand("DEV1", report, approve, surplus, reason, employee ?? p.S.C.Employee, account));
     }
 
     private static async Task<ProductionResult> Reverse(Prod p, long report, bool output, string? reason = "Pomyłka")
@@ -240,6 +240,71 @@ public partial class PostgreSqlProductionTests
         Assert.Equal(1, await r.ProductionOutputReports.CountAsync(x => x.RequestKey == key));
     }
 
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Opposite_or_different_decision_on_a_decided_output_is_a_conflict_not_a_repeat(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var other = await db.AddEmployeeAsync();
+        var (order, _, _) = await ReleasedAsync(p, 10m);
+        async Task<ProductionOutputReport> Report(long id)
+        {
+            await using var r = db.NewApp();
+            return await r.ProductionOutputReports.AsNoTracking().SingleAsync(x => x.RecId == id);
+        }
+
+        // approve -> reject (stary ekran innej osoby): konflikt, zatwierdzenie zostaje
+        await Out(p, order, 4m);
+        var a = await OutputIdAsync(p, 0);
+        Assert.True((await Decide(p, a)).Success);
+        var rejectLate = await Decide(p, a, approve: false, reason: "zły pomiar", employee: other, account: "kierownik2");
+        Assert.Equal(WorkOrderOutcome.Conflict, rejectLate.Outcome);
+        Assert.Contains("zatwierdzone", rejectLate.Errors.Single());
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, a, employee: other, account: "kierownik2")).Outcome);   // ta sama decyzja innej osoby nie jest jej ponowieniem
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, a, approve: false, reason: "zły pomiar")).Outcome);     // ten sam decydent, przeciwny kierunek
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Decide(p, a)).Outcome);                                           // identyczne ponowienie
+        var ra = await Report(a);
+        Assert.Equal((ProductionReportStatuses.Approved, "kierownik", (string?)null), (ra.Status, ra.DecidedByAccount, ra.DecisionReason));
+
+        // reject -> approve: konflikt, odrzucenie zostaje i nic nie liczy się do wyniku
+        await Out(p, order, 3m);
+        var b = await OutputIdAsync(p, 1);
+        Assert.True((await Decide(p, b, approve: false, reason: "zły pomiar")).Success);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, b, employee: other, account: "kierownik2")).Outcome);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, b, approve: false, reason: "inny powód")).Outcome);     // inny powód to inna decyzja
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Decide(p, b, approve: false, reason: "zły pomiar")).Outcome);
+        Assert.Equal((ProductionReportStatuses.Rejected, "zły pomiar"), ((await Report(b)).Status, (await Report(b)).DecisionReason));
+        Assert.Equal(4m, (await SummaryOf(p, order)).ApprovedGood);
+
+        // nadwyżka: ponowienie bez zgody na nadwyżkę nie potwierdza zatwierdzenia z nadwyżką
+        await Out(p, order, 8m);
+        var c = await OutputIdAsync(p, 2);
+        Assert.True((await Decide(p, c, surplus: true)).Success);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, c)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Decide(p, c, surplus: true)).Outcome);
+        Assert.Equal(2m, (await Report(c)).SurplusQty);
+
+        // odwrócony raport: nawet identyczne ponowienie jest konfliktem (decyzja już nie obowiązuje)
+        Assert.True((await Reverse(p, c, true)).Success);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Decide(p, c, surplus: true)).Outcome);
+
+        // dwa równoczesne przeciwne żądania: dokładnie jedno wygrywa, drugie dostaje konflikt, stan zgodny ze zwycięzcą
+        await Out(p, order, 1m);
+        var d = await OutputIdAsync(p, 3);
+        var both = await Task.WhenAll(
+            Decide(p, d),
+            Decide(p, d, approve: false, reason: "zły pomiar", employee: other, account: "kierownik2"));
+        Assert.Equal(1, both.Count(x => x.Outcome == WorkOrderOutcome.Ok));
+        Assert.Equal(1, both.Count(x => x.Outcome == WorkOrderOutcome.Conflict));
+        var rd = await Report(d);
+        var approveWon = both[0].Outcome == WorkOrderOutcome.Ok;
+        Assert.Equal(approveWon ? ProductionReportStatuses.Approved : ProductionReportStatuses.Rejected, rd.Status);
+        Assert.Equal(approveWon ? "kierownik" : "kierownik2", rd.DecidedByAccount);
+        Assert.Equal(approveWon ? 5m : 4m, (await SummaryOf(p, order)).ApprovedGood);
+    }
+
     private static async Task<string?> Reason(Prod p, long order)
     {
         await using var r = p.S.C.Db.NewApp();
@@ -335,6 +400,12 @@ public partial class PostgreSqlProductionTests
         await Grant(OperationRights.ProductionSurplus);
         Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);
         Assert.Equal(2m, (await SummaryOf(p, order)).SurplusQty);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);    // identyczne ponowienie
+        var staleReject = await Post("/ProductionOrders/DecideOutput", Form(("reportId", report.ToString()), ("approve", "false"), ("reason", "zły pomiar")));
+        Assert.Equal(HttpStatusCode.Conflict, staleReject.StatusCode);                                                   // przeciwna decyzja ze starego ekranu
+        Assert.Contains("nie została zapisana", WebUtility.HtmlDecode(await staleReject.Content.ReadAsStringAsync()));
+        await using (var read = db.NewApp())
+            Assert.Equal(ProductionReportStatuses.Approved, (await read.ProductionOutputReports.AsNoTracking().SingleAsync(x => x.RecId == report)).Status);
 
         var reverse = Form(("reportId", report.ToString()), ("isOutput", "true"), ("reason", "Błąd"));
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/ReverseReport", reverse)).StatusCode);

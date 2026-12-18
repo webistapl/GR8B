@@ -180,8 +180,17 @@ public sealed class ProductionExecutionService : IProductionExecutionService
             var report = await _db.ProductionOutputReports.SingleAsync(r => r.RecId == cmd.ReportId, ct);
             if (report.Status != ProductionReportStatuses.Reported)
             {
+                // Ponowienie uznajemy tylko dla dokładnie tej samej decyzji tej samej osoby, która nadal obowiązuje.
+                // Przeciwna decyzja, inny powód, nadwyżka bez zgody, inny decydent albo odwrócony raport to konflikt:
+                // wołający nie może dostać sukcesu za decyzję, której nie zapisano.
+                var reversed = await _db.ProductionReportReversals.AnyAsync(v => v.OutputReportRecId == report.RecId, ct);
                 await tx.RollbackAsync(CancellationToken.None);
-                return new(WorkOrderOutcome.Repeated, order!.RecId, order.OrderNo, Array.Empty<string>());
+                if (!reversed && SameDecision(report, cmd, reason))
+                    return new(WorkOrderOutcome.Repeated, order!.RecId, order.OrderNo, Array.Empty<string>());
+                var done = report.Status == ProductionReportStatuses.Approved ? "zatwierdzone" : "odrzucone";
+                return Fail(WorkOrderOutcome.Conflict, reversed
+                    ? $"Zgłoszenie zostało już {done} i odwrócone; decyzja nie została zapisana. Odśwież stronę."
+                    : $"Zgłoszenie zostało już {done} ({report.DecidedByAccount}, {report.DecidedDateTime:yyyy-MM-dd HH:mm} UTC); Twoja decyzja nie została zapisana. Odśwież stronę.");
             }
             if (!ProductionRules.AcceptsExecution(order!.Status))
             {
@@ -216,6 +225,15 @@ public sealed class ProductionExecutionService : IProductionExecutionService
             _db.ChangeTracker.Clear();
             return Fail(WorkOrderOutcome.Conflict, "Zgłoszenie zostało zmienione równolegle. Odśwież stronę.");
         }
+    }
+
+    /// <summary>Czy zapisana decyzja jest tą samą operacją: ten sam kierunek, decydent i powód; zatwierdzenie z nadwyżką tylko przy jawnej zgodzie na nadwyżkę.</summary>
+    private static bool SameDecision(ProductionOutputReport report, DecideOutputCommand cmd, string? reason)
+    {
+        if (report.DecidedByEmployeeId != cmd.EmployeeId || report.DecidedByAccount != cmd.Account) return false;
+        if (cmd.Approve)
+            return report.Status == ProductionReportStatuses.Approved && (report.SurplusQty == 0m || cmd.AcceptSurplus) && report.DecisionReason == reason;
+        return report.Status == ProductionReportStatuses.Rejected && report.DecisionReason == reason;
     }
 
     public async Task<ProductionResult> ReverseAsync(ReverseProductionReportCommand cmd, CancellationToken ct = default)
