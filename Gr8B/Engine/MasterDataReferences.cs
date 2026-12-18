@@ -32,7 +32,7 @@ namespace Gr8B.Engine
                || await db.ProjTables.InCompany(dataAreaId).AnyAsync(p => p.CustId == custId, ct)
                || await db.CrmContactPeople.InCompany(dataAreaId).AnyAsync(c => c.CustAccount == custId, ct)
                || await db.SalesOrders.AnyAsync(o => o.CustId == custId, ct)
-               || await db.SalesInvoiceTables.AnyAsync(i => i.CustId == custId, ct)
+               || await db.SalesInvoiceTables.InCompany(dataAreaId).AnyAsync(i => i.CustId == custId, ct)
                || await db.CrmActivityTables.AnyAsync(a => a.CustId == custId, ct);
     }
 }

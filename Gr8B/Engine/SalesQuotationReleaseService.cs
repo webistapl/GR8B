@@ -79,6 +79,11 @@ public sealed class SalesQuotationReleaseService
         {
             // Blokada nagłówka: zapis pozycji aktualizuje nagłówek, więc czeka do końca wydania, a migawka jest spójna.
             await LockAsync(cmd.QuotationId, ct);
+            // Ponowienie równoległe: żądanie z tym samym kluczem mogło zostać zatwierdzone, gdy to czekało na blokadę.
+            // Klucz sprawdzamy pod blokadą przed stanem i wersją, więc zwracamy tę samą wersję zamiast konfliktu.
+            var winner = await FindByKeyAsync(cmd.QuotationId, cmd.RequestKey, ct);
+            if (winner != null)
+                return await RollbackAsync(tx, new(QuotationOutcome.Repeated, winner.RecId, Array.Empty<string>()));
             var quotation = await _db.SalesQuotationTables.InCompany(cmd.DataAreaId)
                 .Include(q => q.Cust).Include(q => q.CurrencyCodeNavigation)
                 .Include(q => q.PaymentTermsNavigation).Include(q => q.DeliveryTerms)
@@ -158,9 +163,9 @@ public sealed class SalesQuotationReleaseService
         {
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            var winner = await FindByKeyAsync(cmd.QuotationId, cmd.RequestKey, ct);
-            return winner != null
-                ? new(QuotationOutcome.Repeated, winner.RecId, Array.Empty<string>())
+            var stored = await FindByKeyAsync(cmd.QuotationId, cmd.RequestKey, ct);
+            return stored != null
+                ? new(QuotationOutcome.Repeated, stored.RecId, Array.Empty<string>())
                 : Fail(QuotationOutcome.Conflict, "Oferta została zmieniona lub wydana przez inną osobę. Odśwież stronę.");
         }
     }

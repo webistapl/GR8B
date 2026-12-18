@@ -10,6 +10,7 @@ using Gr8B.ViewModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using static Gr8B.Tests.HttpHelpers;
@@ -271,6 +272,66 @@ public class PostgreSqlQuotationReleaseTests
         await using var read = db.NewApp();
         Assert.Equal(1, await read.SalesQuotationVersions.CountAsync(v => v.QuotationRecId == p));
         Assert.Equal(1, await read.SalesQuotationStatusChanges.CountAsync(x => x.QuotationRecId == p));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Parallel_retry_with_the_same_key_waiting_on_the_lock_returns_the_same_version(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var q = await QuotationAsync(c, "SQ-R");
+        var version = await VersionAsync(c, q);
+        var key = Guid.NewGuid();
+
+        // Trzecia sesja trzyma blokadę nagłówka: oba żądania przechodzą odczyt klucza i stanu ROB przed transakcją
+        // i czekają w LockAsync. Dopiero gdy obie sesje czekają na blokadę, zwalniamy ją.
+        await using var holder = new NpgsqlConnection(db.ConnectionString);
+        await holder.OpenAsync();
+        await using var hold = await holder.BeginTransactionAsync();
+        await new NpgsqlCommand($"""SELECT 1 FROM erp."SalesQuotationTable" WHERE "RecId" = {q} FOR UPDATE""", holder, hold).ExecuteNonQueryAsync();
+
+        async Task<QuotationActionResult> Run()
+        {
+            await using var app = db.NewApp();
+            return await Service(app).ReleaseAsync(new("DEV1", q, version, key, c.Actor));
+        }
+        var first = Run();
+        var second = Run();
+        await using (var probe = new NpgsqlConnection(db.ConnectionString))
+        {
+            await probe.OpenAsync();
+            var waiting = 0L;
+            for (var i = 0; i < 200 && waiting < 2; i++)
+            {
+                await Task.Delay(50);
+                waiting = (long)(await new NpgsqlCommand(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
+                    probe).ExecuteScalarAsync())!;
+            }
+            Assert.Equal(2, waiting);
+        }
+        await hold.RollbackAsync();
+
+        var results = await Task.WhenAll(first, second);
+        Assert.Equal(new[] { QuotationOutcome.Done, QuotationOutcome.Repeated }, results.Select(r => r.Outcome).Order().ToArray());
+        Assert.Equal(results[0].VersionRecId, results[1].VersionRecId);
+        await using (var read = db.NewApp())
+        {
+            Assert.Equal(1, await read.SalesQuotationVersions.CountAsync(v => v.QuotationRecId == q));
+            Assert.Equal(1, await read.SalesQuotationStatusChanges.CountAsync(x => x.QuotationRecId == q));
+        }
+
+        // Inny klucz po wydaniu to nowe żądanie na nieaktualnym stanie: konflikt, bez nowej wersji.
+        await using (var app = db.NewApp())
+        {
+            var other = await Service(app).ReleaseAsync(new("DEV1", q, version, Guid.NewGuid(), c.Actor));
+            Assert.Equal(QuotationOutcome.Conflict, other.Outcome);
+            Assert.Null(other.VersionRecId);
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(1, await read.SalesQuotationVersions.CountAsync(v => v.QuotationRecId == q));
     }
 
     [PostgreSqlTheory]
