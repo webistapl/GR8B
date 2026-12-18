@@ -1,0 +1,348 @@
+using System.Net;
+using Gr8B.Data;
+using Gr8B.Engine;
+using Gr8B.Models;
+using Gr8B.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+using static Gr8B.Tests.HttpHelpers;
+using static Gr8B.Tests.PostgreSqlWorkOrderTests;
+
+namespace Gr8B.Tests;
+
+/// <summary>US-025 / TSK-049, TSK-050: raportowanie wykonania produkcji, braki, nadwyżka i odwrócenia.</summary>
+public partial class PostgreSqlProductionTests
+{
+    private static async Task<(long Order, long Op1, long Op2)> ReleasedAsync(Prod p, decimal qty = 10m, long? source = null)
+    {
+        var order = (await Create(p, qty: qty, source: source, ops: Ops)).Id!.Value;
+        Assert.True((await Do(p, order, ProductionAction.Plan)).Success);
+        Assert.True((await Do(p, order, ProductionAction.Release)).Success);
+        await using var r = p.S.C.Db.NewApp();
+        var ops = await r.ProductionOrderOperations.AsNoTracking().Where(o => o.ProductionOrderRecId == order).OrderBy(o => o.OperationNo).Select(o => o.RecId).ToListAsync();
+        return (order, ops[0], ops[1]);
+    }
+
+    private static async Task<ProductionResult> Op(Prod p, long order, long op, decimal hours = 2m, bool final = false, Guid? key = null, string company = "DEV1")
+    {
+        await using var app = p.S.C.Db.NewApp();
+        return await new ProductionExecutionService(app).ReportOperationAsync(new ReportOperationCommand(company, order, op, Today, hours, final, null, key ?? Guid.NewGuid(), p.S.C.Employee, "wykonawca"));
+    }
+
+    private static async Task<ProductionResult> Out(Prod p, long order, decimal good, decimal scrap = 0m, string? reason = null, Guid? key = null, string company = "DEV1")
+    {
+        await using var app = p.S.C.Db.NewApp();
+        return await new ProductionExecutionService(app).ReportOutputAsync(new ReportOutputCommand(company, order, Today, good, scrap, reason, null, key ?? Guid.NewGuid(), p.S.C.Employee, "wykonawca"));
+    }
+
+    private static async Task<ProductionResult> Decide(Prod p, long report, bool approve = true, bool surplus = false, string? reason = null)
+    {
+        await using var app = p.S.C.Db.NewApp();
+        return await new ProductionExecutionService(app).DecideOutputAsync(new DecideOutputCommand("DEV1", report, approve, surplus, reason, p.S.C.Employee, "kierownik"));
+    }
+
+    private static async Task<ProductionResult> Reverse(Prod p, long report, bool output, string? reason = "Pomyłka")
+    {
+        await using var app = p.S.C.Db.NewApp();
+        return await new ProductionExecutionService(app).ReverseAsync(new ReverseProductionReportCommand("DEV1", report, output, reason, p.S.C.Employee, "kierownik"));
+    }
+
+    private static async Task<long> OutputIdAsync(Prod p, int index = 0)
+    {
+        await using var r = p.S.C.Db.NewApp();
+        return await r.ProductionOutputReports.AsNoTracking().OrderBy(x => x.RecId).Skip(index).Select(x => x.RecId).FirstAsync();
+    }
+
+    private static async Task<ProductionSummary> SummaryOf(Prod p, long order)
+    {
+        await using var r = p.S.C.Db.NewApp();
+        return (await new ProductionExecutionService(r).SummaryAsync("DEV1", order))!;
+    }
+
+    private static async Task<string> StatusOf(Prod p, long order)
+    {
+        await using var r = p.S.C.Db.NewApp();
+        return (await r.ProductionOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).Status;
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Finishing_an_operation_does_not_make_the_product_ready_or_sellable(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, op1, op2) = await ReleasedAsync(p, 2m, p.S.SourceLine);
+        Assert.Equal(WorkOrderOutcome.Ok, (await Op(p, order, op1, 2m, final: true)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Ok, (await Op(p, order, op2, 3.5m, final: true)).Outcome);
+        Assert.Equal(ProductionStatuses.Started, await StatusOf(p, order));            // pierwsze zgłoszenie rozpoczyna zlecenie
+
+        var s = await SummaryOf(p, order);
+        Assert.Equal((0m, 0m, 2m), (s.ApprovedGood, s.PendingGood, s.RemainingQty));  // wszystkie operacje gotowe, wyrób nie
+        Assert.All(s.Operations, o => Assert.True(o.Done));
+        Assert.Equal(new[] { 2m, 3.5m }, s.Operations.Select(o => o.ReportedHours));
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Do(p, order, ProductionAction.Complete)).Outcome);   // brak wyniku: nie zakończysz
+
+        // wynik zatwierdzony i zakończona produkcja nadal nie tworzą ilości do rozliczenia sprzedaży
+        var good = await Out(p, order, 2m);
+        Assert.True(good.Success);
+        Assert.True((await Decide(p, await OutputIdAsync(p))).Success);
+        Assert.True((await Do(p, order, ProductionAction.Complete)).Success);
+        await using var r = db.NewApp();
+        Assert.Equal((0, 0), (await r.SalesFulfillments.CountAsync(), await r.SettlementDrafts.CountAsync()));
+        var salesOrder = await r.SalesOrderLines.AsNoTracking().Where(l => l.RecId == p.S.SourceLine).Select(l => l.SalesOrderId).SingleAsync();
+        Assert.Empty(await new SettlementDraftService(r, new NumberSequenceService(r)).SettleableAsync("DEV1", salesOrder));   // OP03-C: brak dostawy → 0 do rozliczenia
+        Assert.Equal(ProductionStatuses.Completed, await StatusOf(p, order));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Output_is_approved_by_a_manager_with_author_date_and_history_and_scrap_needs_a_reason(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, _, _) = await ReleasedAsync(p);
+        Assert.Contains("przyczyny", (await Out(p, order, 5m, 1m)).Errors.Single());          // braki bez przyczyny
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Out(p, order, 0m, 0m)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Out(p, order, -1m)).Outcome);
+        var key = Guid.NewGuid();
+        Assert.True((await Out(p, order, 6m, 1m, "pęknięcie", key)).Success);
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Out(p, order, 6m, 1m, "pęknięcie", key)).Outcome);   // ponowienie nie dubluje
+        Assert.Equal((0m, 6m), ((await SummaryOf(p, order)).ApprovedGood, (await SummaryOf(p, order)).PendingGood));   // przed zatwierdzeniem nie liczy się
+
+        var id = await OutputIdAsync(p);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Decide(p, id, approve: false, reason: " ")).Outcome);
+        Assert.True((await Decide(p, id)).Success);
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Decide(p, id)).Outcome);             // decyzja jest jednorazowa
+        await using var r = db.NewApp();
+        var rep = await r.ProductionOutputReports.AsNoTracking().SingleAsync();
+        Assert.Equal((ProductionReportStatuses.Approved, "wykonawca", "kierownik", 6m, 1m), (rep.Status, rep.ReportedByAccount, rep.DecidedByAccount, rep.GoodQty, rep.ScrapQty));
+        Assert.NotNull(rep.DecidedDateTime);
+        Assert.Equal(Today, rep.ReportDate);
+        var s = await SummaryOf(p, order);
+        Assert.Equal((6m, 1m, 4m), (s.ApprovedGood, s.ApprovedScrap, s.RemainingQty));
+
+        // odrzucone zgłoszenie nie liczy się, ale zostaje w dzienniku
+        var bad = await Out(p, order, 1m);
+        Assert.True((await Decide(p, await OutputIdAsync(p, 1), approve: false, reason: "zły pomiar")).Success);
+        Assert.Equal(6m, (await SummaryOf(p, order)).ApprovedGood);
+        Assert.Equal(2, await r.ProductionOutputReports.CountAsync());
+        Assert.True(bad.Success);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Surplus_needs_an_explicit_decision_and_reversal_keeps_the_history_consistent(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, op1, _) = await ReleasedAsync(p, 10m);
+        await Out(p, order, 8m);
+        await Out(p, order, 5m);
+        Assert.True((await Decide(p, await OutputIdAsync(p, 0))).Success);
+        var over = await Decide(p, await OutputIdAsync(p, 1));                                 // 8 + 5 > 10
+        Assert.Equal(WorkOrderOutcome.Invalid, over.Outcome);
+        Assert.Contains("Nadwyżka", over.Errors.Single());
+        Assert.Equal(8m, (await SummaryOf(p, order)).ApprovedGood);
+        Assert.True((await Decide(p, await OutputIdAsync(p, 1), surplus: true)).Success);
+        var s = await SummaryOf(p, order);
+        Assert.Equal((13m, 3m, 0m), (s.ApprovedGood, s.SurplusQty, s.RemainingQty));
+
+        // odwrócenie zatwierdzonego wyniku: zwalnia ilość, wpis zostaje; drugi raz nie zmienia nic
+        var second = await OutputIdAsync(p, 1);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Reverse(p, second, true, " ")).Outcome);
+        Assert.True((await Reverse(p, second, true)).Success);
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Reverse(p, second, true)).Outcome);
+        s = await SummaryOf(p, order);
+        Assert.Equal((8m, 0m, 2m), (s.ApprovedGood, s.SurplusQty, s.RemainingQty));
+        await using var r = db.NewApp();
+        Assert.Equal(2, await r.ProductionOutputReports.CountAsync());
+        Assert.Equal("Pomyłka", (await r.ProductionReportReversals.AsNoTracking().SingleAsync()).Reason);
+
+        // oczekujące zgłoszenie nie podlega odwróceniu; raport operacji odwracany osobno
+        await Out(p, order, 1m);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Reverse(p, await OutputIdAsync(p, 2), true)).Outcome);
+        Assert.True((await Op(p, order, op1, 2m, final: true)).Success);
+        var opReport = await r.ProductionOperationReports.AsNoTracking().Select(x => x.RecId).SingleAsync();
+        Assert.True((await Reverse(p, opReport, false)).Success);
+        Assert.Equal(0m, (await SummaryOf(p, order)).Operations.Sum(o => o.ReportedHours));
+        Assert.DoesNotContain(await SummaryOf(p, order).ContinueWith(t => t.Result.Operations), o => o.Done);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Unreleased_foreign_company_and_foreign_operation_are_rejected(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var draft = (await Create(p, ops: Ops)).Id!.Value;
+        long draftOp;
+        await using (var r0 = db.NewApp())
+            draftOp = await r0.ProductionOrderOperations.AsNoTracking().Where(o => o.ProductionOrderRecId == draft).Select(o => o.RecId).FirstAsync();
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Op(p, draft, draftOp)).Outcome);        // utworzone
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Out(p, draft, 1m)).Outcome);
+        Assert.True((await Do(p, draft, ProductionAction.Plan)).Success);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Op(p, draft, draftOp)).Outcome);        // zaplanowane
+
+        var (order, op1, _) = await ReleasedAsync(p);
+        Assert.Equal(WorkOrderOutcome.NotFound, (await Op(p, order, op1, company: "DEV2")).Outcome);
+        Assert.Equal(WorkOrderOutcome.NotFound, (await Out(p, order, 1m, company: "DEV2")).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Op(p, order, draftOp)).Outcome);        // operacja innego zlecenia
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Op(p, order, op1, hours: -1m)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Op(p, order, op1, hours: 1.234m)).Outcome);
+
+        // po zakończeniu i zamknięciu wykonanie jest zamknięte; anulowanie zlecenia z wykonaniem odmawia
+        await Out(p, order, 10m);
+        Assert.Contains("oczekujące", (await Do(p, order, ProductionAction.Complete)).Errors.Single());
+        Assert.Contains("zgłoszone wykonanie", (await Do(p, order, ProductionAction.Cancel, "x")).Errors.Single());
+        Assert.True((await Decide(p, await OutputIdAsync(p))).Success);
+        Assert.True((await Do(p, order, ProductionAction.Complete)).Success);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Out(p, order, 1m)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Reverse(p, await OutputIdAsync(p), true)).Outcome);
+        Assert.True((await Do(p, order, ProductionAction.Close)).Success);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Do(p, order, ProductionAction.Cancel, "x")).Outcome);
+        await using var r = db.NewApp();
+        Assert.Equal(new[] { "Create", "Plan", "Release", "Start", "Complete", "Close" }, await r.ProductionOrderStatusChanges.Where(c => c.ProductionOrderRecId == order).OrderBy(c => c.RecId).Select(c => c.Action).ToListAsync());
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Shortfall_needs_a_reason_and_parallel_decisions_count_once(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, _, _) = await ReleasedAsync(p, 10m);
+        await Out(p, order, 7m);
+        Assert.True((await Decide(p, await OutputIdAsync(p))).Success);
+        Assert.Contains("niedoborem", (await Do(p, order, ProductionAction.Complete)).Errors.Single());
+        Assert.True((await Do(p, order, ProductionAction.Complete, "materiał niedostępny")).Success);
+        Assert.Equal("materiał niedostępny", await Reason(p, order));
+
+        var (order2, _, _) = await ReleasedAsync(p, 10m);
+        await Out(p, order2, 4m);
+        var id = await OutputIdAsync(p, 1);
+        var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Decide(p, id)));
+        Assert.Equal(1, results.Count(x => x.Outcome == WorkOrderOutcome.Ok));
+        Assert.Equal(4, results.Count(x => x.Outcome == WorkOrderOutcome.Repeated));
+        Assert.Equal(4m, (await SummaryOf(p, order2)).ApprovedGood);
+
+        // równoległe zgłoszenia tym samym kluczem dają jeden wpis
+        var key = Guid.NewGuid();
+        var same = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Out(p, order2, 1m, key: key)));
+        Assert.All(same, x => Assert.True(x.Success));
+        await using var r = db.NewApp();
+        Assert.Equal(1, await r.ProductionOutputReports.CountAsync(x => x.RequestKey == key));
+    }
+
+    private static async Task<string?> Reason(Prod p, long order)
+    {
+        await using var r = p.S.C.Db.NewApp();
+        return (await r.ProductionOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).StatusReason;
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Database_constraints_back_the_execution_rules(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, op1, _) = await ReleasedAsync(p);
+        await Out(p, order, 3m, 1m, "wada");
+        await Op(p, order, op1);
+        var output = await OutputIdAsync(p);
+        async Task<string> Sql(string sql)
+        {
+            await using var c = new NpgsqlConnection(db.ConnectionString);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            try { await cmd.ExecuteNonQueryAsync(); return "ok"; }
+            catch (PostgresException ex) { return ex.ConstraintName ?? ex.MessageText; }
+        }
+        Assert.Equal("CK_ProductionOutputReport_Qty", await Sql($"UPDATE erp.\"ProductionOutputReport\" SET \"GoodQty\" = 0, \"ScrapQty\" = 0 WHERE \"RecId\" = {output}"));
+        Assert.Equal("CK_ProductionOutputReport_ScrapReason", await Sql($"UPDATE erp.\"ProductionOutputReport\" SET \"ScrapReason\" = NULL WHERE \"RecId\" = {output}"));
+        Assert.Equal("CK_ProductionOutputReport_Decision", await Sql($"UPDATE erp.\"ProductionOutputReport\" SET \"Status\" = 'Approved' WHERE \"RecId\" = {output}"));
+        Assert.Equal("CK_ProductionOutputReport_Surplus", await Sql($"UPDATE erp.\"ProductionOutputReport\" SET \"SurplusQty\" = 1 WHERE \"RecId\" = {output}"));
+        Assert.Equal("CK_ProductionOperationReport_Hours", await Sql($"UPDATE erp.\"ProductionOperationReport\" SET \"Hours\" = -1 WHERE \"ProductionOrderRecId\" = {order}"));
+        Assert.Equal("FK_ProductionOperationReport_Operation", await Sql($"UPDATE erp.\"ProductionOperationReport\" SET \"OperationRecId\" = 999999 WHERE \"ProductionOrderRecId\" = {order}"));
+        Assert.Equal("CK_ProductionReportReversal_Target", await Sql("INSERT INTO erp.\"ProductionReportReversal\" (\"DataAreaId\",\"Reason\",\"ReversedDateTime\",\"ReversedByEmployeeId\",\"ReversedByAccount\") VALUES ('DEV1','x',now(),1,'x')"));
+        Assert.True((await Decide(p, output)).Success);
+        Assert.True((await Reverse(p, output, true)).Success);
+        Assert.Equal("UQ_ProductionReportReversal_Output", await Sql($"INSERT INTO erp.\"ProductionReportReversal\" (\"DataAreaId\",\"OutputReportRecId\",\"Reason\",\"ReversedDateTime\",\"ReversedByEmployeeId\",\"ReversedByAccount\") VALUES ('DEV1',{output},'x',now(),1,'x')"));
+        Assert.Equal("FK_ProductionReportReversal_Output", await Sql($"INSERT INTO erp.\"ProductionReportReversal\" (\"DataAreaId\",\"OutputReportRecId\",\"Reason\",\"ReversedDateTime\",\"ReversedByEmployeeId\",\"ReversedByAccount\") VALUES ('DEV1',999999,'x',now(),1,'x')"));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Http_report_approve_reverse_and_surplus_use_separate_rights(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var c = p.S.C;
+        var (order, op1, _) = await ReleasedAsync(p, 5m);
+        string email;
+        await using (var read = db.NewApp())
+            email = (await read.Employees.AsNoTracking().SingleAsync(e => e.RecId == c.Employee)).Email!;
+        var user = email.Split('@')[0];
+        void Npgsql<TContext>(IServiceCollection sv, string schema) where TContext : DbContext
+        {
+            sv.RemoveAll<DbContextOptions<TContext>>();
+            foreach (var d in sv.Where(d => d.ServiceType.IsGenericType && d.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration")
+                         && d.ServiceType.GenericTypeArguments[0] == typeof(TContext)).ToList())
+                sv.Remove(d);
+            sv.AddDbContext<TContext>(x => x.UseNpgsql(db.ConnectionString, o => o.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
+        }
+        using var factory = new AppFactory(configure: sv => { Npgsql<AuthDbContext>(sv, "auth"); Npgsql<AppDbContext>(sv, "erp"); });
+        var account = await factory.SeedUserAsync(user, Pwd, "Produkcja");
+        long dev1;
+        await using (var read = db.NewApp())
+            dev1 = (await read.Companies.AsNoTracking().SingleAsync(x => x.DataAreaId == "DEV1")).RecId;
+        await factory.SetMembershipAsync(account, dev1, true);
+        var client = NewClient(factory);
+        Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(client, user, Pwd)).StatusCode);
+        var token = FormToken(await client.GetStringAsync("/Company/Select"));
+        async Task Grant(string right)
+        {
+            using var scope = factory.Services.CreateScope();
+            Assert.Equal(RightChangeResult.Changed, await scope.ServiceProvider.GetRequiredService<IOperationRightService>().GrantAsync(dev1, account, right, "adm", null));
+        }
+        Task<HttpResponseMessage> Post(string path, Dictionary<string, string> f) => client.PostAsync(path + "?company=DEV1", new FormUrlEncodedContent(f));
+        Dictionary<string, string> Form(params (string, string)[] extra)
+        {
+            var d = new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["id"] = order.ToString(), ["requestKey"] = Guid.NewGuid().ToString() };
+            foreach (var (k, v) in extra) d[k] = v;
+            return d;
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7")))).StatusCode);
+        await Grant(OperationRights.ProductionReport);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOperation", Form(("operationId", op1.ToString()), ("hours", "1,5"), ("isFinal", "true")))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7")))).StatusCode);
+        var report = await OutputIdAsync(p);
+        var decide = Form(("reportId", report.ToString()), ("approve", "true"), ("acceptSurplus", "true"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);   // zatwierdzanie to osobne prawo
+        await Grant(OperationRights.ProductionApprove);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);   // nadwyżka wymaga jeszcze Production.Surplus
+        var withoutSurplus = Form(("reportId", report.ToString()), ("approve", "true"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/ProductionOrders/DecideOutput", withoutSurplus)).StatusCode);   // brak jawnej decyzji o nadwyżce
+        await Grant(OperationRights.ProductionSurplus);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);
+        Assert.Equal(2m, (await SummaryOf(p, order)).SurplusQty);
+
+        var reverse = Form(("reportId", report.ToString()), ("isOutput", "true"), ("reason", "Błąd"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/ReverseReport", reverse)).StatusCode);
+        await Grant(OperationRights.ProductionReverse);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReverseReport", reverse)).StatusCode);
+        Assert.Equal(0m, (await SummaryOf(p, order)).ApprovedGood);
+        var details = WebUtility.HtmlDecode(await client.GetStringAsync($"/ProductionOrders/Details/{order}?company=DEV1"));
+        Assert.Contains("Rozpoczęte", details);
+        Assert.Contains("odwrócone: Błąd", details);
+    }
+}

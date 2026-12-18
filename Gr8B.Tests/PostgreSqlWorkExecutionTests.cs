@@ -27,17 +27,17 @@ public class PostgreSqlWorkExecutionTests
     private static WorkCardDraft Card(Ctx c, decimal hours = 2m, string? result = "Zamontowano", decimal? qty = null, string? unit = null, long? executor = null)
         => new(executor ?? c.Employee, Today, hours, qty, unit, result, null);
 
-    private static async Task<WorkCardResult> NewCard(Ctx c, long order, WorkCardDraft? data = null, Guid? key = null, string company = "DEV1", long? author = null)
+    private static async Task<WorkCardResult> NewCard(Ctx c, long order, WorkCardDraft? data = null, Guid? key = null, string company = "DEV1", long? author = null, bool others = false)
     {
         await using var app = c.Db.NewApp();
-        return await new WorkCardService(app).CreateAsync(new CreateWorkCardCommand(company, order, key ?? Guid.NewGuid(), data ?? Card(c), author ?? c.Employee, "wyk"));
+        return await new WorkCardService(app).CreateAsync(new CreateWorkCardCommand(company, order, key ?? Guid.NewGuid(), data ?? Card(c), author ?? c.Employee, "wyk", others));
     }
 
-    private static async Task<WorkCardResult> Act(Ctx c, long card, WorkCardAction action, string? reason = null, uint? version = null, string company = "DEV1")
+    private static async Task<WorkCardResult> Act(Ctx c, long card, WorkCardAction action, string? reason = null, uint? version = null, string company = "DEV1", bool others = false)
     {
         await using var app = c.Db.NewApp();
         var v = version ?? (await app.WorkExecutionCards.AsNoTracking().SingleAsync(x => x.RecId == card)).Version;
-        return await new WorkCardService(app).TransitionAsync(new WorkCardTransition(company, card, v, action, reason, c.Employee, "kier"));
+        return await new WorkCardService(app).TransitionAsync(new WorkCardTransition(company, card, v, action, reason, c.Employee, "kier", others));
     }
 
     private static async Task<long> ApprovedCardAsync(Ctx c, long order, decimal hours)
@@ -132,23 +132,79 @@ public class PostgreSqlWorkExecutionTests
         var order = await ReleasedOrderAsync(c);
         var worker = await db.AddEmployeeAsync();
 
-        var id = (await NewCard(c, order, Card(c, 4m, qty: 2m, unit: "szt", executor: worker))).CardId!.Value;
+        var id = (await NewCard(c, order, Card(c, 4m, qty: 2m, unit: "szt", executor: worker), others: true)).CardId!.Value;
         var card = await ReadCardAsync(c, id);
         Assert.Equal((worker, c.Employee, "wyk", 2m, "szt"), (card.ExecutorEmployeeId, card.CreatedByEmployeeId, card.CreatedByAccount, card.Qty, card.UnitCode));
 
         async Task<WorkCardResult> Edit(uint v, decimal hours)
         {
             await using var app = c.Db.NewApp();
-            return await new WorkCardService(app).UpdateAsync(new UpdateWorkCardCommand("DEV1", id, v, Card(c, hours, executor: worker), c.Employee, "wyk"));
+            return await new WorkCardService(app).UpdateAsync(new UpdateWorkCardCommand("DEV1", id, v, Card(c, hours, executor: worker), c.Employee, "wyk", true));
         }
         Assert.True((await Edit(card.Version, 5m)).Success);                                   // robocza: edycja dozwolona
         Assert.Equal(WorkOrderOutcome.Conflict, (await Edit(card.Version, 6m)).Outcome);        // przestarzała wersja
-        Assert.True((await Act(c, id, WorkCardAction.Submit)).Success);
+        Assert.True((await Act(c, id, WorkCardAction.Submit, others: true)).Success);
         Assert.Equal(WorkOrderOutcome.Invalid, (await Edit((await ReadCardAsync(c, id)).Version, 7m)).Outcome); // przekazana: zablokowana
         Assert.Equal(5m, (await ReadCardAsync(c, id)).Hours);
-        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(c, id, WorkCardAction.Submit)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(c, id, WorkCardAction.Submit, others: true)).Outcome);
         Assert.Equal(WorkOrderOutcome.Invalid, (await Act(c, id, WorkCardAction.Reverse, "x")).Outcome); // niezaakceptowanej nie odwracamy
         Assert.Equal(WorkOrderOutcome.NotFound, (await Act(c, id, WorkCardAction.Approve, company: "DEV2")).Outcome);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Acting_for_another_executor_needs_its_own_right_and_keeps_author_and_executor_apart(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var order = await ReleasedOrderAsync(c);
+        var worker = await db.AddEmployeeAsync();
+
+        // własny wpis: wystarczy samo prawo zgłaszania; wpis za innego bez dodatkowego prawa jest odrzucony i nic nie zapisuje
+        var own = await NewCard(c, order);
+        Assert.True(own.Success);
+        var denied = await NewCard(c, order, Card(c, executor: worker));
+        Assert.Equal(WorkOrderOutcome.Forbidden, denied.Outcome);
+        Assert.Equal(WorkCardAccess.Denied, denied.Errors.Single());
+        await using (var read = c.Db.NewApp())
+            Assert.Equal(1, await read.WorkExecutionCards.CountAsync());
+
+        // kierownik z prawem zapisuje za pracownika: wykonawca = pracownik, autor = kierownik, ślad przekazania zawiera kierownika
+        var forWorker = (await NewCard(c, order, Card(c, 3m, executor: worker), others: true)).CardId!.Value;
+        var card = await ReadCardAsync(c, forWorker);
+        Assert.Equal((worker, c.Employee, "wyk"), (card.ExecutorEmployeeId, card.CreatedByEmployeeId, card.CreatedByAccount));
+
+        // cudza karta (wykonawca = pracownik): edycja, zmiana wykonawcy, przekazanie i wycofanie bez prawa są odrzucone, stan bez zmian
+        async Task<WorkCardResult> Edit(bool others, long executor)
+        {
+            await using var app = c.Db.NewApp();
+            return await new WorkCardService(app).UpdateAsync(new UpdateWorkCardCommand("DEV1", forWorker, (await ReadCardAsync(c, forWorker)).Version, Card(c, 9m, executor: executor), c.Employee, "wyk", others));
+        }
+        Assert.Equal(WorkOrderOutcome.Forbidden, (await Edit(false, worker)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Forbidden, (await Act(c, forWorker, WorkCardAction.Submit)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Forbidden, (await Act(c, forWorker, WorkCardAction.Withdraw, "x")).Outcome);
+        Assert.Equal((3m, WorkExecutionStatuses.Draft), ((await ReadCardAsync(c, forWorker)).Hours, (await ReadCardAsync(c, forWorker)).Status));
+
+        // własną kartę nie wolno przepisać na kogoś innego bez prawa
+        var mine = own.CardId!.Value;
+        async Task<WorkCardResult> Reassign(bool others)
+        {
+            await using var app = c.Db.NewApp();
+            return await new WorkCardService(app).UpdateAsync(new UpdateWorkCardCommand("DEV1", mine, (await ReadCardAsync(c, mine)).Version, Card(c, executor: worker), c.Employee, "wyk", others));
+        }
+        Assert.Equal(WorkOrderOutcome.Forbidden, (await Reassign(false)).Outcome);
+        Assert.Equal(c.Employee, (await ReadCardAsync(c, mine)).ExecutorEmployeeId);
+        Assert.True((await Act(c, mine, WorkCardAction.Submit)).Success);                      // własną można przekazać samym prawem zgłaszania
+
+        // z prawem kierownik poprawia i przekazuje cudzą kartę; akceptacja nie zależy od tego prawa
+        Assert.True((await Edit(true, worker)).Success);
+        Assert.True((await Act(c, forWorker, WorkCardAction.Submit, others: true)).Success);
+        Assert.True((await Act(c, forWorker, WorkCardAction.Approve)).Success);
+        var final = await ReadCardAsync(c, forWorker);
+        Assert.Equal((worker, c.Employee, 9m), (final.ExecutorEmployeeId, final.CreatedByEmployeeId, final.Hours));
+        await using var r = c.Db.NewApp();
+        Assert.All(await r.WorkExecutionReviews.AsNoTracking().Where(x => x.CardRecId == forWorker).ToListAsync(), x => Assert.Equal(c.Employee, x.ChangedByEmployeeId));
     }
 
     [PostgreSqlTheory]
@@ -254,7 +310,7 @@ public class PostgreSqlWorkExecutionTests
         Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c, result: " "))).Outcome);
         Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c, qty: 2m))).Outcome);              // ilość bez jednostki
         Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c, unit: "szt"))).Outcome);          // jednostka bez ilości
-        Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c, executor: 999999))).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c, executor: 999999), others: true)).Outcome);
         Assert.Equal(WorkOrderOutcome.Invalid, (await NewCard(c, order, Card(c) with { WorkDate = Today.AddDays(5) })).Outcome);
         Assert.Equal(WorkOrderOutcome.NotFound, (await NewCard(c, order, company: "DEV2")).Outcome);
         await using (var none = db.NewApp())
@@ -378,5 +434,27 @@ public class PostgreSqlWorkExecutionTests
         Assert.Contains("Approved", page);
         Assert.Contains("2 h", page);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/WorkExecutions/Index?workOrderId={order}&company=DEV2")).StatusCode);
+
+        // zakres wykonawcy: zapis za innego pracownika i zmiana cudzej karty wymagają osobnego prawa
+        var worker = await db.AddEmployeeAsync();
+        var foreignForm = NewForm("3"); foreignForm["ExecutorEmployeeId"] = worker.ToString();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/WorkExecutions/Create", foreignForm)).StatusCode);
+        long foreign;
+        await using (var app = db.NewApp())
+            foreign = (await new WorkCardService(app).CreateAsync(new CreateWorkCardCommand("DEV1", order, Guid.NewGuid(), Card(c, 1m, executor: worker), c.Employee, "kier", true))).CardId!.Value;
+        Dictionary<string, string> ActOn(long card) => new() { ["__RequestVerificationToken"] = token, ["id"] = card.ToString(), ["version"] = ReadCardAsync(c, card).Result.Version.ToString(), ["reason"] = "" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/WorkExecutions/Edit/{foreign}?company=DEV1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post("/WorkExecutions/Submit", ActOn(foreign))).StatusCode);
+        Assert.Equal(WorkExecutionStatuses.Draft, (await ReadCardAsync(c, foreign)).Status);
+        var formPage = WebUtility.HtmlDecode(await client.GetStringAsync($"/WorkExecutions/Create?workOrderId={order}&company=DEV1"));
+        Assert.DoesNotContain($"value=\"{worker}\"", formPage);                                           // lista wykonawców bez prawa to tylko zgłaszający
+
+        await Grant(OperationRights.WorkExecutionSubmitForOthers);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/WorkExecutions/Create", foreignForm)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/WorkExecutions/Edit/{foreign}?company=DEV1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/WorkExecutions/Submit", ActOn(foreign))).StatusCode);
+        await using var check = db.NewApp();
+        Assert.Equal(2, await check.WorkExecutionCards.CountAsync(x => x.ExecutorEmployeeId == worker));
+        Assert.All(await check.WorkExecutionCards.AsNoTracking().Where(x => x.ExecutorEmployeeId == worker).ToListAsync(), x => Assert.Equal(c.Employee, x.CreatedByEmployeeId));
     }
 }

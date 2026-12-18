@@ -13,7 +13,7 @@ public partial class PurchOrderLine
 
     public long? RefSalesOrderLine { get; set; }
 
-    public int ItemId { get; set; }
+    public long ItemId { get; set; }
 
     public decimal? QtyOrdered { get; set; }
 

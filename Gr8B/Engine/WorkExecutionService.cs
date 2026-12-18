@@ -5,15 +5,27 @@ using Npgsql;
 
 namespace Gr8B.Engine;
 
+/// <summary>
+/// Reguła dostępu do kart (US-027): wykonawcą karty jest osoba, która ją zgłasza. Prawo WorkExecution.Submit pozwala zapisać,
+/// poprawić, przekazać i wycofać kartę, w której wykonawcą jest zgłaszający. Zapis za innego pracownika oraz zmiana albo
+/// przekazanie cudzej karty wymagają dodatkowo prawa WorkExecution.SubmitForOthers (<c>ActsForOthers</c>); bez niego odmowa
+/// (Forbidden). Autor wpisu (<c>CreatedBy*</c>, <c>ChangedBy*</c>) i wykonawca są zapisywane osobno.
+/// </summary>
+public static class WorkCardAccess
+{
+    public const string Denied = "Wykonawcą karty może być tylko zgłaszający. Zapis, zmiana lub przekazanie za innego pracownika wymaga osobnego prawa.";
+    public static bool MayAct(long actorEmployeeId, long executorEmployeeId, bool actsForOthers) => actsForOthers || actorEmployeeId == executorEmployeeId;
+}
+
 public sealed record WorkCardDraft(long ExecutorEmployeeId, DateOnly WorkDate, decimal Hours, decimal? Qty, string? UnitCode, string? Result, string? Comment);
 
-public sealed record CreateWorkCardCommand(string DataAreaId, long WorkOrderId, Guid RequestKey, WorkCardDraft Data, long EmployeeId, string Account);
+public sealed record CreateWorkCardCommand(string DataAreaId, long WorkOrderId, Guid RequestKey, WorkCardDraft Data, long EmployeeId, string Account, bool ActsForOthers = false);
 
-public sealed record UpdateWorkCardCommand(string DataAreaId, long CardId, uint Version, WorkCardDraft Data, long EmployeeId, string Account);
+public sealed record UpdateWorkCardCommand(string DataAreaId, long CardId, uint Version, WorkCardDraft Data, long EmployeeId, string Account, bool ActsForOthers = false);
 
 public enum WorkCardAction { Submit, Approve, Reject, Withdraw, Reverse }
 
-public sealed record WorkCardTransition(string DataAreaId, long CardId, uint Version, WorkCardAction Action, string? Reason, long EmployeeId, string Account);
+public sealed record WorkCardTransition(string DataAreaId, long CardId, uint Version, WorkCardAction Action, string? Reason, long EmployeeId, string Account, bool ActsForOthers = false);
 
 public sealed record WorkCardResult(WorkOrderOutcome Outcome, long? CardId, IReadOnlyList<string> Errors)
 {
@@ -74,6 +86,8 @@ public sealed class WorkCardService : IWorkCardService
         var order = await _db.WorkOrders.AsNoTracking().InCompany(cmd.DataAreaId).FirstOrDefaultAsync(w => w.RecId == cmd.WorkOrderId, ct);
         if (order == null)
             return Fail(WorkOrderOutcome.NotFound, "Zlecenie pracy nie istnieje w tej spółce.");
+        if (!WorkCardAccess.MayAct(cmd.EmployeeId, cmd.Data.ExecutorEmployeeId, cmd.ActsForOthers))
+            return Fail(WorkOrderOutcome.Forbidden, WorkCardAccess.Denied);
         var again = await FindByKeyAsync(cmd.WorkOrderId, cmd.RequestKey, ct);
         if (again != null)
             return new(WorkOrderOutcome.Repeated, again.RecId, Array.Empty<string>());
@@ -121,6 +135,8 @@ public sealed class WorkCardService : IWorkCardService
         var card = await _db.WorkExecutionCards.InCompany(cmd.DataAreaId).FirstOrDefaultAsync(c => c.RecId == cmd.CardId, ct);
         if (card == null)
             return Fail(WorkOrderOutcome.NotFound, "Karta wykonania nie istnieje w tej spółce.");
+        if (!WorkCardAccess.MayAct(cmd.EmployeeId, card.ExecutorEmployeeId, cmd.ActsForOthers) || !WorkCardAccess.MayAct(cmd.EmployeeId, cmd.Data.ExecutorEmployeeId, cmd.ActsForOthers))
+            return Fail(WorkOrderOutcome.Forbidden, WorkCardAccess.Denied);
         if (card.Status is not (WorkExecutionStatuses.Draft or WorkExecutionStatuses.Rejected))
             return Fail(WorkOrderOutcome.Invalid, "Kartę można edytować tylko w stanie roboczym lub po odrzuceniu. Przekazana karta wraca do poprawy przez wycofanie lub odrzucenie.");
         var errors = await ValidateAsync(cmd.Data, ct);
@@ -140,6 +156,8 @@ public sealed class WorkCardService : IWorkCardService
             return Fail(WorkOrderOutcome.NotFound, "Karta wykonania nie istnieje w tej spółce.");
         if (card.Version != cmd.Version)
             return Fail(WorkOrderOutcome.Conflict, "Karta została zmieniona przez inną osobę. Odśwież stronę i sprawdź stan.");
+        if (cmd.Action is WorkCardAction.Submit or WorkCardAction.Withdraw && !WorkCardAccess.MayAct(cmd.EmployeeId, card.ExecutorEmployeeId, cmd.ActsForOthers))
+            return Fail(WorkOrderOutcome.Forbidden, WorkCardAccess.Denied);
         var reason = string.IsNullOrWhiteSpace(cmd.Reason) ? null : cmd.Reason.Trim();
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
