@@ -11,7 +11,14 @@ public sealed record ReceivePurchaseCommand(
 public sealed record ReversePurchaseReceiptCommand(string DataAreaId, long ReceiptId, string? Reason, long EmployeeId, string Account);
 
 /// <summary>Miary zakupów projektu w jednej walucie. Ilości i zobowiązanie; bez wyceny kosztu (P08) i bez marży.</summary>
-public sealed record PurchaseMeasureRow(string Currency, decimal OrderedQty, decimal CancelledQty, decimal ReceivedQty, decimal OpenQty, decimal OpenCommitment, decimal OrderedCommitment);
+/// <summary>
+/// Miary zakupów projektu dla waluty, kartoteki i jednostki. Ilości i zobowiązanie wynikają z najnowszego potwierdzenia
+/// (wraz z rzeczywistymi przyjęciami i anulowaniami). <see cref="PlannedValue"/> to szkice bez potwierdzenia, a
+/// <see cref="PendingChangeValue"/> to zmiana wartości w przygotowaniu (stan Zmiana warunków) względem potwierdzenia —
+/// obie są informacyjne i nie są zobowiązaniem.
+/// </summary>
+public sealed record PurchaseMeasureRow(string Currency, string Item, string Unit, decimal OrderedQty, decimal CancelledQty, decimal ReceivedQty,
+    decimal OpenQty, decimal OpenCommitment, decimal OrderedCommitment, decimal PlannedValue, decimal PendingChangeValue);
 
 public interface IPurchaseReceiptService
 {
@@ -142,28 +149,85 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
     }
 
     /// <summary>
-    /// Miary projektu rozdzielają zobowiązanie (zamówiono, anulowano, otwarte) od przyjęcia (ilość). Wartość otwarta to cena
-    /// zamówienia × niewykonana ilość — zobowiązanie, nie koszt. Wartość przyjętego i koszt wymagają uzgodnionej wyceny (P08).
-    /// Grupowanie po walucie; waluty nie są sumowane.
+    /// Miary projektu rozdzielają trzy rzeczy (TSK-046):
+    /// <list type="bullet">
+    /// <item>zobowiązanie: najnowsze potwierdzenie każdego zamówienia (ilość, kwota, kartoteka i jednostka z migawki) pomniejszone
+    /// o rzeczywiście anulowaną część; przyjęcia z pozycji. Zamówienie anulowane po potwierdzeniu zachowuje przyjętą część;</item>
+    /// <item>plan: szkice nigdy niepotwierdzone (wartość bieżących pozycji, bez zobowiązania);</item>
+    /// <item>zmiany w przygotowaniu: w stanie Zmiana warunków wartość bieżących pozycji minus wartość potwierdzona.</item>
+    /// </list>
+    /// Wartość otwarta to kwota potwierdzona × niewykonana część — zobowiązanie, nie koszt (wycena przyjęć to P08).
+    /// Waluty, kartoteki i jednostki nie są sumowane między sobą.
     /// </summary>
     public async Task<IReadOnlyList<PurchaseMeasureRow>> MeasuresAsync(string dataAreaId, long projectId, CancellationToken ct = default)
     {
-        var lines = await _db.PurchOrderLines.AsNoTracking()
-            .Where(l => l.PurchOrder.DataAreaId == dataAreaId && l.PurchOrder.ProjId == projectId && l.PurchOrder.PurchOrderStatus != PurchaseStatuses.Cancelled)
-            .Select(l => new { l.PurchOrder.CurrencyCode, l.QtyOrdered, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
-        var codes = await _db.CurrencyTables.AsNoTracking().ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode, ct);
-        return lines.GroupBy(l => l.CurrencyCode).OrderBy(g => g.Key).Select(g =>
+        var orders = await _db.PurchOrders.AsNoTracking().InCompany(dataAreaId)
+            .Where(o => o.ProjId == projectId)
+            .Select(o => new { o.RecId, o.PurchOrderStatus, o.CurrencyCode }).ToListAsync(ct);
+        var orderIds = orders.Select(o => o.RecId).ToArray();
+        var live = await _db.PurchOrderLines.AsNoTracking()
+            .Where(l => orderIds.Contains(l.PurchOrderId))
+            .Select(l => new { l.RecId, Order = l.PurchOrderId, l.ItemId, l.Unit, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
+        // Najnowsze potwierdzenie każdego zamówienia: obowiązujące warunki.
+        var latest = await _db.PurchOrderConfirmations.AsNoTracking()
+            .Where(c => c.DataAreaId == dataAreaId && orderIds.Contains(c.PurchOrderRecId))
+            .GroupBy(c => c.PurchOrderRecId).Select(g => g.Max(c => c.RecId)).ToListAsync(ct);
+        var confirmed = await _db.PurchOrderConfirmationLines.AsNoTracking()
+            .Where(l => latest.Contains(l.ConfirmationRecId))
+            .Select(l => new { l.Confirmation.PurchOrderRecId, l.Confirmation.CurrencyCode, l.PurchOrderLineRecId, l.ItemCode, l.UnitCode, l.Qty, l.TotalAmount })
+            .ToListAsync(ct);
+
+        var currencies = await _db.CurrencyTables.AsNoTracking().ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode, ct);
+        var itemIds = live.Select(l => l.ItemId).Distinct().ToArray();
+        var unitIds = live.Where(l => l.Unit.HasValue).Select(l => l.Unit!.Value).Distinct().ToArray();
+        var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId, ct);
+        var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, u => u.UnitId, ct);
+        var liveById = live.ToDictionary(l => l.RecId);
+        var status = orders.ToDictionary(o => o.RecId, o => o.PurchOrderStatus);
+        var orderCurrency = orders.ToDictionary(o => o.RecId, o => o.CurrencyCode);
+        string Currency(long? id) => id == null ? "" : currencies.GetValueOrDefault(id.Value, "");
+        static decimal Share(decimal qty, decimal total, decimal ordered) => ordered == 0 ? 0m : decimal.Round(total * qty / ordered, 2, MidpointRounding.AwayFromZero);
+
+        var acc = new Dictionary<(string Currency, string Item, string Unit), decimal[]>();
+        decimal[] Row(string currency, string item, string unit)
         {
-            decimal Ordered(decimal? q) => q ?? 0m;
-            var ordered = g.Sum(l => Ordered(l.QtyOrdered));
-            var cancelled = g.Sum(l => l.QtyCancelled);
-            var received = g.Sum(l => l.QtyRecieved ?? 0m);
-            // Zobowiązanie liczone proporcjonalnie do kwoty pozycji (uwzględnia rabaty); anulowana część nie jest zobowiązaniem.
-            decimal Commit(decimal qty, decimal total, decimal ord) => ord == 0 ? 0m : decimal.Round(total * qty / ord, 2, MidpointRounding.AwayFromZero);
-            var open = g.Sum(l => Math.Max(0m, Ordered(l.QtyOrdered) - l.QtyCancelled - (l.QtyRecieved ?? 0m)));
-            var openValue = g.Sum(l => Commit(Math.Max(0m, Ordered(l.QtyOrdered) - l.QtyCancelled - (l.QtyRecieved ?? 0m)), l.TotalAmount, Ordered(l.QtyOrdered)));
-            var orderedValue = g.Sum(l => Commit(Ordered(l.QtyOrdered) - l.QtyCancelled, l.TotalAmount, Ordered(l.QtyOrdered)));
-            return new PurchaseMeasureRow(g.Key == null ? "" : codes.GetValueOrDefault(g.Key.Value, ""), ordered, cancelled, received, open, openValue, orderedValue);
-        }).ToList();
+            var key = (currency, item, unit);
+            if (!acc.TryGetValue(key, out var row)) acc[key] = row = new decimal[8];
+            return row;
+        }
+
+        // Zobowiązanie z potwierdzenia; anulowanie i przyjęcie z rzeczywistej pozycji (anulowanie dotyczy wyłącznie niewykonanej części).
+        foreach (var c in confirmed)
+        {
+            var line = liveById.GetValueOrDefault(c.PurchOrderLineRecId);
+            var cancelled = Math.Min(c.Qty, line?.QtyCancelled ?? 0m);
+            var received = Math.Min(c.Qty - cancelled, line?.QtyRecieved ?? 0m);
+            var open = Math.Max(0m, c.Qty - cancelled - received);
+            var r = Row(Currency(c.CurrencyCode), c.ItemCode, c.UnitCode);
+            r[0] += c.Qty; r[1] += cancelled; r[2] += received; r[3] += open;
+            r[4] += Share(open, c.TotalAmount, c.Qty);
+            r[5] += Share(c.Qty - cancelled, c.TotalAmount, c.Qty);
+        }
+
+        var confirmedOrders = confirmed.Select(c => c.PurchOrderRecId).ToHashSet();
+        var confirmedValue = confirmed.GroupBy(c => c.PurchOrderLineRecId).ToDictionary(g => g.Key, g => g.Sum(c => c.TotalAmount));
+        foreach (var l in live)
+        {
+            var st = status[l.Order];
+            if (st == PurchaseStatuses.Cancelled) continue;
+            var key = (Currency(orderCurrency[l.Order]), items.GetValueOrDefault(l.ItemId, "Brak kartoteki"),
+                l.Unit == null ? "Brak jednostki" : units.GetValueOrDefault(l.Unit.Value, "Brak jednostki"));
+            if (!confirmedOrders.Contains(l.Order))
+                Row(key.Item1, key.Item2, key.Item3)[6] += l.TotalAmount;                                         // plan (szkic)
+            else if (st == PurchaseStatuses.Revision)
+                Row(key.Item1, key.Item2, key.Item3)[7] += l.TotalAmount - confirmedValue.GetValueOrDefault(l.RecId); // propozycja − potwierdzone
+        }
+        // Pozycje potwierdzone, których nie ma w propozycji zmiany, nie występują w pętli powyżej (pozycji potwierdzonej nie można
+        // usunąć), więc różnica wartości jest kompletna.
+
+        return acc.OrderBy(kv => kv.Key.Currency).ThenBy(kv => kv.Key.Item).ThenBy(kv => kv.Key.Unit)
+            .Select(kv => new PurchaseMeasureRow(kv.Key.Currency, kv.Key.Item, kv.Key.Unit,
+                kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3], kv.Value[4], kv.Value[5], kv.Value[6], kv.Value[7]))
+            .ToList();
     }
 }

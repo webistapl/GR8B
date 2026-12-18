@@ -209,6 +209,59 @@ public partial class PostgreSqlPurchaseOrderTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Project_measures_take_commitment_from_the_latest_confirmation_not_from_drafts_or_pending_changes(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        async Task<PurchaseMeasureRow> Measure()
+        {
+            await using var app = db.NewApp();
+            return Assert.Single(await new PurchaseReceiptService(app).MeasuresAsync("DEV1", s.Project));
+        }
+
+        // 1. Szkic bez potwierdzenia: tylko plan, zero zobowiązania.
+        var saved = await Save(s, Header(s), new[] { Line(s, 8m) });                     // 8 × 5 = 40
+        Assert.True(saved.Success, string.Join(";", saved.Errors));
+        var order = saved.OrderId!.Value;
+        var line = await FirstLineAsync(s, order);
+        var draft = await Measure();
+        Assert.Equal((0m, 0m, 0m, 40m, 0m), (draft.OrderedQty, draft.OrderedCommitment, draft.OpenCommitment, draft.PlannedValue, draft.PendingChangeValue));
+
+        // 2. Potwierdzenie: zobowiązanie z migawki, plan znika.
+        Assert.True((await Confirm(s, order)).Success);
+        var confirmed = await Measure();
+        Assert.Equal((8m, 40m, 40m, 0m, 0m), (confirmed.OrderedQty, confirmed.OrderedCommitment, confirmed.OpenCommitment, confirmed.PlannedValue, confirmed.PendingChangeValue));
+
+        // 3. Zmiana ceny i ilości bez potwierdzenia: zobowiązanie bez zmian, różnica jako zmiana w przygotowaniu.
+        Assert.True((await Act(s, order, "Reopen", "nowa cena")).Success);
+        var revised = await Save(s, Header(s), new[] { Line(s, 10m, lineId: line, price: 6m) }, order, await VersionOf(s, order));   // 10 × 6 = 60
+        Assert.True(revised.Success, string.Join(";", revised.Errors));
+        var pending = await Measure();
+        Assert.Equal((8m, 40m, 40m, 0m, 20m), (pending.OrderedQty, pending.OrderedCommitment, pending.OpenCommitment, pending.PlannedValue, pending.PendingChangeValue));
+
+        // Anulowanie części w trakcie zmiany działa od razu na obowiązujące zobowiązanie (8 potwierdzonych − 1).
+        Assert.True((await Act(s, order, "CancelRemainder", "mniej", line, 1m)).Success);
+        var cancelledDuringRevision = await Measure();
+        Assert.Equal((1m, 35m, 35m), (cancelledDuringRevision.CancelledQty, cancelledDuringRevision.OrderedCommitment, cancelledDuringRevision.OpenCommitment));
+
+        // 4. Nowe potwierdzenie: obowiązują nowe warunki (10 × 6), zmiana w przygotowaniu znika, anulowanie zostaje.
+        Assert.True((await Confirm(s, order)).Success);
+        var reconfirmed = await Measure();
+        Assert.Equal((10m, 1m, 54m, 54m, 0m), (reconfirmed.OrderedQty, reconfirmed.CancelledQty, reconfirmed.OrderedCommitment, reconfirmed.OpenCommitment, reconfirmed.PendingChangeValue));
+
+        // 5. Przyjęcie i anulowanie części: otwarte zobowiązanie maleje, łączne pomija tylko anulowaną część.
+        Assert.Equal(WorkOrderOutcome.Ok, (await Receive(s, order, line, 2m)).Outcome);
+        Assert.True((await Act(s, order, "CancelRemainder", "jeszcze mniej", line, 3m)).Success);
+        var final = await Measure();
+        Assert.Equal((10m, 4m, 2m, 4m), (final.OrderedQty, final.CancelledQty, final.ReceivedQty, final.OpenQty));
+        Assert.Equal(24m, final.OpenCommitment);      // 4 × 6
+        Assert.Equal(36m, final.OrderedCommitment);   // (10 − 4) × 6
+        Assert.Equal((0m, 0m), (final.PlannedValue, final.PendingChangeValue));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Http_receipt_and_reversal_need_their_own_rights(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
@@ -264,5 +317,8 @@ public partial class PostgreSqlPurchaseOrderTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/PurchOrders/ProjectMeasures?projectId={s.Project}&company=DEV2")).StatusCode);
         var measures = WebUtility.HtmlDecode(await client.GetStringAsync($"/PurchOrders/ProjectMeasures?projectId={s.Project}&company=DEV1"));
         Assert.Contains("Zobowiązanie otwarte", measures);
+        Assert.Contains("Plan bez potwierdzenia", measures);
+        Assert.Contains("Zmiana w przygotowaniu", measures);
+        Assert.Contains("Kartoteka", measures);
     }
 }

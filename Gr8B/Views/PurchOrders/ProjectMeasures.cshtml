@@ -2,14 +2,14 @@
 @{ ViewData["Title"] = "Zakupy projektu " + Model.Project; }
 <div class="container mt-4">
     <h1 class="h3 mb-3">Zakupy projektu @Model.Project</h1>
-    <p class="text-muted">Zobowiązanie (zamówione, niewykonane) jest czymś innym niż przyjęcie i niż rozliczenie. To nie jest koszt ani marża: wycena operacyjna przyjęć (P08) nie została uzgodniona, a rozliczenie zakupów z dostawcą nie jest w tym zakresie.</p>
+    <p class="text-muted">Zobowiązanie wynika z ostatniego potwierdzenia zamówienia (z rzeczywistymi przyjęciami i anulowaniem) i jest czymś innym niż przyjęcie i niż rozliczenie. Plan (szkice bez potwierdzenia) i zmiany w przygotowaniu (zmiana warunków przed ponownym potwierdzeniem) nie są zobowiązaniem. To nie jest koszt ani marża: wycena operacyjna przyjęć (P08) nie została uzgodniona, a rozliczenie zakupów z dostawcą nie jest w tym zakresie.</p>
     <table class="table table-sm">
-        <thead><tr><th>Waluta</th><th class="text-right">Zamówiono</th><th class="text-right">Anulowano</th><th class="text-right">Przyjęto</th><th class="text-right">Do przyjęcia</th><th class="text-right">Zobowiązanie otwarte (netto)</th><th class="text-right">Zobowiązanie łącznie (netto)</th><th>Rozliczone z dostawcą</th></tr></thead>
+        <thead><tr><th>Waluta</th><th>Kartoteka</th><th>Jednostka</th><th class="text-right">Zamówiono</th><th class="text-right">Anulowano</th><th class="text-right">Przyjęto</th><th class="text-right">Do przyjęcia</th><th class="text-right">Zobowiązanie otwarte (netto)</th><th class="text-right">Zobowiązanie łącznie (netto)</th><th class="text-right">Plan bez potwierdzenia (netto)</th><th class="text-right">Zmiana w przygotowaniu (netto)</th><th>Rozliczone z dostawcą</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rows)
         {
-            <tr><td>@r.Currency</td><td class="text-right">@r.OrderedQty.ToString("0.####")</td><td class="text-right">@r.CancelledQty.ToString("0.####")</td><td class="text-right">@r.ReceivedQty.ToString("0.####")</td>
-                <td class="text-right">@r.OpenQty.ToString("0.####")</td><td class="text-right">@r.OpenCommitment.ToString("0.00")</td><td class="text-right">@r.OrderedCommitment.ToString("0.00")</td><td>nie dotyczy</td></tr>
+            <tr><td>@r.Currency</td><td>@r.Item</td><td>@r.Unit</td><td class="text-right">@r.OrderedQty.ToString("0.####")</td><td class="text-right">@r.CancelledQty.ToString("0.####")</td><td class="text-right">@r.ReceivedQty.ToString("0.####")</td>
+                <td class="text-right">@r.OpenQty.ToString("0.####")</td><td class="text-right">@r.OpenCommitment.ToString("0.00")</td><td class="text-right">@r.OrderedCommitment.ToString("0.00")</td><td class="text-right">@r.PlannedValue.ToString("0.00")</td><td class="text-right">@r.PendingChangeValue.ToString("0.00")</td><td>nie dotyczy</td></tr>
         }
         </tbody>
     </table>
