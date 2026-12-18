@@ -172,6 +172,126 @@ public class PostgreSqlQuotationLostAndCopyTests
         Assert.NotEqual(copy.QuotationRecId, fromConfirmed.QuotationRecId);
     }
 
+    /// <summary>Tuż przed blokadą oferty w kopii (po zajęciu tokenu) uruchamia jednorazowo działanie innej sesji.</summary>
+    private sealed class BeforeQuotationLock(Func<Task> competitor) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done && command.CommandText.Contains("FOR UPDATE") && command.CommandText.Contains("SalesQuotationTable"))
+            {
+                _done = true;
+                await competitor();
+            }
+            return result;
+        }
+    }
+
+    private static async Task<CopyQuotationResult> CopyWithAsync(Ctx c, long quotation, Guid token, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor)
+    {
+        await using var app = c.Db.NewApp(interceptor: interceptor);
+        return await new SalesQuotationCopyService(app, new NumberSequenceService(app)).CopyAsync(new("DEV1", quotation, token, c.Actor));
+    }
+
+    private static async Task ReopenAsync(Ctx c, long quotation, string? notes = null)
+    {
+        await using var app = c.Db.NewApp();
+        Assert.Equal(QuotationOutcome.Done, (await new SalesQuotationReleaseService(app, new OpenGate()).NewRevisionAsync("DEV1", quotation, await VersionOf(c, quotation), "zmiana", c.Actor)).Outcome);
+        if (notes == null) return;
+        await using var edit = c.Db.NewApp();
+        (await edit.SalesQuotationTables.SingleAsync(q => q.RecId == quotation)).Notes = notes;
+        await edit.SaveChangesAsync();
+    }
+
+    private static async Task<long> ReleaseAgainAsync(Ctx c, long quotation)
+    {
+        await using var app = c.Db.NewApp();
+        var result = await new SalesQuotationReleaseService(app, new OpenGate()).ReleaseAsync(new("DEV1", quotation, await VersionOf(c, quotation), Guid.NewGuid(), c.Actor));
+        Assert.Equal(QuotationOutcome.Done, result.Outcome);
+        return result.VersionRecId!.Value;
+    }
+
+    private static async Task<(int Quotations, int NextNumber)> CopiesAsync(Ctx c)
+    {
+        await using var read = c.Db.NewApp();
+        return (await read.SalesQuotationTables.CountAsync(q => q.CopiedFromQuotationRecId != null),
+            (await read.NumberSequences.AsNoTracking().SingleAsync(n => n.DataAreaId == "DEV1" && n.Code == "SQ")).NextNumber);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Copy_reads_the_source_state_and_last_version_under_the_quotation_lock(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+
+        // 1. Między odczytem przed transakcją a blokadą inna sesja otwiera nową wersję: źródło jest szkicem, kopia odrzucona
+        //    bez nowej oferty i bez zużycia numeru.
+        var (q1, _) = await ReleasedAsync(c, "SQ-L1");
+        var token = Guid.NewGuid();
+        var reopened = await CopyWithAsync(c, q1, token, new BeforeQuotationLock(() => ReopenAsync(c, q1, "wersja 2")));
+        Assert.Equal(QuotationOutcome.Conflict, reopened.Outcome);
+        Assert.Contains(reopened.Errors, e => e.Contains("Szkic"));
+        Assert.Equal((0, 1), await CopiesAsync(c));
+
+        // Odrzucona próba nie zajmuje tokenu: po wydaniu wersji 2 ponowienie z tym samym tokenem tworzy kopię wersji 2,
+        // a kolejne ponowienie zwraca tę samą kopię.
+        var q1v2 = await ReleaseAgainAsync(c, q1);
+        var retried = await CopyAsync(c, q1, token);
+        Assert.Equal(QuotationOutcome.Done, retried.Outcome);
+        Assert.Equal((QuotationOutcome.Repeated, retried.QuotationRecId), ((await CopyAsync(c, q1, token)).Outcome, (await CopyAsync(c, q1, token)).QuotationRecId));
+        await using (var read = db.NewApp())
+        {
+            Assert.Equal("wersja 2", (await read.SalesQuotationTables.AsNoTracking().SingleAsync(x => x.RecId == retried.QuotationRecId)).Notes);
+            Assert.Equal(2, (await read.SalesQuotationVersions.AsNoTracking().SingleAsync(v => v.RecId == q1v2)).VersionNo);
+        }
+        Assert.Equal((1, 2), await CopiesAsync(c));
+
+        // 2. Przed blokadą inna sesja otwiera i wydaje wersję 2: kopia powstaje z ostatniej wydanej wersji w chwili wykonania
+        //    (wersja 2), nie z wersji 1 widzianej przed transakcją.
+        var (q2, _) = await ReleasedAsync(c, "SQ-L2");
+        var newer = await CopyWithAsync(c, q2, Guid.NewGuid(), new BeforeQuotationLock(async () =>
+        {
+            await ReopenAsync(c, q2, "wersja 2 L2");
+            await ReleaseAgainAsync(c, q2);
+        }));
+        Assert.Equal(QuotationOutcome.Done, newer.Outcome);
+        await using (var read = db.NewApp())
+            Assert.Equal("wersja 2 L2", (await read.SalesQuotationTables.AsNoTracking().SingleAsync(x => x.RecId == newer.QuotationRecId)).Notes);
+
+        // 3. Inna sesja trzyma blokadę oferty i otwiera ją do zmiany: kopia czeka na blokadę, po zatwierdzeniu widzi szkic.
+        var (q3, _) = await ReleasedAsync(c, "SQ-L3");
+        long draftStatus;
+        await using (var read = db.NewApp())
+            draftStatus = await read.SalesQuotationStatuses.Where(s => s.StatusCode == QuotationStatusCodes.Draft).Select(s => s.RecId).SingleAsync();
+        await using (var other = new Npgsql.NpgsqlConnection(db.ConnectionString))
+        {
+            await other.OpenAsync();
+            await using var tx = await other.BeginTransactionAsync();
+            await new Npgsql.NpgsqlCommand($"""SELECT 1 FROM erp."SalesQuotationTable" WHERE "RecId" = {q3} FOR UPDATE""", other, tx).ExecuteNonQueryAsync();
+            var pending = CopyAsync(c, q3, Guid.NewGuid());
+            await Task.Delay(700);
+            Assert.False(pending.IsCompleted, "Kopia nie czekała na blokadę oferty.");
+            await new Npgsql.NpgsqlCommand($"""UPDATE erp."SalesQuotationTable" SET "SalesQuotationStatus" = {draftStatus} WHERE "RecId" = {q3}""", other, tx).ExecuteNonQueryAsync();
+            await tx.CommitAsync();
+            Assert.Equal(QuotationOutcome.Conflict, (await pending).Outcome);
+        }
+        Assert.Equal((2, 3), await CopiesAsync(c));
+
+        // Równoległe ponowienia jednego tokenu nadal dają jedną kopię.
+        var (q4, _) = await ReleasedAsync(c, "SQ-L4");
+        var shared = Guid.NewGuid();
+        var parallel = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => CopyAsync(c, q4, shared)));
+        Assert.All(parallel, r => Assert.True(r.Success, string.Join(" ", r.Errors)));
+        Assert.Single(parallel, r => r.Outcome == QuotationOutcome.Done);
+        Assert.Single(parallel.Select(r => r.QuotationRecId).Distinct());
+        Assert.Equal((3, 4), await CopiesAsync(c));
+    }
+
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]

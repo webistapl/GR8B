@@ -46,17 +46,39 @@ public sealed class SalesQuotationCopyService
         if (done != null)
             return Completed(done, hash);
 
+        if (!await _db.SalesQuotationTables.AsNoTracking().InCompany(cmd.DataAreaId).AnyAsync(q => q.RecId == cmd.SourceQuotationId, ct))
+            return Fail(QuotationOutcome.NotFound, "Oferta nie istnieje w tej spółce.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        var claim = await operations.TryClaimAsync(cmd.DataAreaId, DocumentType, cmd.Actor.Account, cmd.Token, hash, ct);
+        if (claim == null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            done = await operations.FindAsync(cmd.DataAreaId, DocumentType, cmd.Actor.Account, cmd.Token, ct);
+            return done != null ? Completed(done, hash) : Fail(QuotationOutcome.Conflict, "Kopiowanie trwa w innej sesji. Odśwież stronę.");
+        }
+
+        // Stan źródła i jego ostatnią wersję czytamy dopiero pod blokadą wiersza oferty, tej samej co „Nowa wersja”,
+        // wydanie i konwersja: kopia powstaje z ostatniej wydanej wersji w chwili wykonania, a oferta w międzyczasie
+        // otwarta do zmiany (szkic) jest odrzucana. Walidacja dotyczy dokładnie kopiowanej wersji.
+        var entity = _db.Model.FindEntityType(typeof(SalesQuotationTable))!;
+        await _db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM \"{entity.GetSchema()}\".\"{entity.GetTableName()}\" WHERE \"RecId\" = {{0}} FOR UPDATE",
+            new object[] { cmd.SourceQuotationId }, ct);
         var source = await _db.SalesQuotationTables.AsNoTracking().InCompany(cmd.DataAreaId)
             .Include(q => q.SalesQuotationStatusNavigation)
-            .SingleOrDefaultAsync(q => q.RecId == cmd.SourceQuotationId, ct);
-        if (source == null)
-            return Fail(QuotationOutcome.NotFound, "Oferta nie istnieje w tej spółce.");
+            .SingleAsync(q => q.RecId == cmd.SourceQuotationId, ct);
         if (!CopyableStatuses.Contains(source.SalesQuotationStatusNavigation.StatusCode))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
             return Fail(QuotationOutcome.Conflict, "Kopiować można ofertę wydaną, potwierdzoną albo utraconą. Szkic edytuj bezpośrednio.");
+        }
         var version = await _db.SalesQuotationVersions.AsNoTracking().Include(v => v.Lines)
             .Where(v => v.QuotationRecId == source.RecId).OrderByDescending(v => v.VersionNo).FirstOrDefaultAsync(ct);
         if (version == null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
             return Fail(QuotationOutcome.Invalid, "Oferta nie ma wydanej wersji do skopiowania.");
+        }
 
         // Nowe dokumenty wybierają tylko aktywne dane (TSK-016): wycofany klient, projekt lub towar blokuje kopię z opisem.
         var errors = new List<string>();
@@ -73,15 +95,9 @@ public sealed class SalesQuotationCopyService
         if (draft.Count != 1)
             errors.Add($"Słownik statusów ofert wymaga jednego aktywnego, domyślnego stanu {QuotationStatusCodes.Draft}.");
         if (errors.Count > 0)
-            return new(QuotationOutcome.Invalid, null, errors);
-
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-        var claim = await operations.TryClaimAsync(cmd.DataAreaId, DocumentType, cmd.Actor.Account, cmd.Token, hash, ct);
-        if (claim == null)
         {
             await tx.RollbackAsync(CancellationToken.None);
-            done = await operations.FindAsync(cmd.DataAreaId, DocumentType, cmd.Actor.Account, cmd.Token, ct);
-            return done != null ? Completed(done, hash) : Fail(QuotationOutcome.Conflict, "Kopiowanie trwa w innej sesji. Odśwież stronę.");
+            return new(QuotationOutcome.Invalid, null, errors);
         }
 
         string number;
