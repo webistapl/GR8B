@@ -1373,6 +1373,59 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("DeliveryTerms", "erp");
                 });
 
+            modelBuilder.Entity("Gr8B.Models.DocumentCreateOperation", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("CreatedDateTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<long?>("DocumentRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("OperationToken")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex(new[] { "DataAreaId", "DocumentType", "AccountId", "OperationToken" }, "UQ_DocumentCreateOperation_Operation")
+                        .IsUnique();
+
+                    b.ToTable("DocumentCreateOperation", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentCreateOperation_RequestHash", "char_length(\"RequestHash\") = 64");
+                        });
+                });
+
             modelBuilder.Entity("Gr8B.Models.DocumentType", b =>
                 {
                     b.Property<long>("RecId")
@@ -3365,12 +3418,12 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex(new[] { "ManagerId" }, "IX_ProjTable_ManagerId");
 
-                    b.HasIndex(new[] { "ProjId" }, "IX_ProjTable_ProjId")
-                        .IsUnique();
-
                     b.HasIndex(new[] { "RiskLevelId" }, "IX_ProjTable_RiskLevelId");
 
                     b.HasIndex(new[] { "VendId" }, "IX_ProjTable_VendId");
+
+                    b.HasIndex(new[] { "DataAreaId", "ProjId" }, "UQ_ProjTable_Company_ProjId")
+                        .IsUnique();
 
                     b.ToTable("ProjTable", "erp", t =>
                         {
@@ -6181,6 +6234,17 @@ namespace Gr8B.Data.Migrations.App
                         .HasConstraintName("FK_CustTable_Company");
 
                     b.Navigation("CustomerType");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.DocumentCreateOperation", b =>
+                {
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_DocumentCreateOperation_Company");
                 });
 
             modelBuilder.Entity("Gr8B.Models.Employee", b =>

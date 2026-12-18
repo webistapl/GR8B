@@ -195,7 +195,7 @@ public class PostgreSqlActorTests
 
         Gr8B.Controllers.ProjTablesController NewController(AppDbContext app) =>
             new(app, new NumberSequenceService(app), mapper, userContext, new FixedCompanyContext("DEV1"));
-        Gr8B.ViewModels.ProjTableVM NewModel(string name) => new() { ProjName = name, ProjPriority = priorityId, CreatedBy = "forged-author" };
+        Gr8B.ViewModels.ProjTableVM NewModel(string name) => new() { CreateToken = Guid.NewGuid(), ProjName = name, ProjPriority = priorityId, CreatedBy = "forged-author" };
 
         // Zadanie w tle bez HttpContext: autor to konto (GUID jako tekst), numerator zapisuje pracownika.
         await using (var app = db.NewApp(userContext))
