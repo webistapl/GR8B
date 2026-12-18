@@ -4485,12 +4485,6 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint")
                         .HasComment("Id odbiorcy z optimy");
 
-                    b.Property<string>("DataAreaId")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .IsUnicode(false)
-                        .HasColumnType("character varying(10)");
-
                     b.Property<string>("Description")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -4540,30 +4534,21 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("numeric(19, 4)")
                         .HasDefaultValue(0m);
 
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
                     b.HasKey("RecId");
 
                     b.HasIndex("CurrencyCode");
 
+                    b.HasIndex("CustId");
+
                     b.HasIndex("OrderTypeId");
+
+                    b.HasIndex("ProjId");
 
                     b.HasIndex("SalesOrderStatus");
 
                     b.HasIndex("SalesRepId");
 
-                    b.HasIndex("DataAreaId", "CustId");
-
-                    b.HasIndex("DataAreaId", "ProjId");
-
                     b.HasIndex(new[] { "ExpectedShipDate" }, "IDX_SalesOrder_ExpectedShipDate");
-
-                    b.HasIndex(new[] { "DataAreaId", "SalesOrderId" }, "UQ_SalesOrder_Company_SalesOrderId")
-                        .IsUnique();
 
                     b.ToTable("SalesOrder", "erp", t =>
                         {
@@ -4683,12 +4668,6 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("UnitId")
                         .HasColumnType("bigint");
 
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
                     b.Property<long?>("WarehouseId")
                         .HasColumnType("bigint");
 
@@ -4700,12 +4679,11 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("SalesCategoryId");
 
+                    b.HasIndex("SalesOrderId");
+
                     b.HasIndex("UnitId");
 
                     b.HasIndex(new[] { "ItemId" }, "IX_SalesOrderLine_ItemId");
-
-                    b.HasIndex(new[] { "SalesOrderId", "LineNumber" }, "UQ_SalesOrderLine_Order_LineNumber")
-                        .IsUnique();
 
                     b.ToTable("SalesOrderLine", "erp");
                 });
@@ -6618,19 +6596,21 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("CurrencyCode")
                         .HasConstraintName("FK_SalesOrder_Currency");
 
-                    b.HasOne("Gr8B.Models.Company", null)
-                        .WithMany()
-                        .HasForeignKey("DataAreaId")
-                        .HasPrincipalKey("DataAreaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("FK_SalesOrder_Company");
+                    b.HasOne("Gr8B.Models.CustTable", "Cust")
+                        .WithMany("SalesOrders")
+                        .HasForeignKey("CustId")
+                        .HasConstraintName("FK_SalesOrder_Customer");
 
                     b.HasOne("Gr8B.Models.OrderTypeTable", "OrderType")
                         .WithMany("SalesOrders")
                         .HasForeignKey("OrderTypeId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesOrder_OrderType");
+
+                    b.HasOne("Gr8B.Models.ProjTable", "Proj")
+                        .WithMany("SalesOrders")
+                        .HasForeignKey("ProjId")
+                        .HasConstraintName("FK_SalesOrder_ProjTable");
 
                     b.HasOne("Gr8B.Models.SalesOrderStatus", "SalesOrderStatusNavigation")
                         .WithMany("SalesOrders")
@@ -6643,20 +6623,6 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("SalesRepId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesOrder_SalesRep");
-
-                    b.HasOne("Gr8B.Models.CustTable", "Cust")
-                        .WithMany("SalesOrders")
-                        .HasForeignKey("DataAreaId", "CustId")
-                        .HasPrincipalKey("DataAreaId", "RecId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_SalesOrder_Customer");
-
-                    b.HasOne("Gr8B.Models.ProjTable", "Proj")
-                        .WithMany("SalesOrders")
-                        .HasForeignKey("DataAreaId", "ProjId")
-                        .HasPrincipalKey("DataAreaId", "RecId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_SalesOrder_ProjTable");
 
                     b.Navigation("CurrencyCodeNavigation");
 
