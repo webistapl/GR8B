@@ -4664,6 +4664,9 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<decimal>("Quantity")
                         .HasColumnType("numeric(18, 6)");
 
+                    b.Property<long?>("SalesOrderId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("SalesOrderLineId")
                         .HasColumnType("bigint");
 
@@ -4685,8 +4688,6 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("LineTypeId");
 
-                    b.HasIndex("SalesOrderLineId");
-
                     b.HasIndex("TaxGroupId");
 
                     b.HasIndex("UnitId");
@@ -4694,6 +4695,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("DataAreaId", "InvoiceId");
 
                     b.HasIndex("DataAreaId", "ProjectId");
+
+                    b.HasIndex("SalesOrderId", "SalesOrderLineId");
 
                     b.HasIndex(new[] { "InvoiceId" }, "IX_SalesInvoiceLine_Invoice");
 
@@ -4711,6 +4714,8 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("SalesInvoiceLine", "erp", t =>
                         {
                             t.HasTrigger("tr_SalesInvoiceLine_CalculateAmounts");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLine_OrderLineHasOrder", "\"SalesOrderLineId\" IS NULL OR \"SalesOrderId\" IS NOT NULL");
                         });
                 });
 
@@ -4887,6 +4892,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("DataAreaId", "ProjectId");
 
                     b.HasIndex("DataAreaId", "SalesOrderId");
+
+                    b.HasIndex("DataAreaId", "SalesQuotationId");
 
                     b.HasIndex(new[] { "CustId" }, "IX_SalesInvoiceTable_CustId");
 
@@ -5300,6 +5307,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     b.HasKey("RecId");
+
+                    b.HasAlternateKey("SalesOrderId", "RecId")
+                        .HasName("AK_SalesOrderLine_SalesOrderId_RecId");
 
                     b.HasIndex("InventGroupId");
 
@@ -7528,11 +7538,6 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_SalesInvoiceLine_InvoiceLineType");
 
-                    b.HasOne("Gr8B.Models.SalesOrderLine", "SalesOrderLine")
-                        .WithMany("SalesInvoiceLines")
-                        .HasForeignKey("SalesOrderLineId")
-                        .HasConstraintName("FK_SalesInvoiceLine_SalesOrderLine");
-
                     b.HasOne("Gr8B.Models.TaxGroup", "TaxGroup")
                         .WithMany("SalesInvoiceLines")
                         .HasForeignKey("TaxGroupId")
@@ -7558,6 +7563,13 @@ namespace Gr8B.Data.Migrations.App
                         .HasPrincipalKey("DataAreaId", "RecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_SalesInvoiceLine_Project");
+
+                    b.HasOne("Gr8B.Models.SalesOrderLine", "SalesOrderLine")
+                        .WithMany("SalesInvoiceLines")
+                        .HasForeignKey("SalesOrderId", "SalesOrderLineId")
+                        .HasPrincipalKey("SalesOrderId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesInvoiceLine_SalesOrderLine");
 
                     b.Navigation("Currency");
 
@@ -7629,6 +7641,13 @@ namespace Gr8B.Data.Migrations.App
                         .HasPrincipalKey("DataAreaId", "RecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_SalesInvoiceTable_SalesOrder");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SalesQuotationId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesInvoiceTable_SalesQuotation");
 
                     b.Navigation("Cust");
 

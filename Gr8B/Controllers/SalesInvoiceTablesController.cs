@@ -9,16 +9,22 @@ namespace Gr8B.Controllers
 {
     /// <summary>
     /// Faktury robocze (TSK-011). Faktura należy do spółki; klient, projekt i zamówienie muszą być z tej samej spółki
-    /// (złożone FK w bazie, sprawdzenie także w kontrolerze). Spółkę, autorstwo, księgowanie i eksport ustawia serwer,
-    /// a zapis nieaktualnej wersji kończy się konfliktem. Semantykę szkicu rozliczenia zastępuje SettlementDraft (US-017/018).
+    /// (złożone FK w bazie, sprawdzenie także w kontrolerze). Formularz przyjmuje wyłącznie dane nagłówka dokumentu
+    /// roboczego: statusy, płatności, kwoty, księgowanie, eksport, spółkę i autorstwo ustawia serwer, a referencje
+    /// bez obsługi w aplikacji (oferta, umowa, WZ, adres, kontakt, MPK) nie są przyjmowane z formularza.
+    /// Zapis nieaktualnej wersji kończy się konfliktem. Semantykę szkicu rozliczenia zastępuje SettlementDraft (US-017/018).
     /// </summary>
     [RequireCompany]
     public class SalesInvoiceTablesController : Controller
     {
         private const string ConflictMessage = "Faktura została zmieniona przez inną osobę. Odśwież stronę i ponów zmianę.";
 
-        // Pola formularza, które użytkownik może ustawić. Spółka, wersja, autorstwo, księgowanie i eksport są serwerowe.
-        private const string EditableFields = "InvoiceId,InvoiceType,InvoiceDate,DueDate,PostingDate,DocumentDate,CurrencyCode,ExchangeRate,SalesOrderId,SalesQuotationId,SalesAgreementId,DeliveryNoteId,CustId,ShipToId,ContactPersonId,NetAmount,TaxAmount,GrossAmount,PaidAmount,OutstandingAmount,DiscountTotal,InvoiceStatus,PaymentStatus,ApprovalStatus,ProjectId,CostCenterId,IsElectronic,TaxCompliance,Notes,InternalComments";
+        private const string NumberTakenMessage = "Faktura o tym numerze już istnieje w tej spółce.";
+
+        // Pola formularza, które użytkownik może ustawić w dokumencie roboczym. Statusy (faktury, płatności, akceptacji,
+        // zgodności podatkowej), kwoty, data księgowania i znacznik e-faktury nie są danymi formularza: ustala je serwer,
+        // a reguły finansowe czekają na P06 i US-017/018. Spółka, wersja, autorstwo, księgowanie i eksport są serwerowe.
+        private const string EditableFields = "InvoiceId,InvoiceType,InvoiceDate,DueDate,DocumentDate,CurrencyCode,ExchangeRate,SalesOrderId,CustId,ProjectId,Notes,InternalComments";
 
         private readonly AppDbContext _context;
         private readonly ICompanyContext _company;
@@ -77,16 +83,36 @@ namespace Gr8B.Controllers
                 return View(input);
             }
 
-            // Nowa encja z pól edytowalnych: spółka, autor, księgowanie i eksport zawsze pochodzą z serwera.
+            // Nowa encja z pól edytowalnych: spółka, autor, stan i kwoty zawsze pochodzą z serwera. Dokument roboczy
+            // nie ma pozycji, więc kwoty są zerowe; statusy pozostają puste do decyzji US-017/018 (bez kodów z RecId).
             var invoice = new SalesInvoiceTable
             {
                 DataAreaId = dataAreaId,
+                NetAmount = 0,
+                TaxAmount = 0,
+                GrossAmount = 0,
+                PaidAmount = 0,
+                DiscountTotal = 0,
+                IsPosted = false,
+                IsExported = false,
+                IsElectronic = false,
                 CreatedBy = await _user.RequireEmployeeRecIdAsync(),
                 CreatedDateTime = DateTime.UtcNow
             };
             Apply(invoice, input);
             _context.SalesInvoiceTables.Add(invoice);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (IsNumberTaken(ex))
+            {
+                // Równoległe utworzenie tego samego numeru: sprawdzenie przed zapisem nie wystarcza, rozstrzyga indeks.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
+                await FillListsAsync(input);
+                return View(input);
+            }
             return RedirectToAction(nameof(Index));
         }
 
@@ -136,8 +162,20 @@ namespace Gr8B.Controllers
                 await FillListsAsync(current);
                 return View(current);
             }
+            catch (DbUpdateException ex) when (IsNumberTaken(ex))
+            {
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
+                input.RecId = id;
+                input.Version = version;
+                await FillListsAsync(input);
+                return View(input);
+            }
             return RedirectToAction(nameof(Index));
         }
+
+        private static bool IsNumberTaken(DbUpdateException ex) =>
+            ex.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: "UQ_SalesInvoiceTable_Company_InvoiceId" };
 
         public async Task<IActionResult> Delete(long? id)
         {
@@ -183,17 +221,10 @@ namespace Gr8B.Controllers
         private static void Apply(SalesInvoiceTable target, SalesInvoiceTable input)
         {
             target.InvoiceId = input.InvoiceId; target.InvoiceType = input.InvoiceType;
-            target.InvoiceDate = input.InvoiceDate; target.DueDate = input.DueDate;
-            target.PostingDate = input.PostingDate; target.DocumentDate = input.DocumentDate;
+            target.InvoiceDate = input.InvoiceDate; target.DueDate = input.DueDate; target.DocumentDate = input.DocumentDate;
             target.CurrencyCode = input.CurrencyCode; target.ExchangeRate = input.ExchangeRate;
-            target.SalesOrderId = input.SalesOrderId; target.SalesQuotationId = input.SalesQuotationId;
-            target.SalesAgreementId = input.SalesAgreementId; target.DeliveryNoteId = input.DeliveryNoteId;
-            target.CustId = input.CustId; target.ShipToId = input.ShipToId; target.ContactPersonId = input.ContactPersonId;
-            target.NetAmount = input.NetAmount; target.TaxAmount = input.TaxAmount; target.GrossAmount = input.GrossAmount;
-            target.PaidAmount = input.PaidAmount; target.OutstandingAmount = input.OutstandingAmount; target.DiscountTotal = input.DiscountTotal;
-            target.InvoiceStatus = input.InvoiceStatus; target.PaymentStatus = input.PaymentStatus; target.ApprovalStatus = input.ApprovalStatus;
-            target.ProjectId = input.ProjectId; target.CostCenterId = input.CostCenterId; target.IsElectronic = input.IsElectronic;
-            target.TaxCompliance = input.TaxCompliance; target.Notes = input.Notes; target.InternalComments = input.InternalComments;
+            target.SalesOrderId = input.SalesOrderId; target.CustId = input.CustId; target.ProjectId = input.ProjectId;
+            target.Notes = input.Notes; target.InternalComments = input.InternalComments;
         }
 
         /// <summary>Referencje muszą należeć do bieżącej spółki; baza dodatkowo egzekwuje to złożonymi kluczami obcymi.</summary>
@@ -203,7 +234,7 @@ namespace Gr8B.Controllers
                 ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), "Podaj numer faktury.");
             else if (await _context.SalesInvoiceTables.InCompany(dataAreaId)
                 .AnyAsync(i => i.InvoiceId == input.InvoiceId && (stored == null || i.RecId != stored.RecId)))
-                ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), "Faktura o tym numerze już istnieje w tej spółce.");
+                ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
 
             var customer = await MasterDataReferences.CustomerErrorAsync(_context, dataAreaId, input.CustId, stored?.CustId);
             if (customer != null) ModelState.AddModelError(nameof(SalesInvoiceTable.CustId), customer);
@@ -213,18 +244,21 @@ namespace Gr8B.Controllers
 
             if (input.SalesOrderId != null && !await _context.SalesOrders.InCompany(dataAreaId).AnyAsync(o => o.RecId == input.SalesOrderId))
                 ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Wybrane zamówienie nie istnieje w tej spółce.");
+
+            // Pozycje wskazujące pozycje zamówienia są związane z zamówieniem nagłówka (FK w bazie); zmiana zamówienia
+            // odcięłaby je od źródła.
+            if (stored != null && stored.SalesOrderId != input.SalesOrderId
+                && await _context.SalesInvoiceLines.AnyAsync(l => l.DataAreaId == dataAreaId && l.InvoiceId == stored.RecId && l.SalesOrderId != null))
+                ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Faktura ma pozycje z zamówienia; nie można zmienić zamówienia źródłowego.");
         }
 
         private async Task FillListsAsync(SalesInvoiceTable invoice)
         {
             var dataAreaId = await _company.CodeAsync();
             ViewData["CustId"] = new SelectList(await _context.CustTables.InCompany(dataAreaId).OrderBy(c => c.CustName).ToListAsync(), "RecId", "CustName", invoice.CustId);
-            ViewData["InvoiceStatus"] = new SelectList(_context.InvoiceStatuses, "RecId", "RecId", invoice.InvoiceStatus);
             ViewData["InvoiceType"] = new SelectList(_context.InvoiceTypes, "RecId", "RecId", invoice.InvoiceType);
-            ViewData["PaymentStatus"] = new SelectList(_context.PaymentStatuses, "RecId", "RecId", invoice.PaymentStatus);
             ViewData["ProjectId"] = new SelectList(await _context.ProjTables.InCompany(dataAreaId).OrderBy(p => p.ProjName).ToListAsync(), "RecId", "ProjName", invoice.ProjectId);
             ViewData["SalesOrderId"] = new SelectList(await _context.SalesOrders.InCompany(dataAreaId).OrderBy(o => o.SalesOrderId).ToListAsync(), "RecId", "SalesOrderId", invoice.SalesOrderId);
-            ViewData["TaxCompliance"] = new SelectList(_context.TaxCompliances, "RecId", "RecId", invoice.TaxCompliance);
         }
     }
 }

@@ -116,6 +116,7 @@ namespace Gr8B.Engine
                         GrossAmount = lineGrossAmount,
                         TaxGroupId = 1,//orderLine.TaxGroupId,
                         LineStatusId = (long)LineStatus.Open,
+                        SalesOrderId = salesOrder.RecId,
                         SalesOrderLineId = orderLine.RecId,
                         ProjectId = salesOrder.ProjId,
                         CreatedBy = userId,

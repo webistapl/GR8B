@@ -17,7 +17,8 @@ namespace Gr8B.Tests;
 /// <summary>
 /// TSK-011: faktury robocze należą do spółki. Na rzeczywistym PostgreSQL sprawdzamy złożone klucze (klient, projekt,
 /// zamówienie, pozycja i nagłówek), numer unikalny w spółce oraz kontroler: odczyt i zapis tylko we własnej spółce,
-/// referencje z obcej spółki odrzucone, pola serwerowe nieprzyjmowane z formularza i konflikt wersji.
+/// referencje z obcej spółki odrzucone, pola serwerowe nieprzyjmowane z formularza i konflikt wersji. Źródło pozycji
+/// (pozycja zamówienia) jest związane z zamówieniem nagłówka, oferta ze spółką, a kolizja numeru wraca jako komunikat.
 /// </summary>
 public class PostgreSqlInvoiceCompanyTests
 {
@@ -106,6 +107,205 @@ public class PostgreSqlInvoiceCompanyTests
         Assert.Equal("FK_SalesInvoiceLine_Project", await ConstraintAsync(() => AddLine("DEV2", inv2, 2, w.F.Proj1)));
         await using var verify = db.NewApp();
         Assert.Equal(2, await verify.SalesInvoiceLines.CountAsync());
+    }
+
+    private static async Task<(long LineType, long LineStatus, long Unit)> InvoiceLineFixturesAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    {
+        await using var seed = db.NewApp();
+        var t = new InvoiceLineType { TypeCode = "T", TypeName = "Towar", IsTaxable = true };
+        var st = new InvoiceLineStatus { StatusCode = "OPEN", StatusName = "Open", IsActive = true, IsDefault = true, CreatedDateTime = DateTime.UtcNow };
+        var u = new UnitTable { UnitId = "fv-szt", UnitName = "sztuka (faktura)", IsActive = true };
+        seed.AddRange(t, st, u);
+        await seed.SaveChangesAsync();
+        return (t.RecId, st.RecId, u.RecId);
+    }
+
+    private static async Task<long> AddOrderLineAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, long order, long item, int no)
+    {
+        await using var app = db.NewApp();
+        var line = new SalesOrderLine { SalesOrderId = order, LineNumber = no, ItemId = item, Qty = 1m, SalesPrice = 1m, TotalLineAmount = 1m };
+        app.SalesOrderLines.Add(line);
+        await app.SaveChangesAsync();
+        return line.RecId;
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Database_ties_line_sources_to_the_header_order_and_the_quotation_to_the_company(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+
+        // Oferta: tylko z własnej spółki i istniejąca (złożony FK), także z pominięciem kontrolera.
+        var quotation2 = await db.AddQuotationAsync("DEV2", "Q-2", w.F.Cust2, null);
+        var item = await db.ItemAsync();
+        async Task<long> AddWithQuotation(long quotation)
+        {
+            await using var app = db.NewApp();
+            var invoice = new SalesInvoiceTable { DataAreaId = "DEV1", InvoiceId = "FV-Q" + quotation, InvoiceDate = new DateOnly(2026, 12, 18),
+                DueDate = new DateOnly(2027, 1, 18), CurrencyCode = db.Currency, CustId = w.F.Cust1, SalesQuotationId = quotation, CreatedBy = w.Employee };
+            app.SalesInvoiceTables.Add(invoice);
+            await app.SaveChangesAsync();
+            return invoice.RecId;
+        }
+        Assert.Equal("FK_SalesInvoiceTable_SalesQuotation", await ConstraintAsync(() => AddWithQuotation(quotation2)));
+        Assert.Equal("FK_SalesInvoiceTable_SalesQuotation", await ConstraintAsync(() => AddWithQuotation(987654321)));
+
+        // Źródło pozycji: pozycja zamówienia nagłówka tej samej spółki. Inne zamówienie tej spółki, zamówienie obcej
+        // spółki ani pozycja bez zamówienia nie przechodzą przez bazę.
+        var order3 = await db.AddOrderAsync("DEV1", "SO-3", w.F.Cust1, w.F.Proj1, w.Employee);
+        var line1 = await AddOrderLineAsync(db, w.Order1, item, 1);
+        var line2 = await AddOrderLineAsync(db, w.Order2, item, 1);
+        var line3 = await AddOrderLineAsync(db, order3, item, 1);
+        var invoice1 = await AddInvoiceAsync(db, "DEV1", "FV-1", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
+        var (lineType, lineStatus, unit) = await InvoiceLineFixturesAsync(db);
+        async Task AddLine(int no, long? order, long? orderLine)
+        {
+            await using var app = db.NewApp();
+            app.SalesInvoiceLines.Add(new SalesInvoiceLine
+            {
+                DataAreaId = "DEV1", InvoiceId = invoice1, LineNumber = no, LineTypeId = lineType, LineStatusId = lineStatus, UnitId = unit,
+                Description = "Pozycja", Quantity = 1, UnitPrice = 1, NetAmount = 1, GrossAmount = 1, CurrencyId = db.Currency,
+                SalesOrderId = order, SalesOrderLineId = orderLine, CreatedBy = w.Employee, CreatedDateTime = DateTime.UtcNow
+            });
+            await app.SaveChangesAsync();
+        }
+        await AddLine(1, w.Order1, line1);
+        Assert.Equal("FK_SalesInvoiceLine_SalesOrderLine", await ConstraintAsync(() => AddLine(2, w.Order1, line3)));
+        Assert.Equal("FK_SalesInvoiceLine_InvoiceOrder", await ConstraintAsync(() => AddLine(3, order3, line3)));
+        Assert.Equal("FK_SalesInvoiceLine_InvoiceOrder", await ConstraintAsync(() => AddLine(4, w.Order2, line2)));
+        Assert.Equal("CK_SalesInvoiceLine_OrderLineHasOrder", await ConstraintAsync(() => AddLine(5, null, line1)));
+
+        // Zmiana zamówienia nagłówka odcięłaby pozycję od źródła: baza odmawia, a kontroler zgłasza błąd walidacji.
+        await using (var app = db.NewApp())
+        {
+            var header = await app.SalesInvoiceTables.SingleAsync(i => i.RecId == invoice1);
+            header.SalesOrderId = order3;
+            Assert.Equal("FK_SalesInvoiceLine_InvoiceOrder", await ConstraintAsync(() => app.SaveChangesAsync()));
+        }
+        using (w.User.BeginScope(new Actor("acct", "tester"), w.Employee))
+        {
+            SalesInvoiceTable stored;
+            await using (var read = db.NewApp())
+                stored = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == invoice1);
+            await using var app = db.NewApp();
+            var controller = In(w, app, "DEV1");
+            Assert.IsType<ViewResult>(await controller.Edit(invoice1, stored.Version, Form(w, "FV-1", w.F.Cust1, w.F.Proj1, order3)));
+            Assert.Contains(controller.ModelState[nameof(SalesInvoiceTable.SalesOrderId)]!.Errors, e => e.ErrorMessage.Contains("pozycje z zamówienia"));
+        }
+
+        // Usunięcie nagłówka usuwa jego pozycje (oba FK do nagłówka kaskadowe).
+        await using (var app = db.NewApp())
+        {
+            app.SalesInvoiceTables.Remove(await app.SalesInvoiceTables.SingleAsync(i => i.RecId == invoice1));
+            await app.SaveChangesAsync();
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(0, await read.SalesInvoiceLines.CountAsync());
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Draft_form_ignores_forged_statuses_amounts_and_unsupported_references(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        using var scope = w.User.BeginScope(new Actor("acct", "tester"), w.Employee);
+        var quotation = await db.AddQuotationAsync("DEV1", "Q-1", w.F.Cust1, null);
+
+        SalesInvoiceTable Forged(string notes)
+        {
+            var f = Form(w, "FV-F", w.F.Cust1);
+            f.Notes = notes;
+            f.InvoiceStatus = 3; f.PaymentStatus = 3; f.ApprovalStatus = 2; f.TaxCompliance = 2;
+            f.NetAmount = 500m; f.TaxAmount = 115m; f.GrossAmount = 615m; f.PaidAmount = 615m; f.OutstandingAmount = 0m; f.DiscountTotal = 7m;
+            f.PostingDate = new DateOnly(2026, 12, 1); f.IsElectronic = true;
+            f.SalesQuotationId = quotation; f.SalesAgreementId = 1; f.DeliveryNoteId = 1; f.ShipToId = 1; f.ContactPersonId = 1; f.CostCenterId = 1;
+            return f;
+        }
+        static void AssertServerState(SalesInvoiceTable saved)
+        {
+            Assert.Null(saved.InvoiceStatus); Assert.Null(saved.PaymentStatus); Assert.Null(saved.ApprovalStatus); Assert.Null(saved.TaxCompliance);
+            Assert.Equal(0m, saved.NetAmount); Assert.Equal(0m, saved.TaxAmount); Assert.Equal(0m, saved.GrossAmount);
+            Assert.Equal(0m, saved.PaidAmount); Assert.Null(saved.OutstandingAmount); Assert.Equal(0m, saved.DiscountTotal);
+            Assert.Null(saved.PostingDate); Assert.False(saved.IsElectronic);
+            Assert.Null(saved.SalesQuotationId); Assert.Null(saved.SalesAgreementId); Assert.Null(saved.DeliveryNoteId);
+            Assert.Null(saved.ShipToId); Assert.Null(saved.ContactPersonId); Assert.Null(saved.CostCenterId);
+        }
+
+        await using (var app = db.NewApp())
+            Assert.IsType<RedirectToActionResult>(await In(w, app, "DEV1").Create(Forged("create")));
+        SalesInvoiceTable saved;
+        await using (var read = db.NewApp())
+            saved = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.InvoiceId == "FV-F");
+        Assert.Equal("create", saved.Notes);
+        AssertServerState(saved);
+
+        // Edycja nie zmienia stanu ani kwot ustalonych przez serwer.
+        await using (var app = db.NewApp())
+            Assert.IsType<RedirectToActionResult>(await In(w, app, "DEV1").Edit(saved.RecId, saved.Version, Forged("edit")));
+        await using (var read = db.NewApp())
+            saved = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.InvoiceId == "FV-F");
+        Assert.Equal("edit", saved.Notes);
+        AssertServerState(saved);
+    }
+
+    /// <summary>Przed zapisem formularza inna sesja zapisuje fakturę o tym samym numerze (jak równoległe żądanie).</summary>
+    private sealed class ConcurrentNumber(Func<Task> competitor) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done) { _done = true; await competitor(); }
+            return result;
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Concurrent_number_collision_returns_the_form_with_a_message(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        using var scope = w.User.BeginScope(new Actor("acct", "tester"), w.Employee);
+
+        // Create: obie sesje przeszły walidację; drugi zapis dostaje unikalny indeks i wraca formularz z danymi.
+        var race = new ConcurrentNumber(() => AddInvoiceAsync(db, "DEV1", "FV-R", w.F.Cust1, w.Employee));
+        var form = Form(w, "FV-R", w.F.Cust1);
+        form.Notes = "moje dane";
+        await using (var app = db.NewApp(interceptor: race))
+        {
+            var controller = In(w, app, "DEV1");
+            var view = Assert.IsType<ViewResult>(await controller.Create(form));
+            Assert.Equal("moje dane", Assert.IsType<SalesInvoiceTable>(view.Model).Notes);
+            Assert.Contains(controller.ModelState[nameof(SalesInvoiceTable.InvoiceId)]!.Errors, e => e.ErrorMessage.Contains("już istnieje"));
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(1, await read.SalesInvoiceTables.CountAsync(i => i.InvoiceId == "FV-R"));
+
+        // Edit: zmiana numeru na zajęty w międzyczasie także kończy się komunikatem, bez zapisu.
+        var own = await AddInvoiceAsync(db, "DEV1", "FV-E", w.F.Cust1, w.Employee);
+        uint version;
+        await using (var read = db.NewApp())
+            version = (await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == own)).Version;
+        var edit = new ConcurrentNumber(() => AddInvoiceAsync(db, "DEV1", "FV-E2", w.F.Cust1, w.Employee));
+        await using (var app = db.NewApp(interceptor: edit))
+        {
+            var controller = In(w, app, "DEV1");
+            Assert.IsType<ViewResult>(await controller.Edit(own, version, Form(w, "FV-E2", w.F.Cust1)));
+            Assert.Contains(controller.ModelState[nameof(SalesInvoiceTable.InvoiceId)]!.Errors, e => e.ErrorMessage.Contains("już istnieje"));
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal("FV-E", (await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == own)).InvoiceId);
     }
 
     private static SalesInvoiceTablesController In(World w, AppDbContext app, string company)
@@ -281,7 +481,14 @@ public class PostgreSqlInvoiceCompanyTests
             ["CustId"] = w.F.Cust1.ToString(), ["Notes"] = notes,
             ["__RequestVerificationToken"] = FormToken(page), ["__Company"] = FormField(page, action, "__Company")
         };
-        var created = await client.PostAsync("/SalesInvoiceTables/Create", new FormUrlEncodedContent(Body(createPage, "/SalesInvoiceTables/Create", "start")));
+        // Podrobione pola stanu, kwot i referencji bez obsługi (np. dopisane w narzędziach przeglądarki) są ignorowane.
+        Assert.DoesNotContain("name=\"InvoiceStatus\"", createPage);
+        Assert.DoesNotContain("name=\"PaidAmount\"", createPage);
+        var forged = Body(createPage, "/SalesInvoiceTables/Create", "start");
+        forged["InvoiceStatus"] = "3"; forged["PaymentStatus"] = "3"; forged["ApprovalStatus"] = "2"; forged["TaxCompliance"] = "2";
+        forged["NetAmount"] = "500"; forged["GrossAmount"] = "615"; forged["PaidAmount"] = "615"; forged["PostingDate"] = "2026-12-01";
+        forged["IsElectronic"] = "true"; forged["SalesQuotationId"] = "987654321";
+        var created = await client.PostAsync("/SalesInvoiceTables/Create", new FormUrlEncodedContent(forged));
         Assert.True(created.StatusCode == HttpStatusCode.Redirect, "Create: " + created.StatusCode + " " + string.Join(" | ", Regex.Matches(await created.Content.ReadAsStringAsync(), "(field-validation-error|validation-summary-errors|text-danger)[^>]*>(.*?)</(span|div|ul)>", RegexOptions.Singleline).Select(m => WebUtility.HtmlDecode(m.Groups[2].Value).Trim()).Where(t => t.Length > 0)));
         long id;
         uint version;
@@ -289,6 +496,9 @@ public class PostgreSqlInvoiceCompanyTests
         {
             var saved = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.InvoiceId == "FV-HTTP");
             Assert.Equal("DEV1", saved.DataAreaId);
+            Assert.Null(saved.InvoiceStatus); Assert.Null(saved.PaymentStatus); Assert.Null(saved.ApprovalStatus); Assert.Null(saved.TaxCompliance);
+            Assert.Equal(0m, saved.NetAmount); Assert.Equal(0m, saved.GrossAmount); Assert.Equal(0m, saved.PaidAmount);
+            Assert.Null(saved.PostingDate); Assert.False(saved.IsElectronic); Assert.Null(saved.SalesQuotationId);
             (id, version) = (saved.RecId, saved.Version);
         }
 
