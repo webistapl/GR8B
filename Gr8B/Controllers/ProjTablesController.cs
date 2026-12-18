@@ -265,8 +265,8 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            // ✅ Sprawdzenie unikalności ProjName
-            bool nameExists = await _context.ProjTables
+            // Nazwa projektu jest unikalna w spółce (D02): projekty innej spółki nie blokują nazwy ani nie zdradzają jej istnienia.
+            bool nameExists = await (await OwnAsync())
                 .AnyAsync(p => p.ProjName == model.ProjName);
 
             if (nameExists)
@@ -358,7 +358,7 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<JsonResult> IsProjNameAvailable(string projName)
         {
-            bool exists = await _context.ProjTables.AnyAsync(p => p.ProjName == projName);
+            bool exists = await (await OwnAsync()).AnyAsync(p => p.ProjName == projName); // w spółce (D02)
             return Json(!exists); // true = dostępna
         }
 
