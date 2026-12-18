@@ -873,7 +873,7 @@ namespace Gr8B.Controllers
                 }
 
                 TempData["SuccessMessage"] = "Faktura została pomyślnie utworzona";
-                return RedirectToAction("Details", "SalesInvoices", new { id = result.Data.RecId });
+                return RedirectToAction("Details", "SalesInvoiceTables", new { id = result.Data.RecId });
             }
             catch (ActorRequirementException)
             {
