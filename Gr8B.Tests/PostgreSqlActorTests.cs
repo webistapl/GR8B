@@ -33,7 +33,7 @@ public class PostgreSqlActorTests
         CrmActivityTable activity;
         using (userContext.BeginScope(new Actor(AccountId, "job"), employee))
         {
-            activity = new CrmActivityTable { CustId = custId, ActivityTypeId = activityTypeId, Subject = "created", ActivityDate = DateTime.UtcNow };
+            activity = new CrmActivityTable { DataAreaId = "DEV1", CustId = custId, ActivityTypeId = activityTypeId, Subject = "created", ActivityDate = DateTime.UtcNow };
             ctx.CrmActivityTables.Add(activity);
             await ctx.SaveChangesAsync();
         }
@@ -48,8 +48,13 @@ public class PostgreSqlActorTests
         }
         ctx.ChangeTracker.Clear();
         DateTime createdAt;
+        uint storedVersion;
         await using (var read = db.NewApp())
-            createdAt = (await read.CrmActivityTables.SingleAsync(a => a.RecId == activity.RecId)).CreatedDateTime!.Value;
+        {
+            var row = await read.CrmActivityTables.SingleAsync(a => a.RecId == activity.RecId);
+            createdAt = row.CreatedDateTime!.Value;
+            storedVersion = row.Version;
+        }
 
         // Edycja z formularza podsyła sfałszowane pola utworzenia; autor i data utworzenia zostają, modyfikacja jest aktualna.
         var otherEmployee = await db.AddEmployeeAsync("AUD-2", "editor@example.test");
@@ -57,7 +62,7 @@ public class PostgreSqlActorTests
         {
             var forged = new CrmActivityTable
             {
-                RecId = activity.RecId, CustId = custId, ActivityTypeId = activityTypeId, Subject = "edited",
+                RecId = activity.RecId, DataAreaId = "DEV1", Version = storedVersion, CustId = custId, ActivityTypeId = activityTypeId, Subject = "edited",
                 ActivityDate = DateTime.UtcNow, CreatedBy = 999_999, CreatedDateTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             };
             ctx.Update(forged);
@@ -77,11 +82,13 @@ public class PostgreSqlActorTests
 
         // Dwa rozne konta powiazane z tym samym pracownikiem: pracownik ten sam, konta rozroznione w audycie.
         ctx.ChangeTracker.Clear();
+        await using (var read = db.NewApp())
+            storedVersion = (await read.CrmActivityTables.AsNoTracking().SingleAsync(a => a.RecId == activity.RecId)).Version;
         using (userContext.BeginScope(new Actor("third-account-id", "third"), employee))
         {
             var again = new CrmActivityTable
             {
-                RecId = activity.RecId, CustId = custId, ActivityTypeId = activityTypeId, Subject = "edited again",
+                RecId = activity.RecId, DataAreaId = "DEV1", Version = storedVersion, CustId = custId, ActivityTypeId = activityTypeId, Subject = "edited again",
                 ActivityDate = DateTime.UtcNow, CreatedByAccountId = "forged", CreatedBy = 999_999
             };
             ctx.Update(again);
@@ -101,12 +108,12 @@ public class PostgreSqlActorTests
         ctx.ChangeTracker.Clear();
         using (userContext.BeginScope(new Actor("unlinked-account", "unlinked"), null))
         {
-            ctx.CrmActivityTables.Add(new CrmActivityTable { CustId = custId, ActivityTypeId = activityTypeId, Subject = "refused", ActivityDate = DateTime.UtcNow });
+            ctx.CrmActivityTables.Add(new CrmActivityTable { DataAreaId = "DEV1", CustId = custId, ActivityTypeId = activityTypeId, Subject = "refused", ActivityDate = DateTime.UtcNow });
             await Assert.ThrowsAsync<ActorRequirementException>(() => ctx.SaveChangesAsync());
         }
         ctx.ChangeTracker.Clear();
         // Brak wykonawcy w ogóle (np. zadanie bez kontekstu): także odmowa.
-        ctx.CrmActivityTables.Add(new CrmActivityTable { CustId = custId, ActivityTypeId = activityTypeId, Subject = "no actor", ActivityDate = DateTime.UtcNow });
+        ctx.CrmActivityTables.Add(new CrmActivityTable { DataAreaId = "DEV1", CustId = custId, ActivityTypeId = activityTypeId, Subject = "no actor", ActivityDate = DateTime.UtcNow });
         await Assert.ThrowsAsync<ActorRequirementException>(() => ctx.SaveChangesAsync());
         await using var verify = db.NewApp();
         Assert.Equal(1, await verify.CrmActivityTables.CountAsync());

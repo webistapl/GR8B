@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Gr8B.Models;
 using Gr8B.ViewModels;
 
@@ -14,7 +14,8 @@ namespace Gr8B.Mapping
             CreateMap<CustTable, CustTableVM>()
                 .ForMember(dest => dest.CustomerType, opt => opt.MapFrom(src => src.CustomerType ?? new CustomerTypeTable()));
 
-            CreateMap<SalesOrderVM, SalesOrder>();
+            CreateMap<SalesOrderVM, SalesOrder>()
+                .ForMember(d => d.DataAreaId, o => o.Ignore());
             //.ForMember(dest => dest.CustomerType, opt => opt.Ignore()); // Ignorowanie nawigacji
 
             CreateMap<SalesOrder, SalesOrderVM>();

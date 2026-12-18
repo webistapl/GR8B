@@ -3,8 +3,16 @@ using Gr8B.Models.Interfaces;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Gr8B.Models;
-public partial class CrmActivityTable : IAuditableEntity
+public partial class CrmActivityTable : IAuditableEntity, Gr8B.Companies.ICompanyOwned
 {
+    public string DataAreaId { get; set; } = null!;
+
+    /// <summary>Token współbieżności (xmin).</summary>
+    public uint Version { get; set; }
+
+    [ForeignKey("OpportunityId")]
+    public virtual CrmOpportunityTable? Opportunity { get; set; }
+
     [EntityAppField]
     public string? AppNote { get; set; }
 
