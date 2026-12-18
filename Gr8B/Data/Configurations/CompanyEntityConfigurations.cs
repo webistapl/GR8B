@@ -23,6 +23,30 @@ public sealed class CompanyEntityConfiguration : IEntityTypeConfiguration<Compan
     }
 }
 
+public sealed class DocumentCreateOperationEntityConfiguration : IEntityTypeConfiguration<DocumentCreateOperation>
+{
+    public void Configure(EntityTypeBuilder<DocumentCreateOperation> entity)
+    {
+        entity.HasKey(e => e.RecId);
+        entity.ToTable("DocumentCreateOperation", t =>
+            t.HasCheckConstraint("CK_DocumentCreateOperation_RequestHash", "char_length(\"RequestHash\") = 64"));
+
+        // Jedna operacja = spółka, rodzaj dokumentu, konto i token; ponowienie trafia na ten sam wiersz (US-007).
+        entity.HasIndex(e => new { e.DataAreaId, e.DocumentType, e.AccountId, e.OperationToken }, "UQ_DocumentCreateOperation_Operation").IsUnique();
+
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false);
+        entity.Property(e => e.DocumentType).HasMaxLength(40).IsUnicode(false);
+        entity.Property(e => e.AccountId).HasMaxLength(450);
+        entity.Property(e => e.RequestHash).HasMaxLength(64).IsUnicode(false);
+        entity.Property(e => e.CreatedDateTime)
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            .HasColumnType("timestamp with time zone");
+
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_DocumentCreateOperation_Company");
+    }
+}
+
 public sealed class CompanyMembershipEntityConfiguration : IEntityTypeConfiguration<CompanyMembership>
 {
     public void Configure(EntityTypeBuilder<CompanyMembership> entity)

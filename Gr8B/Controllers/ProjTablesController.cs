@@ -193,7 +193,8 @@ namespace Gr8B.Controllers
                     .ToListAsync(),
 
                 IsActive = true,
-                CreatedDate = DateTime.UtcNow
+                CreatedDate = DateTime.UtcNow,
+                CreateToken = Guid.NewGuid() // jedna operacja utworzenia na otwarty formularz (US-007)
             };
 
             return View(vm);
@@ -243,10 +244,35 @@ namespace Gr8B.Controllers
 
        
         
+        /// <summary>Stały kod rodzaju dokumentu w operacjach tworzenia (US-007).</summary>
+        public const string CreateOperationDocumentType = "Project";
+
+        // POST: ProjTables/Create
+        // Ponowienie tego samego formularza (ten sam token) zwraca wcześniej utworzony projekt zamiast duplikatu (US-007).
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ProjTableVM model)
         {
+            var dataAreaId = await _company.CodeAsync();
+            // Konto (tekst) i pracownik (RecId) są odrębne; brak powiązania = odmowa 403, bez wartości zastępczych.
+            var actor = _userContextService.RequireActor();
+            if (model.CreateToken == Guid.Empty)
+            {
+                // Formularz bez tokenu (np. otwarty przed wdrożeniem): nowy token, a zapis wymaga świadomego ponowienia.
+                ModelState.AddModelError(string.Empty, "Formularz nie ma identyfikatora operacji. Sprawdź dane i zapisz ponownie.");
+                ModelState.Remove(nameof(ProjTableVM.CreateToken));
+                model.CreateToken = Guid.NewGuid();
+                await PrepareDropdownsAsync(model);
+                return View(model);
+            }
+
+            var operations = new DocumentCreateOperations(_context);
+            var requestHash = CreateRequestHash(model);
+            // Udana operacja jest rozpoznawana przed walidacją (w tym przed kontrolą nazwy) i przed rezerwacją numeru.
+            var completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken);
+            if (completed != null)
+                return await CompletedCreateAsync(completed, requestHash, model);
+
             await CustomerBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
@@ -254,8 +280,8 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            // ✅ Sprawdzenie unikalności ProjName
-            bool nameExists = await _context.ProjTables
+            // Nazwa projektu jest unikalna w spółce (D02): projekty innej spółki nie blokują nazwy ani nie zdradzają jej istnienia.
+            bool nameExists = await (await OwnAsync())
                 .AnyAsync(p => p.ProjName == model.ProjName);
 
             if (nameExists)
@@ -265,46 +291,89 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            // Konto (tekst) i pracownik (RecId) są odrębne; brak powiązania = odmowa 403, bez wartości zastępczych.
-            var actor = _userContextService.RequireActor();
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-
-            
-
-            // 🔢 Wygenerowanie ProjId
-            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", await _company.CodeAsync(), employeeRecId);
-
-            // ✅ Sprawdzenie unikalności wygenerowanego numeru (na wypadek kolizji)
-            bool idExists = await _context.ProjTables
-                .AnyAsync(p => p.ProjId == projId);
-
-            if (idExists)
+            long projectRecId;
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                // Możesz też wygenerować ponownie albo przerwać
-                ModelState.AddModelError("", $"Wygenerowany numer projektu '{projId}' już istnieje. Spróbuj ponownie.");
-                await PrepareDropdownsAsync(model);
-                return View(model);
+                // Zajęcie operacji przed numerem: równoległe żądanie z tym samym tokenem czeka tutaj i nie rezerwuje numeru.
+                var claim = await operations.TryClaimAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken, requestHash);
+                if (claim == null)
+                {
+                    await transaction.RollbackAsync();
+                    completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken);
+                    if (completed != null)
+                        return await CompletedCreateAsync(completed, requestHash, model);
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać projektu. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(model);
+                    return View(model);
+                }
+
+                // Numer nadaje serwer w numeracji spółki; jego unikalność w spółce egzekwuje baza (UQ_ProjTable_Company_ProjId).
+                var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", dataAreaId, employeeRecId);
+
+                var entity = _mapper.Map<ProjTable>(model);
+                entity.RecId = 0;
+                entity.ProjId = projId;
+                entity.DataAreaId = dataAreaId;
+
+                entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
+                entity.ModifiedBy = entity.CreatedBy;
+                entity.CreatedDate = DateTime.UtcNow;
+                entity.ModifiedDate = DateTime.UtcNow;
+
+                _context.ProjTables.Add(entity);
+                try
+                {
+                    await _context.SaveChangesAsync();
+                    await operations.CompleteAsync(claim.Value, entity.RecId);
+                    await transaction.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    // Numer lub klucz obcy odrzucone przez bazę: wycofanie usuwa też zajęcie operacji, bez cichego sukcesu.
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać projektu. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(model);
+                    return View(model);
+                }
+                projectRecId = entity.RecId;
             }
 
-            var entity = _mapper.Map<ProjTable>(model);
-            entity.ProjId = projId;
-            entity.DataAreaId = await _company.CodeAsync();
-
-            entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
-            entity.ModifiedBy = entity.CreatedBy;
-            entity.CreatedDate = DateTime.UtcNow;
-            entity.ModifiedDate = DateTime.UtcNow;
-
-            _context.ProjTables.Add(entity);
-            await _context.SaveChangesAsync();
-
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Details), new { id = projectRecId });
         }
+
+        /// <summary>
+        /// Wynik zatwierdzonej operacji: ta sama treść zwraca odnośnik do tego samego projektu, inna treść to jawny konflikt.
+        /// Kontrola członkostwa spółki już się odbyła (filtr), a projekt jest czytany wyłącznie w bieżącej spółce.
+        /// </summary>
+        private async Task<IActionResult> CompletedCreateAsync(DocumentCreateOperation completed, string requestHash, ProjTableVM model)
+        {
+            var project = completed.DocumentRecId == null ? null
+                : await (await OwnAsync()).AsNoTracking().Where(p => p.RecId == completed.DocumentRecId)
+                    .Select(p => new { p.RecId, p.ProjId }).FirstOrDefaultAsync();
+            if (project != null && string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal))
+                return RedirectToAction(nameof(Details), new { id = project.RecId });
+
+            ModelState.AddModelError(string.Empty, project == null
+                ? "Ta operacja została już zakończona, ale jej projekt nie jest dostępny. Otwórz nowy formularz."
+                : $"Ten formularz utworzył już projekt {project.ProjId} z innymi danymi. Otwórz projekt albo nowy formularz.");
+            await PrepareDropdownsAsync(model);
+            var conflict = View(model);
+            conflict.StatusCode = StatusCodes.Status409Conflict;
+            return conflict;
+        }
+
+        /// <summary>Treść żądania utworzenia (pola zapisywane z formularza, daty bez czasu); kolejność pól jest częścią kontraktu.</summary>
+        private static string CreateRequestHash(ProjTableVM m) => DocumentCreateOperations.Hash(
+            "v1", m.ProjName, m.Description, m.ProjStatus, m.ProjType, m.ProjGroupId, m.StartDate?.Date, m.EndDate?.Date, m.ManagerId,
+            m.CurrencyCode, m.IsActive, m.ProjPriority, m.BudgetAmount, m.ActualAmount, m.Notes, m.CustId, m.VendId, m.PhaseId,
+            m.RiskLevelId, m.ProgressPercent, m.ParentProjId);
 
         [HttpGet]
         public async Task<JsonResult> IsProjNameAvailable(string projName)
         {
-            bool exists = await _context.ProjTables.AnyAsync(p => p.ProjName == projName);
+            bool exists = await (await OwnAsync()).AnyAsync(p => p.ProjName == projName); // w spółce (D02)
             return Json(!exists); // true = dostępna
         }
 
