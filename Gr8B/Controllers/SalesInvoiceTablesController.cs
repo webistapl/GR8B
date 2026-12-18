@@ -239,11 +239,26 @@ namespace Gr8B.Controllers
             var customer = await MasterDataReferences.CustomerErrorAsync(_context, dataAreaId, input.CustId, stored?.CustId);
             if (customer != null) ModelState.AddModelError(nameof(SalesInvoiceTable.CustId), customer);
 
-            if (input.ProjectId != null && !await _context.ProjTables.InCompany(dataAreaId).AnyAsync(p => p.RecId == input.ProjectId))
+            // Spójność dokumentu: zamówienie wyznacza klienta i projekt faktury, a projekt przypisany do klienta - klienta.
+            // (Projekt dotyczy jednego klienta; wiele zamówień tego klienta może należeć do projektu.)
+            var project = input.ProjectId == null ? null : await _context.ProjTables.InCompany(dataAreaId)
+                .Where(p => p.RecId == input.ProjectId).Select(p => new { p.CustId }).FirstOrDefaultAsync();
+            if (input.ProjectId != null && project == null)
                 ModelState.AddModelError(nameof(SalesInvoiceTable.ProjectId), "Wybrany projekt nie istnieje w tej spółce.");
+            else if (project?.CustId != null && project.CustId != input.CustId)
+                ModelState.AddModelError(nameof(SalesInvoiceTable.ProjectId), "Projekt dotyczy innego klienta niż faktura.");
 
-            if (input.SalesOrderId != null && !await _context.SalesOrders.InCompany(dataAreaId).AnyAsync(o => o.RecId == input.SalesOrderId))
+            var order = input.SalesOrderId == null ? null : await _context.SalesOrders.InCompany(dataAreaId)
+                .Where(o => o.RecId == input.SalesOrderId).Select(o => new { o.CustId, o.ProjId }).FirstOrDefaultAsync();
+            if (input.SalesOrderId != null && order == null)
                 ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Wybrane zamówienie nie istnieje w tej spółce.");
+            else if (order != null)
+            {
+                if (order.CustId != input.CustId)
+                    ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Zamówienie dotyczy innego klienta niż faktura.");
+                if (order.ProjId != null && order.ProjId != input.ProjectId)
+                    ModelState.AddModelError(nameof(SalesInvoiceTable.ProjectId), "Projekt faktury musi być projektem zamówienia.");
+            }
 
             // Pozycje wskazujące pozycje zamówienia są związane z zamówieniem nagłówka (FK w bazie); zmiana zamówienia
             // odcięłaby je od źródła.

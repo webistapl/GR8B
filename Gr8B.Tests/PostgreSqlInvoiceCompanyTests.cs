@@ -1,10 +1,12 @@
-using Gr8B.Controllers;
+﻿using Gr8B.Controllers;
 using Gr8B.Engine;
 using Gr8B.Models;
 using Gr8B.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -252,6 +254,115 @@ public class PostgreSqlInvoiceCompanyTests
             saved = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.InvoiceId == "FV-F");
         Assert.Equal("edit", saved.Notes);
         AssertServerState(saved);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Customer_project_and_order_of_the_invoice_must_belong_together(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        using var scope = w.User.BeginScope(new Actor("acct", "tester"), w.Employee);
+        var custB = await db.AddCustomerAsync("DEV1", "C1B");
+        var projB = await db.AddProjectAsync("DEV1", "P-CB", custB);
+
+        async Task<IEnumerable<string>> Refused(SalesInvoiceTable form)
+        {
+            await using var app = db.NewApp();
+            var controller = In(w, app, "DEV1");
+            Assert.IsType<ViewResult>(await controller.Create(form));
+            return controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage);
+        }
+        // Zamówienie innego klienta, projekt innego klienta, faktura zamówienia bez jego projektu albo z innym projektem.
+        Assert.Contains("Zamówienie dotyczy innego klienta niż faktura.", await Refused(Form(w, "FV-M1", custB, order: w.Order1)));
+        Assert.Contains("Projekt dotyczy innego klienta niż faktura.", await Refused(Form(w, "FV-M2", w.F.Cust1, projB)));
+        Assert.Contains("Projekt faktury musi być projektem zamówienia.", await Refused(Form(w, "FV-M3", w.F.Cust1, order: w.Order1)));
+        Assert.Contains("Projekt faktury musi być projektem zamówienia.", await Refused(Form(w, "FV-M4", custB, projB, w.Order1)));
+        await using (var read = db.NewApp())
+            Assert.Equal(0, await read.SalesInvoiceTables.CountAsync());
+
+        // Spójne dane przechodzą; edycja nie może potem dołączyć zamówienia innego klienta.
+        await using (var app = db.NewApp())
+            Assert.IsType<RedirectToActionResult>(await In(w, app, "DEV1").Create(Form(w, "FV-OK", custB, projB)));
+        SalesInvoiceTable saved;
+        await using (var read = db.NewApp())
+            saved = await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.InvoiceId == "FV-OK");
+        await using (var app = db.NewApp())
+        {
+            var controller = In(w, app, "DEV1");
+            Assert.IsType<ViewResult>(await controller.Edit(saved.RecId, saved.Version, Form(w, "FV-OK", custB, w.F.Proj1, w.Order1)));
+            Assert.Contains(controller.ModelState[nameof(SalesInvoiceTable.SalesOrderId)]!.Errors, e => e.ErrorMessage.Contains("innego klienta"));
+        }
+        await using (var read = db.NewApp())
+            Assert.Null((await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == saved.RecId)).SalesOrderId);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Upgrade_fills_line_orders_and_stops_on_sources_outside_the_header_order(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+
+        // Dane w kształcie sprzed migracji: pozycje faktury ze źródłem w pozycjach zamówienia.
+        var item = await db.ItemAsync();
+        var order3 = await db.AddOrderAsync("DEV1", "SO-3", w.F.Cust1, w.F.Proj1, w.Employee);
+        var line1 = await AddOrderLineAsync(db, w.Order1, item, 1);
+        var line3 = await AddOrderLineAsync(db, order3, item, 1);
+        var quotation2 = await db.AddQuotationAsync("DEV2", "Q-2", w.F.Cust2, null);
+        var invoice = await AddInvoiceAsync(db, "DEV1", "FV-1", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
+        var (lineType, lineStatus, unit) = await InvoiceLineFixturesAsync(db);
+        long first, second;
+        await using (var app = db.NewApp())
+        {
+            SalesInvoiceLine Line(int no) => new()
+            {
+                DataAreaId = "DEV1", InvoiceId = invoice, LineNumber = no, LineTypeId = lineType, LineStatusId = lineStatus, UnitId = unit,
+                Description = "Pozycja", Quantity = 1, UnitPrice = 1, NetAmount = 1, GrossAmount = 1, CurrencyId = db.Currency,
+                SalesOrderId = w.Order1, SalesOrderLineId = line1, CreatedBy = w.Employee, CreatedDateTime = DateTime.UtcNow
+            };
+            var (a, b) = (Line(1), Line(2));
+            app.SalesInvoiceLines.AddRange(a, b);
+            await app.SaveChangesAsync();
+            (first, second) = (a.RecId, b.RecId);
+        }
+        const string previous = "20261218160239_InvoicesPerCompany";
+        await using (var app = db.NewApp())
+            await app.GetService<IMigrator>().MigrateAsync(previous);
+
+        await using var sql = new NpgsqlConnection(db.ConnectionString);
+        await sql.OpenAsync();
+        async Task Exec(string text) => await new NpgsqlCommand(text, sql).ExecuteNonQueryAsync();
+        // Niezgodne dane, których migracja nie może poprawić sama: źródło z innego zamówienia i oferta obcej spółki.
+        await Exec($"""UPDATE erp."SalesInvoiceLine" SET "SalesOrderLineId" = {line3} WHERE "RecId" = {second}""");
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "SalesQuotationId" = {quotation2} WHERE "RecId" = {invoice}""");
+
+        await using (var app = db.NewApp())
+        {
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => app.Database.MigrateAsync());
+            var pg = Assert.IsType<PostgresException>(error);
+            Assert.Equal("P0001", pg.SqlState);
+            Assert.Equal("Pozycje faktur ze zrodlem w innym zamowieniu niz zamowienie naglowka: 1; faktury z oferta spoza spolki lub nieistniejaca: 1. "
+                         + "Popraw te dane przed migracja InvoiceLineSourceAndDraftForm.", pg.MessageText);
+        }
+        await using (var app = db.NewApp())
+            Assert.Equal(previous, (await app.Database.GetAppliedMigrationsAsync()).Last());
+
+        // Po poprawie danych migracja przechodzi i uzupełnia zamówienie pozycji z jej pozycji zamówienia.
+        await Exec($"""UPDATE erp."SalesInvoiceLine" SET "SalesOrderLineId" = {line1} WHERE "RecId" = {second}""");
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "SalesQuotationId" = NULL WHERE "RecId" = {invoice}""");
+        await using (var app = db.NewApp())
+        {
+            await app.Database.MigrateAsync();
+            Assert.Empty(await app.Database.GetPendingMigrationsAsync());
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(new long?[] { w.Order1, w.Order1 }, await read.SalesInvoiceLines.AsNoTracking()
+                .Where(l => l.RecId == first || l.RecId == second).OrderBy(l => l.RecId).Select(l => l.SalesOrderId).ToArrayAsync());
     }
 
     /// <summary>Przed zapisem formularza inna sesja zapisuje fakturę o tym samym numerze (jak równoległe żądanie).</summary>
@@ -512,6 +623,17 @@ public class PostgreSqlInvoiceCompanyTests
         Assert.Contains("zmieniona przez inną osobę", WebUtility.HtmlDecode(await stale.Content.ReadAsStringAsync()));
         await using (var read = w.Db.NewApp())
             Assert.Equal("A", (await read.SalesInvoiceTables.AsNoTracking().SingleAsync(i => i.RecId == id)).Notes);
+
+        // Klient i zamówienie muszą do siebie pasować także przez HTTP: zamówienie innego klienta jest odrzucone bez zapisu.
+        var custB = await w.Db.AddCustomerAsync("DEV1", "C1H");
+        var mixedPage = await client.GetStringAsync("/SalesInvoiceTables/Create");
+        var mixed = Body(mixedPage, "/SalesInvoiceTables/Create", "mix");
+        mixed["InvoiceId"] = "FV-MIX"; mixed["CustId"] = custB.ToString(); mixed["SalesOrderId"] = w.Order1.ToString(); mixed["ProjectId"] = w.F.Proj1.ToString();
+        var refused = await client.PostAsync("/SalesInvoiceTables/Create", new FormUrlEncodedContent(mixed));
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Contains("Zamówienie dotyczy innego klienta niż faktura.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()));
+        await using (var read = w.Db.NewApp())
+            Assert.False(await read.SalesInvoiceTables.AnyAsync(i => i.InvoiceId == "FV-MIX"));
 
         // Delete: strona potwierdzenia niesie wersję; usunięcie przechodzi.
         var deletePage = await client.GetStringAsync($"/SalesInvoiceTables/Delete/{id}");

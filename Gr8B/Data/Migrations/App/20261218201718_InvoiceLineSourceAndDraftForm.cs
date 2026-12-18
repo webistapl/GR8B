@@ -27,6 +27,26 @@ namespace Gr8B.Data.Migrations.App
                 type: "bigint",
                 nullable: true);
 
+            // Aktualizacja istniejącej bazy: zamówienie pozycji pochodzi z jej pozycji zamówienia (dane pochodne, bez zgadywania).
+            // Pozycje, których źródło nie należy do zamówienia nagłówka, i oferty spoza spółki faktury nie mają poprawnego
+            // odpowiednika - migracja zatrzymuje się z opisem zamiast ich zmieniać (zob. docs/architecture/company-isolation-map.md, faktury robocze).
+            migrationBuilder.Sql(@"UPDATE erp.""SalesInvoiceLine"" l SET ""SalesOrderId"" = sol.""SalesOrderId""
+                FROM erp.""SalesOrderLine"" sol
+                WHERE l.""SalesOrderLineId"" = sol.""RecId"" AND l.""SalesOrderId"" IS NULL;");
+            migrationBuilder.Sql(@"DO $$
+                DECLARE bad_lines bigint; bad_quotations bigint;
+                BEGIN
+                    SELECT count(*) INTO bad_lines FROM erp.""SalesInvoiceLine"" l
+                        JOIN erp.""SalesInvoiceTable"" i ON i.""RecId"" = l.""InvoiceId""
+                        WHERE l.""SalesOrderLineId"" IS NOT NULL AND i.""SalesOrderId"" IS DISTINCT FROM l.""SalesOrderId"";
+                    SELECT count(*) INTO bad_quotations FROM erp.""SalesInvoiceTable"" i
+                        WHERE i.""SalesQuotationId"" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM erp.""SalesQuotationTable"" q
+                            WHERE q.""RecId"" = i.""SalesQuotationId"" AND q.""DataAreaId"" = i.""DataAreaId"");
+                    IF bad_lines > 0 OR bad_quotations > 0 THEN
+                        RAISE EXCEPTION 'Pozycje faktur ze zrodlem w innym zamowieniu niz zamowienie naglowka: %; faktury z oferta spoza spolki lub nieistniejaca: %. Popraw te dane przed migracja InvoiceLineSourceAndDraftForm.', bad_lines, bad_quotations;
+                    END IF;
+                END $$;");
+
             migrationBuilder.AddUniqueConstraint(
                 name: "AK_SalesOrderLine_SalesOrderId_RecId",
                 schema: "erp",
