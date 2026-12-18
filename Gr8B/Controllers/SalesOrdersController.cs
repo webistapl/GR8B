@@ -607,6 +607,9 @@ namespace Gr8B.Controllers
                 .SumAsync(l => l.TotalLineAmount ?? 0m);
             var own = pending != null && pending.SalesLineStatus != CancelledLineStatus ? pending.TotalLineAmount ?? 0m : 0m;
             header.TotalAmount = others + own;
+            // Każda zmiana pozycji zmienia też nagłówek (jego wersję), także gdy suma się nie zmienia. Dzięki temu
+            // potwierdzenie z migawką pozycji odczytaną przed tą zmianą kończy się konfliktem wersji, a nie zamraża starych pozycji.
+            header.ModifiedDateTime = DateTime.UtcNow;
         }
 
         private object LineResult(SalesOrderLine line, SalesOrder header) => new

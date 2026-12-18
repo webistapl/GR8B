@@ -324,6 +324,20 @@ public class PostgreSqlOrderTests
             first = edited;
         }
 
+        // Zmiana pozycji bez zmiany sumy (1 x 100 -> 2 x 50) też zmienia wersję nagłówka: potwierdzenie ze starą wersją dostanie konflikt.
+        uint headerVersion;
+        await using (var read = db.NewApp())
+            headerVersion = (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).Version;
+        await using (var app = db.NewApp(user))
+            Assert.IsType<OkObjectResult>(await In(app).EditLine(new Gr8B.DTO.SalesOrderLineEditDto { RecId = first.RecId, Version = first.Version, Qty = 2m, SalesPrice = 50m }));
+        await using (var read = db.NewApp())
+        {
+            var header = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order);
+            Assert.Equal(109m, header.TotalAmount);
+            Assert.NotEqual(headerVersion, header.Version);
+            first = await read.SalesOrderLines.AsNoTracking().SingleAsync(l => l.RecId == first.RecId);
+        }
+
         // Anulowanie: pozycja zostaje, nie liczy się do sumy; nieaktualna wersja i druga próba dają konflikt.
         await using (var app = db.NewApp(user))
             Assert.IsType<ConflictObjectResult>(await In(app).CancelLine(first.RecId, first.Version - 1));
