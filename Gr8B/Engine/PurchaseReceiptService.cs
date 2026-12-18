@@ -11,7 +11,7 @@ public sealed record ReceivePurchaseCommand(
 public sealed record ReversePurchaseReceiptCommand(string DataAreaId, long ReceiptId, string? Reason, long EmployeeId, string Account);
 
 /// <summary>Miary zakupów projektu w jednej walucie. Ilości i zobowiązanie; bez wyceny kosztu (P08) i bez marży.</summary>
-public sealed record PurchaseMeasureRow(string Currency, decimal OrderedQty, decimal CancelledQty, decimal ReceivedQty, decimal OpenQty, decimal OpenCommitment, decimal OrderedCommitment);
+public sealed record PurchaseMeasureRow(string Currency, string Item, string Unit, decimal OrderedQty, decimal CancelledQty, decimal ReceivedQty, decimal OpenQty, decimal OpenCommitment, decimal OrderedCommitment);
 
 public interface IPurchaseReceiptService
 {
@@ -144,15 +144,22 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
     /// <summary>
     /// Miary projektu rozdzielają zobowiązanie (zamówiono, anulowano, otwarte) od przyjęcia (ilość). Wartość otwarta to cena
     /// zamówienia × niewykonana ilość — zobowiązanie, nie koszt. Wartość przyjętego i koszt wymagają uzgodnionej wyceny (P08).
-    /// Grupowanie po walucie; waluty nie są sumowane.
+    /// Grupowanie po walucie, kartotece i utrwalonej jednostce; różne jednostki i kartoteki nie są sumowane.
     /// </summary>
     public async Task<IReadOnlyList<PurchaseMeasureRow>> MeasuresAsync(string dataAreaId, long projectId, CancellationToken ct = default)
     {
         var lines = await _db.PurchOrderLines.AsNoTracking()
             .Where(l => l.PurchOrder.DataAreaId == dataAreaId && l.PurchOrder.ProjId == projectId && l.PurchOrder.PurchOrderStatus != PurchaseStatuses.Cancelled)
-            .Select(l => new { l.PurchOrder.CurrencyCode, l.QtyOrdered, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
+            .Select(l => new { l.PurchOrder.CurrencyCode, l.ItemId, l.Unit, l.QtyOrdered, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
         var codes = await _db.CurrencyTables.AsNoTracking().ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode, ct);
-        return lines.GroupBy(l => l.CurrencyCode).OrderBy(g => g.Key).Select(g =>
+        var itemIds = lines.Select(l => l.ItemId).Distinct().ToArray();
+        var unitIds = lines.Where(l => l.Unit.HasValue).Select(l => l.Unit!.Value).Distinct().ToArray();
+        var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId))
+            .ToDictionaryAsync(i => i.RecId, i => i.ItemId, ct);
+        var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId))
+            .ToDictionaryAsync(u => u.RecId, u => u.UnitId, ct);
+        return lines.GroupBy(l => new { l.CurrencyCode, l.ItemId, l.Unit })
+            .OrderBy(g => g.Key.CurrencyCode).ThenBy(g => g.Key.ItemId).ThenBy(g => g.Key.Unit).Select(g =>
         {
             decimal Ordered(decimal? q) => q ?? 0m;
             var ordered = g.Sum(l => Ordered(l.QtyOrdered));
@@ -163,7 +170,10 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
             var open = g.Sum(l => Math.Max(0m, Ordered(l.QtyOrdered) - l.QtyCancelled - (l.QtyRecieved ?? 0m)));
             var openValue = g.Sum(l => Commit(Math.Max(0m, Ordered(l.QtyOrdered) - l.QtyCancelled - (l.QtyRecieved ?? 0m)), l.TotalAmount, Ordered(l.QtyOrdered)));
             var orderedValue = g.Sum(l => Commit(Ordered(l.QtyOrdered) - l.QtyCancelled, l.TotalAmount, Ordered(l.QtyOrdered)));
-            return new PurchaseMeasureRow(g.Key == null ? "" : codes.GetValueOrDefault(g.Key.Value, ""), ordered, cancelled, received, open, openValue, orderedValue);
+            return new PurchaseMeasureRow(
+                g.Key.CurrencyCode == null ? "" : codes.GetValueOrDefault(g.Key.CurrencyCode.Value, ""),
+                items.GetValueOrDefault(g.Key.ItemId, "Brak kartoteki"),
+                g.Key.Unit == null ? "Brak jednostki" : units.GetValueOrDefault(g.Key.Unit.Value, "Brak jednostki"), ordered, cancelled, received, open, openValue, orderedValue);
         }).ToList();
     }
 }

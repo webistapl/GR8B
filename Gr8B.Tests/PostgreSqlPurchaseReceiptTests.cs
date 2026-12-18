@@ -209,6 +209,52 @@ public partial class PostgreSqlPurchaseOrderTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Project_measures_do_not_add_quantities_of_distinct_items_and_units(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        string firstCode, firstUnit;
+        long otherId;
+        await using (var seed = db.NewApp())
+        {
+            var original = await seed.InventTables.AsNoTracking().SingleAsync(i => i.RecId == s.C.Item);
+            firstCode = original.ItemId;
+            firstUnit = (await seed.UnitTables.SingleAsync(u => u.RecId == original.UnitId)).UnitId;
+            var kg = new UnitTable { UnitId = "kg", UnitName = "Kilogram", IsActive = true };
+            seed.Add(kg);
+            await seed.SaveChangesAsync();
+            var other = new InventTable
+            {
+                ItemId = "PUR-MASS", ItemName = "Materiał masowy", IsActive = true, UnitId = kg.RecId,
+                CurrencyId = original.CurrencyId, VendorId = original.VendorId, InventGroupId = original.InventGroupId,
+                InventTypeId = original.InventTypeId, PackQty = 1m
+            };
+            seed.Add(other);
+            await seed.SaveChangesAsync();
+            otherId = other.RecId;
+        }
+
+        var saved = await Save(s, Header(s), new[]
+        {
+            Line(s, 10m),
+            Line(s, 20m) with { ItemId = otherId }
+        });
+        Assert.True(saved.Success, string.Join(";", saved.Errors));
+        Assert.True((await Confirm(s, saved.OrderId!.Value)).Success);
+
+        await using var app = db.NewApp();
+        var rows = await new PurchaseReceiptService(app).MeasuresAsync("DEV1", s.Project);
+        Assert.Equal(2, rows.Count);
+        var first = Assert.Single(rows, r => r.Item == firstCode && r.Unit == firstUnit);
+        var second = Assert.Single(rows, r => r.Item == "PUR-MASS" && r.Unit == "kg");
+        Assert.Equal((10m, 20m), (first.OrderedQty, second.OrderedQty));
+        Assert.Equal((50m, 100m), (first.OrderedCommitment, second.OrderedCommitment));
+        Assert.Equal(first.Currency, second.Currency);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Http_receipt_and_reversal_need_their_own_rights(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
