@@ -224,6 +224,41 @@ public class PostgreSqlQuotationConversionTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Converted_order_passes_confirmation_with_a_new_project(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var (q, v) = await ReleasedAsync(c, "SQ-OK");
+        var order = (await ConvertAsync(c, q, v)).OrderRecId!.Value;
+        await using (var app = db.NewApp())
+        {
+            app.SalesOrderStatuses.Add(new SalesOrderStatus { StatusId = 2, StatusCode = OrderStatusCodes.Confirmed, StatusName = "Potwierdzone", IsActive = true });
+            app.NumberSequences.Add(new NumberSequence { Code = "PRJ", DataAreaId = "DEV1", Format = "PRJ-{####}", NextNumber = 1, LastReset = DateTime.UtcNow, ResetAnnually = false, CreatedDateTime = DateTime.UtcNow });
+            await app.SaveChangesAsync();
+        }
+
+        // Zamówienie z konwersji ma kwoty zgodne z regułą zamówienia, więc potwierdzenie (OP-02) przechodzi bez poprawek.
+        await using (var app = db.NewApp())
+        {
+            var version = (await app.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).Version;
+            var priority = await app.ProjectPrioryties.Select(p => p.RecId).FirstAsync();
+            var confirm = await new SalesOrderConfirmationService(app, new NumberSequenceService(app), new OpenGate()).ConfirmAsync(new ConfirmOrderCommand(
+                "DEV1", order, version, Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow), null, null,
+                new ProjectDraft("Projekt z oferty", null, null, null, priority), c.Employee, "editor"));
+            Assert.True(confirm.Success, string.Join(" ", confirm.Errors));
+        }
+        await using var read = db.NewApp();
+        var confirmation = await read.SalesOrderConfirmations.AsNoTracking().Include(x => x.Lines).SingleAsync();
+        Assert.Equal((20m, 2), (confirmation.TotalAmount, confirmation.Lines.Count));
+        // Oferta zachowuje stan POT i odnośnik do zamówienia; wydana wersja nie zmienia się po potwierdzeniu.
+        var quotation = await read.SalesQuotationTables.AsNoTracking().Include(x => x.SalesQuotationStatusNavigation).SingleAsync(x => x.RecId == q);
+        Assert.Equal((QuotationStatusCodes.Confirmed, order), (quotation.SalesQuotationStatusNavigation.StatusCode, quotation.SalesOrderId!.Value));
+        Assert.Equal(20m, (await read.SalesQuotationVersions.AsNoTracking().SingleAsync(x => x.RecId == v)).TotalAmount);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Http_conversion_requires_the_right_and_links_both_cards(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
