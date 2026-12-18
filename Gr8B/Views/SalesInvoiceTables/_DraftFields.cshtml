@@ -1,0 +1,62 @@
+﻿@model Gr8B.Models.SalesInvoiceTable
+@* Pola dokumentu roboczego (TSK-011). Statusy, płatności, kwoty, księgowanie i eksport ustawia serwer. *@
+<div class="form-group">
+    <label asp-for="InvoiceId" class="control-label"></label>
+    <input asp-for="InvoiceId" class="form-control" />
+    <span asp-validation-for="InvoiceId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="InvoiceType" class="control-label"></label>
+    <select asp-for="InvoiceType" class="form-control" asp-items="ViewBag.InvoiceType"><option value=""></option></select>
+    <span asp-validation-for="InvoiceType" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="InvoiceDate" class="control-label"></label>
+    <input asp-for="InvoiceDate" class="form-control" />
+    <span asp-validation-for="InvoiceDate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="DueDate" class="control-label"></label>
+    <input asp-for="DueDate" class="form-control" />
+    <span asp-validation-for="DueDate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="DocumentDate" class="control-label"></label>
+    <input asp-for="DocumentDate" class="form-control" />
+    <span asp-validation-for="DocumentDate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="CurrencyCode" class="control-label"></label>
+    <input asp-for="CurrencyCode" class="form-control" />
+    <span asp-validation-for="CurrencyCode" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ExchangeRate" class="control-label"></label>
+    <input asp-for="ExchangeRate" class="form-control" />
+    <span asp-validation-for="ExchangeRate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="CustId" class="control-label"></label>
+    <select asp-for="CustId" class="form-control" asp-items="ViewBag.CustId"></select>
+    <span asp-validation-for="CustId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="SalesOrderId" class="control-label"></label>
+    <select asp-for="SalesOrderId" class="form-control" asp-items="ViewBag.SalesOrderId"><option value=""></option></select>
+    <span asp-validation-for="SalesOrderId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ProjectId" class="control-label"></label>
+    <select asp-for="ProjectId" class="form-control" asp-items="ViewBag.ProjectId"><option value=""></option></select>
+    <span asp-validation-for="ProjectId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="Notes" class="control-label"></label>
+    <input asp-for="Notes" class="form-control" />
+    <span asp-validation-for="Notes" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="InternalComments" class="control-label"></label>
+    <input asp-for="InternalComments" class="form-control" />
+    <span asp-validation-for="InternalComments" class="text-danger"></span>
+</div>

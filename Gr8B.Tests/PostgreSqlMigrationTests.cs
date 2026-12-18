@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(29, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(33, (await app.Database.GetAppliedMigrationsAsync()).Count());
         // Nowa oferta wymaga jednego aktywnego domyślnego stanu ROB.
         var draft = await app.SalesQuotationStatuses.AsNoTracking().Where(s => s.StatusCode == "ROB").ToListAsync();
         Assert.Equal(("Robocza", true, true), (Assert.Single(draft).StatusName, draft[0].IsActive, draft[0].IsDefault));

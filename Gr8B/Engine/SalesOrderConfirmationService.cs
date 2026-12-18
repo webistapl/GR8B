@@ -207,6 +207,13 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             await tx.CommitAsync(ct);
             return new(ConfirmOutcome.Confirmed, confirmation.RecId, projectId, Array.Empty<string>());
         }
+        catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+        {
+            // Potwierdzenie nadaje projekt zamówieniu; faktura robocza bez tego projektu zostałaby rozspójniona.
+            await tx.RollbackAsync(CancellationToken.None);
+            _db.ChangeTracker.Clear();
+            return Fail(ConfirmOutcome.Invalid, "Zamówienie ma faktury robocze z innym projektem lub bez projektu; potwierdzenie nadałoby mu projekt niezgodny z nimi. Zmień najpierw faktury.");
+        }
         catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex is DbUpdateException { InnerException: PostgresException { SqlState: "23505" } })
         {
             await tx.RollbackAsync(CancellationToken.None);
