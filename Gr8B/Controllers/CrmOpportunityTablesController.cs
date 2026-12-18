@@ -61,7 +61,7 @@ namespace Gr8B.Controllers
         public async Task<IActionResult> Create()
         {
             var model = new OpportunityFormVM { ResponsibleId = await _user.GetEmployeeRecIdAsync() ?? 0 };
-            var stage = await _context.CrmOpportunityStageTables.AsNoTracking().Where(s => s.IsActive)
+            var stage = await _context.CrmOpportunityStageTables.AsNoTracking().InCompany(await _company.CodeAsync()).Where(s => s.IsActive)
                 .OrderByDescending(s => s.IsDefault).ThenBy(s => s.Sequence).FirstOrDefaultAsync();
             model.StageId = stage?.RecId ?? 0;
             await FillListsAsync(model, creating: true);
@@ -195,7 +195,8 @@ namespace Gr8B.Controllers
 
         private async Task FillStagesAsync(long currentStageId)
         {
-            var stages = await _context.CrmOpportunityStageTables.AsNoTracking().Where(s => s.IsActive && s.RecId != currentStageId)
+            var stages = await _context.CrmOpportunityStageTables.AsNoTracking().InCompany(await _company.CodeAsync())
+                .Where(s => s.IsActive && s.RecId != currentStageId)
                 .OrderBy(s => s.Sequence).ToListAsync();
             ViewBag.Stages = new SelectList(stages, nameof(CrmOpportunityStageTable.RecId), nameof(CrmOpportunityStageTable.Name));
         }
@@ -215,7 +216,7 @@ namespace Gr8B.Controllers
             var currencies = await _context.CurrencyTables.AsNoTracking().Where(c => c.IsActive || c.RecId == model.CurrencyId)
                 .OrderBy(c => c.CurrencyCode).Select(c => new { c.RecId, Text = c.CurrencyCode }).ToListAsync();
             ViewBag.Currencies = new SelectList(currencies, "RecId", "Text", model.CurrencyId);
-            var stages = await _context.CrmOpportunityStageTables.AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.Sequence).ToListAsync();
+            var stages = await _context.CrmOpportunityStageTables.AsNoTracking().InCompany(company).Where(s => s.IsActive).OrderBy(s => s.Sequence).ToListAsync();
             ViewBag.StageList = new SelectList(stages, nameof(CrmOpportunityStageTable.RecId), nameof(CrmOpportunityStageTable.Name), model.StageId);
             ViewBag.Creating = creating;
             var warnings = new List<string>();

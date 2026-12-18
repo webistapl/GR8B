@@ -50,5 +50,7 @@ public partial class CrmOpportunityTable
 
     public virtual CurrencyTable? Currency { get; set; }
 
+    public virtual ICollection<CrmActivityTable> Activities { get; set; } = new List<CrmActivityTable>();
+
     public virtual ICollection<CrmOpportunityStageHistory> StageHistory { get; set; } = new List<CrmOpportunityStageHistory>();
 }

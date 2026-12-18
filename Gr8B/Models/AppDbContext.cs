@@ -60,6 +60,8 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<OperationRightChangeLog> OperationRightChangeLogs { get; set; }
 
+    public virtual DbSet<DocumentCreateOperation> DocumentCreateOperations { get; set; }
+
     public virtual DbSet<ContractTypeDictionary> ContractTypeDictionaries { get; set; }
 
     public virtual DbSet<CountryTable> CountryTables { get; set; }

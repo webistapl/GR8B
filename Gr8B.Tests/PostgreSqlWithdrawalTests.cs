@@ -127,17 +127,17 @@ public class PostgreSqlWithdrawalTests
         {
             var controller = Quotes(app);
             var now = DateTime.UtcNow;
-            var result = await controller.Create(new SalesQuotationTable
+            var result = await controller.Create(new QuotationFormVM
             {
-                CustId = used, QuotationDate = now, ValidUntilDate = now.AddDays(7), CurrencyCode = db.Currency, SalesQuotationStatus = db.QuotationStatus
+                CreateToken = Guid.NewGuid(), CustId = used, QuotationDate = now, ValidUntilDate = now.AddDays(7), CurrencyCode = db.Currency
             });
             Assert.IsType<ViewResult>(result);
-            Assert.False(controller.ModelState.IsValid);
+            Assert.Contains(controller.ModelState.Values.SelectMany(v => v.Errors), e => e.ErrorMessage == MasterDataReferences.CustomerWithdrawn);
         }
         await using (var app = db.NewApp(userContext))
         {
             var controller = new ProjTablesController(app, new NumberSequenceService(app), null!, userContext, new FixedCompanyContext("DEV1"));
-            await controller.Create(new ProjTableVM { CustId = used, ProjName = "Nowy" });
+            await controller.Create(new ProjTableVM { CreateToken = Guid.NewGuid(), CustId = used, ProjName = "Nowy" });
             Assert.False(controller.ModelState.IsValid);
             Assert.True(controller.ModelState.ContainsKey(nameof(ProjTableVM.CustId)));
         }
@@ -190,10 +190,10 @@ public class PostgreSqlWithdrawalTests
         await using var app = db.NewApp(userContext);
         var controller = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new PostgreSqlCompanyKeysTests.EmptyDropdowns(), new FixedCompanyContext("DEV1"));
         var now = DateTime.UtcNow;
-        // Waluta i status wskazują nieistniejące RecId (0), a słowniki warunków są puste.
-        var result = await controller.Create(new SalesQuotationTable { CustId = f.Cust1, QuotationDate = now, ValidUntilDate = now.AddDays(7) });
+        // Waluta wskazuje nieistniejące RecId (0), a słowniki warunków są puste; status roboczy ustawia serwer.
+        var result = await controller.Create(new QuotationFormVM { CreateToken = Guid.NewGuid(), CustId = f.Cust1, QuotationDate = now, ValidUntilDate = now.AddDays(7) });
         Assert.IsType<ViewResult>(result);
-        Assert.False(controller.ModelState.IsValid);
+        Assert.True(controller.ModelState.ContainsKey(nameof(QuotationFormVM.CurrencyCode)));
         await using var verify = db.NewApp();
         Assert.False(await verify.SalesQuotationTables.AnyAsync());
     }

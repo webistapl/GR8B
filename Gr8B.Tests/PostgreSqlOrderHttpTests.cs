@@ -25,7 +25,7 @@ public class PostgreSqlOrderHttpTests
         services.AddDbContext<TContext>(o => o.UseNpgsql(connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
     }
 
-    private static Dictionary<string, string> FormFields(string html, string formAction)
+    internal static Dictionary<string, string> FormFields(string html, string formAction)
     {
         var form = Regex.Match(html, "<form[^>]*action=\"" + Regex.Escape(formAction) + "[^\"]*\"[^>]*>(.*?)</form>", RegexOptions.Singleline);
         Assert.True(form.Success, "Brak formularza " + formAction);
@@ -87,7 +87,9 @@ public class PostgreSqlOrderHttpTests
         Assert.DoesNotContain("name=\"SalesOrderStatus\"", html);
         Assert.DoesNotContain("name=\"TotalAmount\"", html);
         var fields = FormFields(html, "/SalesOrders/Create");
-        fields["SalesOrderId"] = "SO-HTTP";
+        Assert.DoesNotContain("name=\"SalesOrderId\"", html); // numer nadaje serwer
+        Assert.NotEqual(Guid.Empty, Guid.Parse(fields["CreateToken"]));
+        fields["SalesOrderId"] = "FORGED-1"; // sfałszowany numer: poza wejściem
         fields["CustId"] = f.Cust1.ToString();
         fields["ProjId"] = f.Proj1.ToString();
         fields["OrderTypeId"] = db.OrderType.ToString();
@@ -104,7 +106,7 @@ public class PostgreSqlOrderHttpTests
         uint version;
         await using (var read = db.NewApp())
         {
-            var saved = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == "SO-HTTP");
+            var saved = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == "SO-001");
             id = saved.RecId;
             version = saved.Version;
             Assert.Equal("DEV1", saved.DataAreaId);
