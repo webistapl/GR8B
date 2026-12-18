@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(32, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(33, (await app.Database.GetAppliedMigrationsAsync()).Count());
         Assert.False(auth.Database.HasPendingModelChanges());
         Assert.False(app.Database.HasPendingModelChanges());
 

@@ -1218,9 +1218,7 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("character varying(100)");
 
                     b.Property<long>("CustomerTypeId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(1L);
+                        .HasColumnType("bigint");
 
                     b.Property<string>("DataAreaId")
                         .IsRequired()
@@ -4103,9 +4101,7 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("character varying(100)");
 
                     b.Property<long?>("ProjPriority")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
+                        .HasColumnType("bigint");
 
                     b.Property<long?>("ProjStatus")
                         .HasColumnType("bigint");
@@ -5954,9 +5950,7 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("OrderTypeId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(1L);
+                        .HasColumnType("bigint");
 
                     b.Property<long?>("PaymentTermsId")
                         .HasColumnType("bigint");
@@ -6726,9 +6720,7 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     b.Property<long>("SalesQuotationStatus")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValueSql("0");
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("ValidUntilDate")
                         .HasColumnType("date");
