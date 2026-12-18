@@ -12,6 +12,7 @@ internal static class PostgreSqlModelPolicy
     internal static readonly HashSet<string> BusinessDates = new(StringComparer.Ordinal)
     {
         "CrmActivityTable.ActivityDate",
+        "CrmActivityTable.ClosedDate",
         "InvoiceAttachment.SignatureDate",
         "ProdIssue.IssueDate",
         "ProdOrder.EndDate",
