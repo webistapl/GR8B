@@ -18,6 +18,12 @@ namespace Gr8B.Engine
     
     public class SalesInvoiceService : ISalesInvoiceService
     {
+        /// <summary>
+        /// Kod numeratora faktur w spółce (FUN-10). Faktury mają własny licznik i format, odrębny od zamówień ("SO"),
+        /// aby numer faktury nie zużywał numeracji zamówień i odwrotnie.
+        /// </summary>
+        public const string NumberSequenceCode = "SI";
+
         private readonly AppDbContext _context;
         private readonly ILogger<SalesInvoiceService> _logger;
         private readonly INumberSequenceService _numberSequenceService;
@@ -64,7 +70,7 @@ namespace Gr8B.Engine
                 // 3. Tworzenie nagłówka faktury
                 var invoice = new SalesInvoiceTable
                 {
-                    InvoiceId = await _numberSequenceService.GetNextNumberAsync("SO", dataAreaId, userId),
+                    InvoiceId = await _numberSequenceService.GetNextNumberAsync(NumberSequenceCode, dataAreaId, userId),
                     InvoiceDate = DateOnly.FromDateTime(DateTime.Today),
                     DueDate = DateOnly.FromDateTime(DateTime.Today.AddDays(30)),
                     DocumentDate = DateOnly.FromDateTime(DateTime.Today),
