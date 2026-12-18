@@ -6,6 +6,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using System.Net;
+using System.Text.RegularExpressions;
+using Gr8B.Data;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using static Gr8B.Tests.HttpHelpers;
 
 namespace Gr8B.Tests;
 
@@ -20,7 +26,7 @@ public class PostgreSqlActivityTests
         var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var employee = await db.AddEmployeeAsync();
-        var stage = new CrmOpportunityStageTable { Name = "Kwalifikacja", Sequence = 1, IsDefault = true, IsActive = true };
+        var stage = new CrmOpportunityStageTable { DataAreaId = "DEV1", Name = "Kwalifikacja", Sequence = 1, IsDefault = true, IsActive = true };
         var type = new CrmActivityTypeTable { Name = "Spotkanie", IsActive = true };
         var opportunity = new CrmOpportunityTable
         {
@@ -259,5 +265,106 @@ public class PostgreSqlActivityTests
         }
         await using (var read = w.Db.NewApp())
             Assert.Equal(ActivityStatus.Planned, (await read.CrmActivityTables.AsNoTracking().SingleAsync(a => a.RecId == mineId)).Status);
+    }
+
+    private static void UseNpgsql<TContext>(IServiceCollection services, string connection, string schema) where TContext : DbContext
+    {
+        services.RemoveAll<DbContextOptions<TContext>>();
+        foreach (var d in services.Where(d => d.ServiceType.IsGenericType
+                     && d.ServiceType.Name.StartsWith("IDbContextOptionsConfiguration")
+                     && d.ServiceType.GenericTypeArguments[0] == typeof(TContext)).ToList())
+            services.Remove(d);
+        services.AddDbContext<TContext>(o => o.UseNpgsql(connection, p => p.MigrationsHistoryTable("__EFMigrationsHistory", schema)));
+    }
+
+    /// <summary>Pole ukryte formularza wysyłanego na daną akcję (jak przeglądarka: tylko pola tego formularza).</summary>
+    private static string FormField(string html, string action, string name)
+    {
+        var form = Regex.Match(html, $"<form[^>]*action=\"{Regex.Escape(action)}\"[^>]*>(.*?)</form>", RegexOptions.Singleline);
+        Assert.True(form.Success, $"Brak formularza {action}.");
+        var m = Regex.Match(form.Groups[1].Value, $"name=\"{name}\"[^>]*value=\"([^\"]*)\"|value=\"([^\"]*)\"[^>]*name=\"{name}\"");
+        Assert.True(m.Success, $"Formularz {action} nie ma pola {name}.");
+        return WebUtility.HtmlDecode(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+    }
+
+    private static string Text(string html) => Regex.Replace(WebUtility.HtmlDecode(html), "<[^>]+>|\\s+", " ");
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Http_create_details_cancel_requires_reason_and_keeps_the_selected_company(string variable)
+    {
+        var w = await CreateWorldAsync(variable);
+        await using var _ = w.Db;
+        string email;
+        long dev1;
+        await using (var read = w.Db.NewApp())
+        {
+            email = (await read.Employees.AsNoTracking().SingleAsync(e => e.RecId == w.Employee)).Email!;
+            dev1 = (await read.Companies.AsNoTracking().SingleAsync(c => c.DataAreaId == "DEV1")).RecId;
+        }
+        var userName = email.Split('@')[0]; // konto łączy się z pracownikiem po adresie e-mail
+        using var factory = new AppFactory(configure: services =>
+        {
+            UseNpgsql<AuthDbContext>(services, w.Db.ConnectionString, "auth");
+            UseNpgsql<AppDbContext>(services, w.Db.ConnectionString, "erp");
+        });
+        var accountId = await factory.SeedUserAsync(userName, "Tests-Passw0rd!", "Sprzedaż");
+        await factory.SetMembershipAsync(accountId, dev1, true);
+        var client = NewClient(factory);
+        Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(client, userName, "Tests-Passw0rd!")).StatusCode);
+
+        // Wybór spółki raz; adresy nie podają spółki: GET używa zapamiętanej DEV1, a formularze POST niosą ją w polu __Company.
+        var select = await client.GetStringAsync("/Company/Select");
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/Company/Select", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["company"] = "DEV1", ["returnUrl"] = "/", ["__RequestVerificationToken"] = FormToken(select) }))).StatusCode);
+
+        // Create (GET + POST) → przekierowanie na kartę aktywności.
+        var createPage = await client.GetStringAsync("/CrmActivityTables/Create");
+        var created = await client.PostAsync("/CrmActivityTables/Create", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["CustId"] = w.F.Cust1.ToString(), ["ContactPersonRecId"] = w.Contact1.ToString(), ["ActivityTypeId"] = w.Type.ToString(),
+            ["Subject"] = "Spotkanie HTTP", ["ActivityDate"] = DateTime.UtcNow.Date.AddDays(2).ToString("yyyy-MM-dd"),
+            ["OwnerId"] = w.Employee.ToString(), ["__RequestVerificationToken"] = FormField(createPage, "/CrmActivityTables/Create", "__RequestVerificationToken"),
+            ["__Company"] = FormField(createPage, "/CrmActivityTables/Create", "__Company")
+        }));
+        Assert.True(created.StatusCode == HttpStatusCode.Redirect, "Create: " + created.StatusCode + " " + created.Headers.Location + " " + string.Join(" | ", Regex.Matches(await created.Content.ReadAsStringAsync(), "(field-validation-error|validation-summary-errors|text-danger)[^>]*>(.*?)</(span|div|ul)>", RegexOptions.Singleline).Select(m => Text(m.Groups[2].Value).Trim()).Where(t => t.Length > 0)));
+        var details = created.Headers.Location!.OriginalString;
+        var id = long.Parse(Regex.Match(details, @"/CrmActivityTables/Details/(\d+)").Groups[1].Value);
+
+        // Details pokazuje aktywność w wybranej spółce.
+        var card = await client.GetAsync(details);
+        Assert.Equal(HttpStatusCode.OK, card.StatusCode);
+        var cardText = Text(await card.Content.ReadAsStringAsync());
+        Assert.Contains("Spotkanie HTTP", cardText);
+        Assert.Contains("DEV1", cardText);
+
+        // Cancel bez powodu: formularz z błędem, aktywność pozostaje otwarta.
+        var closePage = await client.GetStringAsync($"/CrmActivityTables/Close/{id}?cancel=true");
+        var version = Regex.Match(closePage, "name=\"Version\"[^>]*value=\"(\\d+)\"|value=\"(\\d+)\"[^>]*name=\"Version\"");
+        Assert.True(version.Success, "Brak wersji w formularzu zamknięcia.");
+        var versionValue = version.Groups[1].Success ? version.Groups[1].Value : version.Groups[2].Value;
+        Dictionary<string, string> CloseForm(string reason) => new()
+        {
+            ["RecId"] = id.ToString(), ["Version"] = versionValue, ["Cancel"] = "true", ["Reason"] = reason,
+            ["ClosedDate"] = DateTime.UtcNow.Date.ToString("yyyy-MM-dd"), ["__RequestVerificationToken"] = FormToken(closePage),
+            ["__Company"] = FormField(closePage, $"/CrmActivityTables/Close/{id}", "__Company")
+        };
+        var refused = await client.PostAsync($"/CrmActivityTables/Close/{id}", new FormUrlEncodedContent(CloseForm("")));
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Contains("field-validation-error", await refused.Content.ReadAsStringAsync());
+        await using (var read = w.Db.NewApp())
+            Assert.Equal(ActivityStatus.Planned, (await read.CrmActivityTables.AsNoTracking().SingleAsync(a => a.RecId == id)).Status);
+
+        // Cancel z powodem: przekierowanie na kartę, status anulowany, spółka nadal DEV1.
+        var cancelled = await client.PostAsync($"/CrmActivityTables/Close/{id}", new FormUrlEncodedContent(CloseForm("Klient odwołał")));
+        Assert.Equal(HttpStatusCode.Redirect, cancelled.StatusCode);
+        Assert.EndsWith($"/CrmActivityTables/Details/{id}", cancelled.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(cancelled.Headers.Location)).StatusCode);
+        await using (var read = w.Db.NewApp())
+        {
+            var stored = await read.CrmActivityTables.AsNoTracking().SingleAsync(a => a.RecId == id);
+            Assert.Equal((ActivityStatus.Cancelled, "DEV1"), (stored.Status, stored.DataAreaId));
+        }
     }
 }
