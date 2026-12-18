@@ -276,6 +276,91 @@ public partial class PostgreSqlPurchaseOrderTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
+    public async Task Purchase_revision_cannot_reclassify_an_existing_receipt_even_after_reversal(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        var (order, line) = await ConfirmedPurchaseAsync(s);
+        Assert.True((await Receive(s, order, line, 4m)).Success);
+        var otherProject = await db.AddProjectAsync("DEV1", "PUR-OTHER", s.C.F.Cust1);
+        long otherVendor, otherCurrency;
+        long replacementItem;
+        long alternateUnitId;
+        await using (var seed = db.NewApp())
+        {
+            var project = await seed.ProjTables.SingleAsync(p => p.RecId == otherProject);
+            project.IsActive = true;
+            var vendor = new VendTable { VendAlias = "PUR-OTHER", VendName = "Inny dostawca" };
+            var currency = new CurrencyTable { CurrencyCode = "EUR", CurrencyName = "Euro", IsActive = true };
+            seed.AddRange(vendor, currency);
+            await seed.SaveChangesAsync();
+            otherVendor = vendor.RecId;
+            otherCurrency = currency.RecId;
+            var original = await seed.InventTables.SingleAsync(i => i.RecId == s.C.Item);
+            var alternateUnit = new UnitTable { UnitId = "PUR-OTHER", UnitName = "Inna jednostka", IsActive = true };
+            seed.Add(alternateUnit);
+            await seed.SaveChangesAsync();
+            var other = new InventTable
+            {
+                ItemId = "PUR-REPLACEMENT", ItemName = "Inny towar", IsActive = true, UnitId = alternateUnit.RecId,
+                CurrencyId = original.CurrencyId, VendorId = original.VendorId, InventGroupId = original.InventGroupId,
+                InventTypeId = original.InventTypeId, PackQty = 1m
+            };
+            seed.Add(other);
+            await seed.SaveChangesAsync();
+            replacementItem = other.RecId;
+            alternateUnitId = alternateUnit.RecId;
+        }
+        Assert.True((await Act(s, order, "Reopen", "zmiana ceny")).Success);
+
+        async Task AssertRefusedIdentities()
+        {
+            var version = await VersionOf(s, order);
+            var newProject = await Save(s, Header(s, project: otherProject), new[] { Line(s, 10m, lineId: line) }, order, version);
+            Assert.Equal(WorkOrderOutcome.Invalid, newProject.Outcome);
+            Assert.Contains("historię przyjęć", newProject.Errors.Single());
+            var newVendor = await Save(s, Header(s, vendor: otherVendor), new[] { Line(s, 10m, lineId: line) }, order, version);
+            Assert.Equal(WorkOrderOutcome.Invalid, newVendor.Outcome);
+            Assert.Contains("historię przyjęć", newVendor.Errors.Single());
+            var newCurrency = await Save(s, Header(s) with { CurrencyId = otherCurrency }, new[] { Line(s, 10m, lineId: line) }, order, version);
+            Assert.Equal(WorkOrderOutcome.Invalid, newCurrency.Outcome);
+            Assert.Contains("historię przyjęć", newCurrency.Errors.Single());
+            var newItem = await Save(s, Header(s), new[] { Line(s, 10m, lineId: line) with { ItemId = replacementItem } }, order, version);
+            Assert.Equal(WorkOrderOutcome.Invalid, newItem.Outcome);
+            Assert.Contains("Nie można zmienić kartoteki", newItem.Errors.Single());
+        }
+
+        await AssertRefusedIdentities();
+        Assert.True((await ReverseReceipt(s, await ReceiptIdAsync(s))).Success);
+        Assert.Equal(0m, await ReceivedAsync(s, line));
+        await AssertRefusedIdentities();
+
+        await using (var catalog = db.NewApp())
+        {
+            var item = await catalog.InventTables.SingleAsync(i => i.RecId == s.C.Item);
+            item.UnitId = alternateUnitId;
+            await catalog.SaveChangesAsync();
+        }
+
+        var revisionVersion = await VersionOf(s, order);
+        Assert.True((await Save(s, Header(s), new[] { Line(s, 12m, lineId: line, price: 6m) }, order, revisionVersion)).Success);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Save(s, Header(s), new[] { Line(s, 13m, lineId: line, price: 6m) },
+            order, revisionVersion)).Outcome);
+        Assert.True((await Confirm(s, order)).Success);
+
+        await using var verify = db.NewApp();
+        var restored = await verify.PurchOrderLines.SingleAsync(l => l.RecId == line);
+        Assert.Equal(s.C.Item, restored.ItemId);
+        Assert.Equal(s.C.Unit, restored.Unit);
+        Assert.Equal((12m, 6m), (restored.QtyOrdered, restored.Price));
+        Assert.Equal(s.Project, (await verify.PurchOrders.SingleAsync(o => o.RecId == order)).ProjId);
+        Assert.Equal(1, await verify.PurchOrderReceipts.CountAsync());
+        Assert.Equal(1, await verify.PurchOrderReceiptReversals.CountAsync());
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
     public async Task Database_constraints_back_the_purchase_rules(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
