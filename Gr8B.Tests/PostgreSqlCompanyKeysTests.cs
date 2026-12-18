@@ -56,6 +56,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotationId = await db.AddQuotationAsync("DEV1", "VER-1", f.Cust1, null);
+        await db.MakeEditableAsync(quotationId);
 
         // Poziom EF: dwie sesje ładują tę samą wersję, druga zapisuje po pierwszej.
         await using (var a = db.NewApp())
@@ -121,6 +122,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotation2 = await db.AddQuotationAsync("DEV2", "ISO-2", f.Cust2, null);
+        await db.MakeEditableAsync(quotation2);
         var employee = await db.AddEmployeeAsync();
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
 
