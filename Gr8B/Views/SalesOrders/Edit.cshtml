@@ -1,4 +1,4 @@
-﻿@model Gr8B.ViewModels.SalesOrderVM
+@model Gr8B.ViewModels.SalesOrderVM
 
 @{
     ViewBag.Title = "Edytuj zamówienie";
@@ -17,7 +17,8 @@
         <div class="card-body">
             <form asp-action="Edit">
                 <input type="hidden" asp-for="RecId" />
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+            <input type="hidden" asp-for="Version" />
+                <div asp-validation-summary="All" class="alert alert-danger"></div>
 
                 <div class="row">
                     <div class="col-md-6">
@@ -45,11 +46,9 @@
                             <span asp-validation-for="ExtSalesOrderId" class="text-danger"></span>
                         </div>
                         <div class="form-group">
-                            <label asp-for="SalesOrderStatus"></label>
-                            <select asp-for="SalesOrderStatus" asp-items="Model.SalesOrderStatuses" class="form-control">
-                                <option value="">Wybierz status...</option>
-                            </select>
-                            <span asp-validation-for="SalesOrderStatus" class="text-danger"></span>
+                            <label>Status</label>
+                            <div class="form-control-plaintext">@(Model.SalesOrderStatuses?.FirstOrDefault(s => s.Value == Model.SalesOrderStatus.ToString())?.Text)</div>
+                            <small class="text-muted">Status zmieniają akcje procesu, nie ten formularz.</small>
                         </div>
                         <div class="form-group">
                             <label asp-for="OrderTypeId"></label>
@@ -82,9 +81,9 @@
                             <span asp-validation-for="ExpectedShipDate" class="text-danger"></span>
                         </div>
                         <div class="form-group">
-                            <label asp-for="TotalAmount"></label>
-                            <input asp-for="TotalAmount" class="form-control" />
-                            <span asp-validation-for="TotalAmount" class="text-danger"></span>
+                            <label>Suma</label>
+                            <div class="form-control-plaintext">@(Model.TotalAmount?.ToString("N2"))</div>
+                            <small class="text-muted">Suma wynika z pozycji zamówienia.</small>
                         </div>
                         <div class="form-group">
                             <label asp-for="CurrencyCode"></label>
@@ -110,13 +109,6 @@
                     </div>
                 </div>
 
-                
-                    
-                            <input type="hidden" asp-for="CreatedDate" class="form-control"  />
-                            <input type="hidden"  asp-for="CreatedUser" class="form-control" />
-                            <input type="hidden"  asp-for="ModifiedDateTime" class="form-control" />                        
-                            <input type="hidden" asp-for="ModifiedBy" class="form-control" />
-                
 
                 <div class="text-right mt-3">
                     <button type="submit" class="btn btn-warning"><i class="fas fa-save"></i> Zapisz zmiany</button>

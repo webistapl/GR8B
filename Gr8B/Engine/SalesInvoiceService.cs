@@ -1,4 +1,4 @@
-﻿using Gr8B.Engine;
+using Gr8B.Engine;
 using Gr8B.Models;
 using System.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -52,7 +52,7 @@ namespace Gr8B.Engine
                     .Include(so => so.SalesOrderLines)
                         .ThenInclude(line => line.Unit)
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(so => so.RecId == salesOrderId);
+                    .FirstOrDefaultAsync(so => so.RecId == salesOrderId && so.DataAreaId == dataAreaId);
 
                 if (salesOrder == null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Sales order not found");

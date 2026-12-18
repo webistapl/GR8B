@@ -1,0 +1,89 @@
+@model Gr8B.ViewModels.OpportunityFormVM
+@{
+    bool creating = ViewBag.Creating == true;
+    var contacts = (List<(long RecId, long CustAccount, string Text)>)ViewBag.Contacts;
+}
+
+<div asp-validation-summary="All" class="text-danger"></div>
+@foreach (var warning in (List<string>)ViewBag.Warnings)
+{
+    <div class="alert alert-warning">@warning</div>
+}
+<input type="hidden" asp-for="RecId" />
+<input type="hidden" asp-for="Version" />
+<div class="form-group">
+    <label asp-for="Title" class="control-label"></label>
+    <input asp-for="Title" class="form-control" maxlength="200" />
+    <span asp-validation-for="Title" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="CustId" class="control-label"></label>
+    <select asp-for="CustId" class="form-control" asp-items="ViewBag.Customers" id="oppCust"><option value="">Wybierz klienta...</option></select>
+    <span asp-validation-for="CustId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ContactPersonRecId" class="control-label"></label>
+    <select asp-for="ContactPersonRecId" class="form-control" id="oppContact">
+        <option value="">(brak)</option>
+        @foreach (var c in contacts)
+        {
+            <option value="@c.RecId" data-cust="@c.CustAccount" selected="@(Model.ContactPersonRecId == c.RecId)">@c.Text</option>
+        }
+    </select>
+    <span asp-validation-for="ContactPersonRecId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ResponsibleId" class="control-label"></label>
+    <select asp-for="ResponsibleId" class="form-control" asp-items="ViewBag.Employees"><option value="">Wybierz osobę...</option></select>
+    <span asp-validation-for="ResponsibleId" class="text-danger"></span>
+</div>
+@if (creating)
+{
+    <div class="form-group">
+        <label asp-for="StageId" class="control-label"></label>
+        <select asp-for="StageId" class="form-control" asp-items="ViewBag.StageList"><option value="">Wybierz etap...</option></select>
+        <span asp-validation-for="StageId" class="text-danger"></span>
+    </div>
+}
+<div class="form-group">
+    <label asp-for="Source" class="control-label"></label>
+    <input asp-for="Source" class="form-control" maxlength="100" />
+    <span asp-validation-for="Source" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="ExpectedCloseDate" class="control-label"></label>
+    <input asp-for="ExpectedCloseDate" type="date" class="form-control" />
+    <span asp-validation-for="ExpectedCloseDate" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="EstRevenue" class="control-label"></label>
+    <input asp-for="EstRevenue" class="form-control" inputmode="decimal" />
+    <span asp-validation-for="EstRevenue" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="CurrencyId" class="control-label"></label>
+    <select asp-for="CurrencyId" class="form-control" asp-items="ViewBag.Currencies"><option value="">(brak)</option></select>
+    <span asp-validation-for="CurrencyId" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <label asp-for="Probability" class="control-label"></label>
+    <input asp-for="Probability" type="number" min="0" max="100" class="form-control" />
+    <span asp-validation-for="Probability" class="text-danger"></span>
+</div>
+<div class="form-group">
+    <input type="submit" value="Zapisz" class="btn btn-primary" />
+</div>
+<script>
+    // Lista kontaktów pokazuje tylko kontakty wybranego klienta; serwer i baza i tak odrzucają obcy kontakt.
+    (function () {
+        var cust = document.getElementById('oppCust'), contact = document.getElementById('oppContact');
+        function filter() {
+            Array.prototype.forEach.call(contact.options, function (o) {
+                var ok = !o.value || o.getAttribute('data-cust') === cust.value;
+                o.hidden = !ok; o.disabled = !ok;
+            });
+            if (contact.selectedOptions.length && contact.selectedOptions[0].disabled) contact.value = '';
+        }
+        cust.addEventListener('change', filter); filter();
+    })();
+</script>

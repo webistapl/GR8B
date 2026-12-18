@@ -166,7 +166,7 @@ public class PostgreSqlNumberSequenceTests
             Assert.Equal(new long[] { 1, 1, 1 }, new[] { invoiceStatus.RecId, paymentStatus.RecId, compliance.RecId });
             SalesOrder Order(string id, long? currency) => new()
             {
-                SalesOrderId = id, CustId = f.Cust1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
+                DataAreaId = "DEV1", SalesOrderId = id, CustId = f.Cust1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
                 SalesRepId = employee, CreatedDate = DateTime.UtcNow
             };
             var o1 = Order("ORD-1", db.Currency); var o2 = Order("ORD-2", null); var o3 = Order("ORD-3", db.Currency);
