@@ -1068,6 +1068,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<long?>("WonSalesOrderRecId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("RecId")
                         .HasName("PK__CrmOppor__360414DF9A0B288E");
 
@@ -1082,6 +1085,8 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("DataAreaId", "StageId");
 
+                    b.HasIndex("DataAreaId", "WonSalesOrderRecId");
+
                     b.HasIndex("DataAreaId", "CustId", "ContactPersonRecId");
 
                     b.HasIndex(new[] { "DataAreaId", "Outcome", "ResponsibleId" }, "IX_CrmOpportunity_Company_Outcome_Responsible");
@@ -1090,11 +1095,13 @@ namespace Gr8B.Data.Migrations.App
                         {
                             t.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_CrmOpportunity_Closure", "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+                            t.HasCheckConstraint("CK_CrmOpportunity_Closure", "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND \"WonSalesOrderRecId\" IS NOT NULL) OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
 
                             t.HasCheckConstraint("CK_CrmOpportunity_Outcome", "\"Outcome\" IN ('Open', 'Won', 'Lost', 'Cancelled')");
 
                             t.HasCheckConstraint("CK_CrmOpportunity_Probability", "\"Probability\" IS NULL OR (\"Probability\" BETWEEN 0 AND 100)");
+
+                            t.HasCheckConstraint("CK_CrmOpportunity_WonOrder", "\"WonSalesOrderRecId\" IS NULL OR \"Outcome\" = 'Won'");
                         });
                 });
 
@@ -5679,6 +5686,9 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
+                    b.Property<long?>("OpportunityId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("PaymentTerms")
                         .HasColumnType("bigint");
 
@@ -5733,6 +5743,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("SalesQuotationStatus");
 
                     b.HasIndex("DataAreaId", "CustId");
+
+                    b.HasIndex("DataAreaId", "OpportunityId");
 
                     b.HasIndex("DataAreaId", "ProjectId");
 
@@ -6940,6 +6952,13 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_CrmOpportunity_Stage");
 
+                    b.HasOne("Gr8B.Models.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "WonSalesOrderRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CrmOpportunity_WonSalesOrder");
+
                     b.HasOne("Gr8B.Models.CrmContactPerson", "ContactPersonRec")
                         .WithMany("CrmOpportunityTables")
                         .HasForeignKey("DataAreaId", "CustId", "ContactPersonRecId")
@@ -7872,6 +7891,13 @@ namespace Gr8B.Data.Migrations.App
                         .HasPrincipalKey("DataAreaId", "RecId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationTable_CustTable");
+
+                    b.HasOne("Gr8B.Models.CrmOpportunityTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "OpportunityId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesQuotationTable_Opportunity");
 
                     b.HasOne("Gr8B.Models.ProjTable", "Project")
                         .WithMany("SalesQuotationTables")

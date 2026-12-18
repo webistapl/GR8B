@@ -205,6 +205,10 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         var customerOk = input.CustId > 0 && await _db.CustTables.InCompany(company)
             .AnyAsync(c => c.RecId == input.CustId && (c.IsActive || (existing != null && existing.CustId == c.RecId)), ct);
         if (!customerOk) errors[nameof(OpportunityInput.CustId)] = "Wybierz klienta lub potencjalnego klienta bieżącej spółki.";
+        // TSK-017: oferty szansy dotyczą jej klienta, więc klienta szansy z ofertami nie można zmienić.
+        else if (existing != null && existing.CustId != input.CustId
+            && await _db.SalesQuotationTables.InCompany(company).AnyAsync(q => q.OpportunityId == existing.RecId, ct))
+            errors[nameof(OpportunityInput.CustId)] = "Szansa ma oferty, więc nie można zmienić jej klienta.";
 
         if (input.ContactPersonRecId != null)
         {

@@ -389,15 +389,21 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
             // Wynik końcowy zapisuje datę i autora; przegrana i anulowanie wymagają niepustego powodu.
             tb.HasCheckConstraint("CK_CrmOpportunity_Closure",
                 "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) " +
-                "OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) " +
+                "OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND \"WonSalesOrderRecId\" IS NOT NULL) " +
                 "OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL " +
                 "AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+            // Zamówienie wygranej istnieje tylko przy wyniku Won (TSK-017).
+            tb.HasCheckConstraint("CK_CrmOpportunity_WonOrder", "\"WonSalesOrderRecId\" IS NULL OR \"Outcome\" = 'Won'");
             tb.HasCheckConstraint("CK_CrmOpportunity_Probability", "\"Probability\" IS NULL OR (\"Probability\" BETWEEN 0 AND 100)");
             tb.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
         });
 
         entity.HasIndex(e => new { e.DataAreaId, e.Outcome, e.ResponsibleId }, "IX_CrmOpportunity_Company_Outcome_Responsible");
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunity_DataAreaId_RecId");
+        entity.HasOne<SalesOrder>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.WonSalesOrderRecId })
+            .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunity_WonSalesOrder");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.EstRevenue).HasColumnType("numeric(18, 2)");
@@ -2446,6 +2452,12 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         entity.HasOne(d => d.PaymentTermsNavigation).WithMany(p => p.SalesQuotationTables)
         .HasForeignKey(d => d.PaymentTerms)
         .HasConstraintName("FK_SalesQuotationTable_PaymentTermsTable");
+
+        // Szansa oferty jest z tej samej spółki (TSK-017); zgodność klienta sprawdza serwer przy powiązaniu i zmianie klienta.
+        entity.HasOne<CrmOpportunityTable>().WithMany()
+            .HasForeignKey(d => new { d.DataAreaId, d.OpportunityId })
+            .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Opportunity");
 
         entity.HasOne(d => d.Project).WithMany(p => p.SalesQuotationTables)
         .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })

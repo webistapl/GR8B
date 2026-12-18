@@ -118,7 +118,7 @@ namespace Gr8B.Controllers
         // Ponowienie tego samego formularza (ten sam token) zwraca wcześniej utworzoną ofertę zamiast duplikatu (US-007).
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("CreateToken,QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
+        public async Task<IActionResult> Create([Bind("CreateToken,QuotationDate,ValidUntilDate,CustId,ProjectId,OpportunityId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
         {
             var dataAreaId = await _company.CodeAsync();
             var accountId = _userContextService.RequireActor().AccountId;
@@ -217,8 +217,8 @@ namespace Gr8B.Controllers
 
         /// <summary>Treść żądania utworzenia w postaci znormalizowanej jak przy zapisie (daty bez czasu, uwagi po przycięciu).</summary>
         private static string CreateRequestHash(QuotationFormVM input) => DocumentCreateOperations.Hash(
-            "v1", input.QuotationDate?.Date, input.ValidUntilDate?.Date, input.CustId, input.ProjectId, input.CurrencyCode,
-            input.PaymentTerms, input.DeliveryTermsId, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim());
+            "v2", input.QuotationDate?.Date, input.ValidUntilDate?.Date, input.CustId, input.ProjectId, input.CurrencyCode,
+            input.PaymentTerms, input.DeliveryTermsId, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), input.OpportunityId);
 
         /// <summary>Status roboczy ustawia serwer: jedyny aktywny status domyślny; w przeciwnym razie błąd modelu.</summary>
         private async Task<long?> ResolveDraftStatusAsync()
@@ -237,6 +237,7 @@ namespace Gr8B.Controllers
             target.ValidUntilDate = input.ValidUntilDate!.Value.Date;
             target.CustId = input.CustId;
             target.ProjectId = input.ProjectId;
+            target.OpportunityId = input.OpportunityId;
             target.CurrencyCode = input.CurrencyCode;
             target.PaymentTerms = input.PaymentTerms;
             target.DeliveryTermsId = input.DeliveryTermsId;
@@ -244,8 +245,10 @@ namespace Gr8B.Controllers
         }
 
         /// <summary>Daty, klient i projekt spółki, słowniki: błędy trafiają do ModelState, nic nie jest zgadywane.</summary>
-        private async Task ValidateHeaderAsync(string dataAreaId, QuotationFormVM input, long? unchangedCustId = null)
+        private async Task ValidateHeaderAsync(string dataAreaId, QuotationFormVM input, long? unchangedCustId = null, long? unchangedOpportunityId = null)
         {
+            var opportunityError = await OpportunityErrorAsync(_context, dataAreaId, input.OpportunityId, input.CustId, unchangedOpportunityId);
+            if (opportunityError != null) ModelState.AddModelError(nameof(QuotationFormVM.OpportunityId), opportunityError);
             if (input.QuotationDate == null) ModelState.AddModelError(nameof(QuotationFormVM.QuotationDate), "Podaj datę oferty.");
             if (input.ValidUntilDate == null) ModelState.AddModelError(nameof(QuotationFormVM.ValidUntilDate), "Podaj datę ważności.");
             if (input.QuotationDate != null && input.ValidUntilDate != null && input.ValidUntilDate.Value.Date < input.QuotationDate.Value.Date)
@@ -267,12 +270,34 @@ namespace Gr8B.Controllers
             ViewData["DeliveryTermsId"] = await _dropdowns.GetDeliveryTermsListAsync(model.DeliveryTermsId);
             ViewData["PaymentTerms"] = await _dropdowns.GetPaymentTermsListAsync(model.PaymentTerms);
             ViewData["ProjectId"] = await _dropdowns.GetProjectListAsync(model.ProjectId);
+            // Szanse otwarte w spółce oraz już wskazana (także zamknięta), aby edycja jej nie gubiła.
+            var company = await _company.CodeAsync();
+            ViewData["OpportunityId"] = new SelectList(await _context.CrmOpportunityTables.AsNoTracking().InCompany(company)
+                .Where(o => o.Outcome == OpportunityOutcome.Open || o.RecId == model.OpportunityId)
+                .OrderBy(o => o.Title)
+                .Select(o => new { o.RecId, Text = o.Title + " (" + o.Cust.CustAlias + ")" }).ToListAsync(), "RecId", "Text", model.OpportunityId);
+        }
+
+        /// <summary>
+        /// TSK-017: oferta może wskazać otwartą szansę tej samej spółki i tego samego klienta. Już powiązana szansa może być
+        /// zamknięta (oferty nie są przepinane), ale klient oferty musi nadal być klientem szansy.
+        /// </summary>
+        public static async Task<string?> OpportunityErrorAsync(AppDbContext db, string dataAreaId, long? opportunityId, long custId, long? unchangedOpportunityId)
+        {
+            if (opportunityId == null) return null;
+            var opportunity = await db.CrmOpportunityTables.AsNoTracking().InCompany(dataAreaId).Where(o => o.RecId == opportunityId)
+                .Select(o => new { o.CustId, o.Outcome }).FirstOrDefaultAsync();
+            if (opportunity == null) return "Wybrana szansa nie istnieje w tej spółce.";
+            if (opportunity.CustId != custId) return "Szansa należy do innego klienta niż oferta.";
+            if (opportunity.Outcome != OpportunityOutcome.Open && opportunityId != unchangedOpportunityId)
+                return "Ofertę można powiązać tylko z otwartą szansą.";
+            return null;
         }
 
         private static QuotationFormVM ToForm(SalesQuotationTable q) => new()
         {
             RecId = q.RecId, Version = q.Version, QuotationId = q.QuotationId, StatusName = q.SalesQuotationStatusNavigation?.StatusName,
-            QuotationDate = q.QuotationDate, ValidUntilDate = q.ValidUntilDate, CustId = q.CustId, ProjectId = q.ProjectId,
+            QuotationDate = q.QuotationDate, ValidUntilDate = q.ValidUntilDate, CustId = q.CustId, ProjectId = q.ProjectId, OpportunityId = q.OpportunityId,
             CurrencyCode = q.CurrencyCode, PaymentTerms = q.PaymentTerms, DeliveryTermsId = q.DeliveryTermsId, Notes = q.Notes
         };
 
@@ -295,7 +320,7 @@ namespace Gr8B.Controllers
         // Status, numer, zamówienie i autorstwo zostają bez zmian; wersja z formularza chroni przed utratą aktualizacji.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(long id, [Bind("RecId,Version,QuotationDate,ValidUntilDate,CustId,ProjectId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
+        public async Task<IActionResult> Edit(long id, [Bind("RecId,Version,QuotationDate,ValidUntilDate,CustId,ProjectId,OpportunityId,CurrencyCode,PaymentTerms,DeliveryTermsId,Notes")] QuotationFormVM input)
         {
             if (id != input.RecId)
                 return NotFound();
@@ -307,7 +332,7 @@ namespace Gr8B.Controllers
             input.QuotationId = entity.QuotationId;
             input.StatusName = entity.SalesQuotationStatusNavigation?.StatusName;
 
-            await ValidateHeaderAsync(entity.DataAreaId, input, entity.CustId); // zachowany klient dokumentu może być już wycofany
+            await ValidateHeaderAsync(entity.DataAreaId, input, entity.CustId, entity.OpportunityId); // zachowany klient dokumentu może być już wycofany
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(input);
