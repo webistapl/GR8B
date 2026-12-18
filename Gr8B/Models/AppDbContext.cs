@@ -46,6 +46,12 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<SalesOrderStatusChange> SalesOrderStatusChanges { get; set; }
 
+    public virtual DbSet<SalesQuotationVersion> SalesQuotationVersions { get; set; }
+
+    public virtual DbSet<SalesQuotationVersionLine> SalesQuotationVersionLines { get; set; }
+
+    public virtual DbSet<SalesQuotationStatusChange> SalesQuotationStatusChanges { get; set; }
+
     public virtual DbSet<SalesFulfillment> SalesFulfillments { get; set; }
 
     public virtual DbSet<SalesFulfillmentLine> SalesFulfillmentLines { get; set; }

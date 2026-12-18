@@ -55,6 +55,107 @@
     </div>
 </div>
 
+@if (Model.ActionErrors.Any())
+{
+    <div class="alert alert-danger" role="alert" id="quotationActionErrors">
+        <ul class="mb-0">
+            @foreach (var error in Model.ActionErrors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@* TSK-020: akcje stanu oferty. Serwer sprawdza prawo, spółkę, stan, wersję i profil; przycisk jest tylko podpowiedzią. *@
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+        @if (Model.IsEditable)
+        {
+            <form asp-action="Release" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="hidden" name="requestKey" value="@Model.ReleaseKey" />
+                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane"></i> Wydaj wersję @(Model.Versions.Count + 1)</button>
+            </form>
+            <span class="text-muted small">Wydanie utrwala treść i kwoty; edycja wydanej wersji nie jest możliwa.</span>
+        }
+        @if (Model.IsReleased)
+        {
+            <form asp-action="NewRevision" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="text" name="reason" maxlength="500" class="form-control form-control-sm" placeholder="Powód zmiany (opcjonalnie)" />
+                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><i class="fas fa-code-branch"></i> Nowa wersja</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (Model.Versions.Any())
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-light font-weight-bold"><i class="fas fa-history text-secondary"></i> Wydane wersje</div>
+        <div class="card-body p-0">
+            <table class="table table-sm m-0 align-middle" id="quotationVersions">
+                <thead class="thead-light">
+                    <tr><th>Wersja</th><th>Wydano</th><th>Wydał</th><th>Ważna do</th><th class="text-end">Kwota</th><th>Profil</th><th>Przekazanie</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in Model.Versions)
+                    {
+                        <tr>
+                            <td><a asp-action="QuotationVersion" asp-route-id="@Model.Quotation.RecId" asp-route-versionNo="@v.VersionNo">@v.VersionNo</a></td>
+                            <td>@v.ReleasedDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                            <td>@v.ReleasedByAccount</td>
+                            <td>@v.ValidUntilDate.ToString("yyyy-MM-dd")</td>
+                            <td class="text-end">@Gr8B.Engine.MoneyFormat.Format(v.TotalAmount, v.CurrencyCode)</td>
+                            <td class="small">@v.ProfileVersion</td>
+                            <td>
+                                @if (v.HandoverDate != null)
+                                {
+                                    <span>@v.HandoverDate.Value.ToString("yyyy-MM-dd"), @v.HandoverChannel</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="RecordHandover" asp-route-id="@Model.Quotation.RecId" method="post" class="d-flex gap-1">
+                                        <input type="hidden" name="versionId" value="@v.RecId" />
+                                        <input type="date" name="handoverDate" class="form-control form-control-sm" value="@DateTime.UtcNow.ToString("yyyy-MM-dd")" required />
+                                        <input type="text" name="channel" maxlength="100" class="form-control form-control-sm" placeholder="Kanał" required />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">Odnotuj</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.Changes.Any())
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-light font-weight-bold"><i class="fas fa-list text-secondary"></i> Dziennik oferty</div>
+        <div class="card-body p-0">
+            <table class="table table-sm m-0" id="quotationLog">
+                <thead class="thead-light"><tr><th>Czas (UTC)</th><th>Operacja</th><th>Wersja</th><th>Wykonawca</th><th>Uwagi</th></tr></thead>
+                <tbody>
+                    @foreach (var c in Model.Changes)
+                    {
+                        <tr>
+                            <td>@c.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", _ => c.Action })</td>
+                            <td>@c.VersionNo</td>
+                            <td>@c.ActorAccount</td>
+                            <td>@c.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
 @if (Model.IsEditable)
 {
     <div class="p-2 text-end">
