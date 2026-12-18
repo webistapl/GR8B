@@ -241,6 +241,8 @@ public class PostgreSqlCompanyKeysTests
 
         public long Currency => _currency;
 
+        public string ConnectionString => _connection;
+
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
         public AppDbContext NewApp(IUserContextService? userContext = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
@@ -346,6 +348,33 @@ public class PostgreSqlCompanyKeysTests
             await app.SaveChangesAsync();
             return line.RecId;
         }
+        public long OrderStatus { get; private set; }
+        public long OrderType { get; private set; }
+
+        /// <summary>Zamówienie sprzedaży spółki (klient i projekt tej samej spółki wymuszają złożone FK).</summary>
+        public async Task<long> AddOrderAsync(string dataAreaId, string number, long? custId, long? projectId, long salesRepId)
+        {
+            await using var app = NewApp();
+            await EnsureOrderFixturesAsync(app);
+            var order = new SalesOrder { DataAreaId = dataAreaId, SalesOrderId = number, CustId = custId, ProjId = projectId, SalesOrderStatus = OrderStatus,
+                OrderTypeId = OrderType, SalesRepId = salesRepId, CreatedDate = DateTime.UtcNow };
+            app.SalesOrders.Add(order);
+            await app.SaveChangesAsync();
+            return order.RecId;
+        }
+
+        public async Task EnsureOrderFixturesAsync(AppDbContext? app = null)
+        {
+            if (OrderStatus != 0) return;
+            await using var own = app == null ? NewApp() : null;
+            var ctx = app ?? own!;
+            var status = new SalesOrderStatus { StatusId = 1, StatusCode = "OPEN", StatusName = "Open", IsActive = true, IsDefault = true };
+            var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
+            ctx.AddRange(status, type);
+            await ctx.SaveChangesAsync();
+            (OrderStatus, OrderType) = (status.RecId, type.RecId);
+        }
+
         public async Task<long> AddEmployeeAsync()
         {
             await using var app = NewApp();

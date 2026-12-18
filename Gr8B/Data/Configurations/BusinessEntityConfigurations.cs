@@ -2040,6 +2040,12 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
 
         entity.ToTable("SalesOrder", tb => tb.HasComment("Zamówienia produktów"));
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasIndex(e => new { e.DataAreaId, e.SalesOrderId }, "UQ_SalesOrder_Company_SalesOrderId").IsUnique();
+
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
 
         entity.Property(e => e.RecId).HasComment("Autonumer");
@@ -2071,7 +2077,9 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         .HasConstraintName("FK_SalesOrder_Currency");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.SalesOrders)
-        .HasForeignKey(d => d.CustId)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesOrder_Customer");
 
         entity.HasOne(d => d.ModifiedByNavigation).WithMany(p => p.SalesOrderModifiedByNavigations)
@@ -2084,7 +2092,9 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         .HasConstraintName("FK_SalesOrder_OrderType");
 
         entity.HasOne(d => d.Proj).WithMany(p => p.SalesOrders)
-        .HasForeignKey(d => d.ProjId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesOrder_ProjTable");
 
         entity.HasOne(d => d.SalesOrderStatusNavigation).WithMany(p => p.SalesOrders)
