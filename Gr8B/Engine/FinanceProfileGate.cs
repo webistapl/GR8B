@@ -9,6 +9,12 @@ public interface IFinanceProfileGate
 {
     /// <summary>Zwraca komunikat odmowy albo null, gdy operacja może przejść.</summary>
     Task<string?> RejectionAsync(string dataAreaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Wersja profilu, na której przechodzi operacja; utrwalana w migawce dokumentu (np. wydanej wersji oferty).
+    /// Do zatwierdzenia P06 jedyną otwartą ścieżką jest profil testowy.
+    /// </summary>
+    string ProfileVersion => Pricing.CalculationProfiles.TestPlnHalfUp.Version;
 }
 
 /// <summary>
@@ -28,4 +34,11 @@ public sealed class ConfigurationFinanceProfileGate : IFinanceProfileGate
 
     public Task<string?> RejectionAsync(string dataAreaId, CancellationToken ct = default)
         => Task.FromResult<string?>(_open ? null : NotApproved);
+}
+
+/// <summary>Bramka bez konfiguracji: zawsze odmawia (wartość domyślna poza kontenerem DI).</summary>
+public sealed class ClosedFinanceProfileGate : IFinanceProfileGate
+{
+    public Task<string?> RejectionAsync(string dataAreaId, CancellationToken ct = default)
+        => Task.FromResult<string?>(ConfigurationFinanceProfileGate.NotApproved);
 }

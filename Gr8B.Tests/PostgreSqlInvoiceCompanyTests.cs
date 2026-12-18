@@ -434,7 +434,15 @@ public class PostgreSqlInvoiceCompanyTests
                          + "Popraw te dane przed migracja InvoiceLineSourceAndDraftForm.", pg.MessageText);
         }
         await using (var app = db.NewApp())
-            Assert.Equal(previous, (await app.Database.GetAppliedMigrationsAsync()).Last());
+        {
+            // Migracje z innych gałęzi mogą leżeć między "previous" a odrzuconą: odrzucona i dalsze nie są zastosowane.
+            const string rejected = "20261218201718_InvoiceLineSourceAndDraftForm";
+            var all = app.Database.GetMigrations().ToList();
+            var applied = (await app.Database.GetAppliedMigrationsAsync()).ToList();
+            Assert.DoesNotContain(rejected, applied);
+            Assert.Contains(previous, applied);
+            Assert.Equal(all[all.IndexOf(rejected) - 1], applied.Last());
+        }
 
         // Po poprawie danych migracja przechodzi i uzupełnia zamówienie pozycji z jej pozycji zamówienia.
         await Exec($"""UPDATE erp."SalesInvoiceLine" SET "SalesOrderLineId" = {line1} WHERE "RecId" = {second}""");
