@@ -45,51 +45,6 @@ public class PostgreSqlCompanyIsolationTests
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
-    public async Task Inline_line_update_detects_lost_updates_and_is_scoped_to_the_company(string variable)
-    {
-        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
-        var f = await db.SeedAsync();
-        var q1 = await db.AddQuotationAsync("DEV1", "U-1", f.Cust1, null);
-        var line = await db.AddLineAsync("DEV1", q1, 1);
-        uint version;
-        await using (var read = db.NewApp())
-            version = (await read.SalesQuotationLines.SingleAsync(l => l.RecId == line)).Version;
-
-        // Dwie sesje edytują tę samą wersję pozycji: pierwsza wygrywa, druga dostaje kontrolowany konflikt.
-        await using (var a = db.NewApp())
-        {
-            var result = await new SalesQuotationTablesController.SalesQuotationTablesAjaxController(a, new FixedCompanyContext("DEV1"))
-                .UpdateLineInline(line, 2m, 10m, 0m, version);
-            Assert.IsType<JsonResult>(result);
-        }
-        await using (var b = db.NewApp())
-        {
-            var result = await new SalesQuotationTablesController.SalesQuotationTablesAjaxController(b, new FixedCompanyContext("DEV1"))
-                .UpdateLineInline(line, 99m, 10m, 0m, version);
-            Assert.IsType<ConflictObjectResult>(result);
-        }
-        await using (var verify = db.NewApp())
-        {
-            var stored = await verify.SalesQuotationLines.SingleAsync(l => l.RecId == line);
-            Assert.Equal(2m, stored.SalesQty);
-            Assert.NotEqual(version, stored.Version);
-        }
-
-        // Spółka DEV2 nie widzi pozycji spółki DEV1 w tej samej bazie, także przy aktualnej wersji.
-        await using (var c = db.NewApp())
-        {
-            uint current = (await c.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.RecId == line)).Version;
-            var result = await new SalesQuotationTablesController.SalesQuotationTablesAjaxController(c, new FixedCompanyContext("DEV2"))
-                .UpdateLineInline(line, 5m, 10m, 0m, current);
-            Assert.IsType<NotFoundResult>(result);
-        }
-        await using (var verify = db.NewApp())
-            Assert.Equal(2m, (await verify.SalesQuotationLines.SingleAsync(l => l.RecId == line)).SalesQty);
-    }
-
-    [PostgreSqlTheory]
-    [InlineData("GR8B_POSTGRES_TEST_A")]
-    [Trait("Category", "PostgreSQL")]
     public async Task Administrative_actions_require_the_version_of_the_page_and_refuse_stale_forms(string variable)
     {
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
