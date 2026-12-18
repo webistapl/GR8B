@@ -371,6 +371,11 @@ public class PostgreSqlCompanyKeysTests
             var status = new SalesOrderStatus { StatusId = 1, StatusCode = "OPEN", StatusName = "Open", IsActive = true, IsDefault = true };
             var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
             ctx.AddRange(status, type);
+            // Numerator zamówień w każdej istniejącej spółce: numer nowego zamówienia nadaje serwer (US-007, TSK-013).
+            foreach (var company in await ctx.Companies.Select(c => c.DataAreaId).ToListAsync())
+                if (!await ctx.NumberSequences.AnyAsync(n => n.DataAreaId == company && n.Code == Gr8B.Controllers.SalesOrdersController.NumberSequenceCode))
+                    ctx.NumberSequences.Add(new NumberSequence { DataAreaId = company, Code = Gr8B.Controllers.SalesOrdersController.NumberSequenceCode,
+                        Format = "SO-{###}", NextNumber = 1, ResetAnnually = false, LastReset = DateTime.UtcNow, CreatedDateTime = DateTime.UtcNow });
             await ctx.SaveChangesAsync();
             (OrderStatus, OrderType) = (status.RecId, type.RecId);
         }

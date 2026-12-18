@@ -17,14 +17,14 @@
         <div class="card-body">
             <form asp-action="Create">
                 <div asp-validation-summary="All" class="alert alert-danger"></div>
+                <input type="hidden" asp-for="CreateToken" />
 
                 <div class="row">
                     <div class="col-md-6">
                         <h5 class="text-primary">Dane podstawowe</h5><hr />
                         <div class="form-group">
-                            <label asp-for="SalesOrderId"></label>
-                            <input asp-for="SalesOrderId" class="form-control" />
-                            <span asp-validation-for="SalesOrderId" class="text-danger"></span>
+                            <label>Numer</label>
+                            <div class="form-control-plaintext text-muted">Numer nadaje system w spółce przy zapisie.</div>
                         </div>
                         <div class="form-group">
                             <label asp-for="Description"></label>
