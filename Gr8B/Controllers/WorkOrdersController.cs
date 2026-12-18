@@ -99,9 +99,12 @@ public class WorkOrdersController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [RequireOperationRight(OperationRights.WorkOrderRelease)]
-    public async Task<IActionResult> Transition(long id, uint version, WorkOrderAction action, string? reason)
+    public async Task<IActionResult> Transition(long id, uint version, WorkOrderAction? action, string? reason)
     {
-        var result = await _service.TransitionAsync(new WorkOrderTransition(await _company.CodeAsync(), id, version, action, reason,
+        if (!ModelState.IsValid || action == null || !Enum.IsDefined(action.Value))
+            return BadRequest("Nieznana operacja zlecenia pracy.");
+
+        var result = await _service.TransitionAsync(new WorkOrderTransition(await _company.CodeAsync(), id, version, action.Value, reason,
             await _userContext.RequireEmployeeRecIdAsync(HttpContext.RequestAborted), _userContext.RequireActor().AccountId), HttpContext.RequestAborted);
         if (result.Success) return RedirectToAction(nameof(Details), new { id });
         if (result.Outcome == WorkOrderOutcome.NotFound) return NotFound();
