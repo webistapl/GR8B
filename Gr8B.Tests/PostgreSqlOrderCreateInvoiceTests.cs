@@ -28,7 +28,7 @@ public class PostgreSqlOrderCreateInvoiceTests
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var employee = await db.AddEmployeeAsync();
-        var orderId = await db.AddOrderAsync("DEV1", "SO-INV", f.Cust1, null, employee);
+        var orderId = await db.AddOrderAsync("DEV1", "SO-INV", f.Cust1, f.Proj1, employee);
         var quotation = await db.AddQuotationAsync("DEV1", "SQ-INV", f.Cust1, null);
         var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
         await using (var seed = db.NewApp())
@@ -66,7 +66,7 @@ public class PostgreSqlOrderCreateInvoiceTests
         var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var employee = await db.AddEmployeeAsync();
-        var orderId = await db.AddOrderAsync("DEV1", "SO-INV", f.Cust1, null, employee);
+        var orderId = await db.AddOrderAsync("DEV1", "SO-INV", f.Cust1, f.Proj1, employee);
         var quotation = await db.AddQuotationAsync("DEV1", "SQ-INV", f.Cust1, null);
         var quotationLine = await db.AddLineAsync("DEV1", quotation, 1);
         await using var seed = db.NewApp();
