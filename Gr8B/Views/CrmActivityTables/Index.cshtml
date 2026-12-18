@@ -1,62 +1,46 @@
-﻿@model IEnumerable<Gr8B.Models.CrmActivityTable>
-
+@model IEnumerable<Gr8B.Models.CrmActivityTable>
 @{
-    ViewBag.Title = "Lista interakcji z klientem";
-    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Aktywności";
+    string view = ViewBag.View;
+    DateTime today = ViewBag.Today;
 }
-
-@section Styles {
-    <link rel="stylesheet" href="~/css/sb-admin-2.css">
-}
-
-<div class="content-header">
-    <div class="container-fluid">
-        <div class="row mb-2">
-            <div class="col-sm-6">
-                <h1 class="m-0"><i class="fas fa-shopping-cart"></i> Interakcje z klientami</h1>
-            </div>
-            <div class="col-sm-6 text-right">
-                <a href="@Url.Action("Create", "CrmActivityTables")" class="btn btn-success" data-toggle="tooltip" title="Dodaj nową interakcję">
-                    <i class="fas fa-plus"></i> Nowa aktywność CRM
-                </a>
-            </div>
-        </div>
-    </div>
-</div>
-<form method="get" asp-action="Index" class="form-inline mb-3">
-    <div class="form-group mr-2">
-        <label for="salesRepId" class="mr-1">Handlowiec:</label>
-        <select name="salesRepId" class="form-control" asp-items="ViewBag.SalesRepList">
-            <option value="">-- Wszyscy --</option>
-        </select>
-    </div>
-    <button type="submit" class="btn btn-outline-primary">
-        <i class="fas fa-filter"></i> Filtruj
-    </button>
+<h1>Aktywności</h1>
+<p><a asp-action="Create" class="btn btn-primary">Nowa aktywność</a></p>
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link @(view == "open" ? "active" : "")" asp-action="Index" asp-route-view="open">Otwarte</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "mine" ? "active" : "")" asp-action="Index" asp-route-view="mine">Moje</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "overdue" ? "active" : "")" asp-action="Index" asp-route-view="overdue">Zaległe</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "done" ? "active" : "")" asp-action="Index" asp-route-view="done">Zakończone</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "cancelled" ? "active" : "")" asp-action="Index" asp-route-view="cancelled">Anulowane</a></li>
+    <li class="nav-item"><a class="nav-link @(view == "all" ? "active" : "")" asp-action="Index" asp-route-view="all">Wszystkie</a></li>
+</ul>
+<form method="get" class="form-inline mb-3">
+    <input type="hidden" name="view" value="@view" />
+    <select name="activityTypeId" class="form-control mr-2" asp-items="ViewBag.ActivityTypeList"><option value="">Wszystkie typy</option></select>
+    <select name="ownerId" class="form-control mr-2" asp-items="ViewBag.OwnerList"><option value="">Wszyscy odpowiedzialni</option></select>
+    <select name="custId" class="form-control mr-2" asp-items="ViewBag.CustomerList"><option value="">Wszyscy klienci</option></select>
+    <button type="submit" class="btn btn-outline-secondary">Filtruj</button>
 </form>
-
-
-<div class="card">
-    <div class="card-body p-0">
-        <div id="activityTable">
-            @Html.Partial("_CrmActivityTable", Model)
-        </div>
-
-    </div>
-</div>
-
-@section Scripts {
-    <script>
-        $(function () {
-            $('[data-toggle="tooltip"]').tooltip();
-        });
-
-              $(document).on("click", "a.sort-link, .pagination a", function (e) {
-            e.preventDefault();
-            const url = $(this).attr("href");
-            $.get(url, function (data) {
-                $("#activityTable").html(data);
-            });
-        });
-    </script>
+<table class="table">
+    <thead><tr><th>Termin</th><th>Temat</th><th>Typ</th><th>Klient</th><th>Kontakt</th><th>Szansa</th><th>Odpowiedzialny</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+@foreach (var a in Model)
+{
+        <tr class="@(Gr8B.Models.ActivityStatus.IsOpen(a.Status) && a.ActivityDate < today ? "table-warning" : "")">
+            <td>@a.ActivityDate.ToString("yyyy-MM-dd")</td>
+            <td>@a.Subject</td>
+            <td>@a.ActivityType.Name</td>
+            <td>@a.Cust.CustAlias</td>
+            <td>@(a.ContactPersonRec == null ? "" : a.ContactPersonRec.LastName + " " + a.ContactPersonRec.FirstName)</td>
+            <td>@a.Opportunity?.Title</td>
+            <td>@(a.Owner == null ? "" : a.Owner.LastName + " " + a.Owner.FirstName)</td>
+            <td>@Gr8B.Models.ActivityStatus.Label(a.Status)</td>
+            <td><a asp-action="Details" asp-route-id="@a.RecId">Szczegóły</a></td>
+        </tr>
+}
+    </tbody>
+</table>
+@if (!Model.Any())
+{
+    <p class="text-muted">Brak aktywności w tym widoku.</p>
 }

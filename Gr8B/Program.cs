@@ -59,6 +59,7 @@ builder.Services.AddScoped<INumberSequenceService, NumberSequenceService>();
 
 builder.Services.AddScoped<ISalesInvoiceService, SalesInvoiceService>();
 builder.Services.AddScoped<ICrmOpportunityService, CrmOpportunityService>();
+builder.Services.AddScoped<ICrmActivityService, CrmActivityService>();
 builder.Host.UseSerilog((ctx, lc) =>
 {
     lc.ReadFrom.Configuration(ctx.Configuration);
