@@ -365,6 +365,235 @@ public class PostgreSqlInvoiceCompanyTests
                 .Where(l => l.RecId == first || l.RecId == second).OrderBy(l => l.RecId).Select(l => l.SalesOrderId).ToArrayAsync());
     }
 
+    private static async Task<string> RejectedAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, Func<AppDbContext, Task> change)
+    {
+        await using var app = db.NewApp();
+        await change(app);
+        return await ConstraintAsync(() => app.SaveChangesAsync());
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Database_keeps_invoice_customer_project_and_order_consistent_after_source_changes(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        var custB = await db.AddCustomerAsync("DEV1", "C1B");
+        var projB = await db.AddProjectAsync("DEV1", "P-CB", custB);
+        await using (var seed = db.NewApp())
+        {
+            (await seed.ProjTables.SingleAsync(p => p.RecId == w.F.Proj1)).CustId = w.F.Cust1;
+            await seed.SaveChangesAsync();
+        }
+        await AddInvoiceAsync(db, "DEV1", "FV-1", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
+
+        // Zmiana źródeł wskazywanych przez fakturę: klient zamówienia, projekt zamówienia, klient projektu.
+        Assert.Equal(InvoiceSourceIntegrity.OrderCustomerConstraint,
+            await RejectedAsync(db, async a => (await a.SalesOrders.SingleAsync(o => o.RecId == w.Order1)).CustId = custB));
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectConstraint,
+            await RejectedAsync(db, async a => (await a.SalesOrders.SingleAsync(o => o.RecId == w.Order1)).ProjId = projB));
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectConstraint,
+            await RejectedAsync(db, async a => (await a.SalesOrders.SingleAsync(o => o.RecId == w.Order1)).ProjId = null));
+        Assert.Equal(InvoiceSourceIntegrity.ProjectCustomerCheck,
+            await RejectedAsync(db, async a => (await a.ProjTables.SingleAsync(p => p.RecId == w.F.Proj1)).CustId = custB));
+
+        // Zapis faktury z pominięciem aplikacji: zamówienie innego klienta, zamówienie z projektem a faktura bez,
+        // zamówienie bez projektu a faktura z projektem, projekt innego klienta.
+        var order4 = await db.AddOrderAsync("DEV1", "SO-4", w.F.Cust1, null, w.Employee);
+        Assert.Equal(InvoiceSourceIntegrity.OrderCustomerConstraint, await ConstraintAsync(() => AddInvoiceAsync(db, "DEV1", "FV-2", custB, w.Employee, projB, w.Order1)));
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectCheck, await ConstraintAsync(() => AddInvoiceAsync(db, "DEV1", "FV-2", w.F.Cust1, w.Employee, null, w.Order1)));
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectConstraint, await ConstraintAsync(() => AddInvoiceAsync(db, "DEV1", "FV-2", w.F.Cust1, w.Employee, w.F.Proj1, order4)));
+        Assert.Equal(InvoiceSourceIntegrity.ProjectCustomerCheck, await ConstraintAsync(() => AddInvoiceAsync(db, "DEV1", "FV-2", w.F.Cust1, w.Employee, projB)));
+
+        // Opcjonalność jawnie: zamówienie bez projektu i faktura bez projektu są zgodne, ale nadanie projektu zamówieniu
+        // rozspójniłoby fakturę; projekt bez klienta nie ogranicza faktury, a późniejsze przypisanie mu klienta - tak.
+        await AddInvoiceAsync(db, "DEV1", "FV-3", w.F.Cust1, w.Employee, null, order4);
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectCheck,
+            await RejectedAsync(db, async a => (await a.SalesOrders.SingleAsync(o => o.RecId == order4)).ProjId = w.F.Proj1));
+        var free = await db.AddProjectAsync("DEV1", "P-FREE", null);
+        await AddInvoiceAsync(db, "DEV1", "FV-4", custB, w.Employee, free);
+        Assert.Equal(InvoiceSourceIntegrity.ProjectCustomerCheck,
+            await RejectedAsync(db, async a => (await a.ProjTables.SingleAsync(p => p.RecId == free)).CustId = w.F.Cust1));
+        await using (var app = db.NewApp())
+        {
+            (await app.ProjTables.SingleAsync(p => p.RecId == free)).CustId = custB; // zgodny klient: dozwolone
+            await app.SaveChangesAsync();
+        }
+        // Zmiana niezwiązana z fakturą (opis zamówienia) przechodzi.
+        await using (var app = db.NewApp())
+        {
+            (await app.SalesOrders.SingleAsync(o => o.RecId == w.Order1)).Description = "bez zmian źródeł";
+            await app.SaveChangesAsync();
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Confirmation_and_revert_cannot_break_an_existing_invoice(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await PostgreSqlOrderConfirmationTests.SetupAsync(db);
+        var actor = new OrderActor(c.Employee, "editor");
+
+        // Potwierdzenie nadaje projekt zamówieniu, które ma fakturę bez projektu: kontrolowana odmowa, nic nie zapisane.
+        var draft = await PostgreSqlOrderConfirmationTests.OrderAsync(c, "SO-C1");
+        await AddInvoiceAsync(db, "DEV1", "FV-C1", c.F.Cust1, c.Employee, null, draft);
+        await using (var app = db.NewApp())
+        {
+            var result = await PostgreSqlOrderConfirmationTests.Service(app).ConfirmAsync(
+                PostgreSqlOrderConfirmationTests.Cmd(c, draft, await PostgreSqlOrderConfirmationTests.VersionAsync(c, draft)));
+            Assert.Equal(ConfirmOutcome.Invalid, result.Outcome);
+            Assert.Contains(result.Errors, e => e.Contains("faktury robocze"));
+        }
+        await using (var read = db.NewApp())
+        {
+            Assert.Null((await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == draft)).ProjId);
+            Assert.Equal(0, await read.SalesOrderConfirmations.CountAsync(x => x.SalesOrderRecId == draft));
+        }
+
+        // Przywrócenie potwierdzonych warunków nie może zmienić projektu, którego używa faktura utworzona w trakcie zmiany.
+        var order = await PostgreSqlOrderConfirmationTests.OrderAsync(c, "SO-C2");
+        long confirmedProject;
+        await using (var app = db.NewApp())
+        {
+            var result = await PostgreSqlOrderConfirmationTests.Service(app).ConfirmAsync(
+                PostgreSqlOrderConfirmationTests.Cmd(c, order, await PostgreSqlOrderConfirmationTests.VersionAsync(c, order)));
+            Assert.Equal(ConfirmOutcome.Confirmed, result.Outcome);
+            confirmedProject = result.ProjectId!.Value;
+        }
+        await using (var app = db.NewApp())
+            Assert.True((await new SalesOrderRevisionService(app).ReopenAsync("DEV1", order, await PostgreSqlOrderConfirmationTests.VersionAsync(c, order), "zmiana", actor)).Success);
+        var other = await db.AddProjectAsync("DEV1", "P-OTHER", c.F.Cust1);
+        await using (var app = db.NewApp())
+        {
+            (await app.SalesOrders.SingleAsync(o => o.RecId == order)).ProjId = other;
+            await app.SaveChangesAsync();
+        }
+        await AddInvoiceAsync(db, "DEV1", "FV-C2", c.F.Cust1, c.Employee, other, order);
+        await using (var app = db.NewApp())
+        {
+            var reverted = await new SalesOrderRevisionService(app).RevertRevisionAsync("DEV1", order, await PostgreSqlOrderConfirmationTests.VersionAsync(c, order), "wracamy", actor);
+            Assert.Equal(OrderActionOutcome.Invalid, reverted.Outcome);
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(other, (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order)).ProjId);
+        Assert.NotEqual(confirmedProject, other);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Parallel_source_change_and_invoice_save_serialize_and_keep_consistency(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        using var scope = w.User.BeginScope(new Actor("acct", "tester"), w.Employee);
+        var custB = await db.AddCustomerAsync("DEV1", "C1B");
+
+        await using var other = new NpgsqlConnection(db.ConnectionString);
+        await other.OpenAsync();
+        async Task Exec(NpgsqlTransaction tx, string sql) => await new NpgsqlCommand(sql, other, tx).ExecuteNonQueryAsync();
+
+        // 1. Zmiana klienta projektu (niezatwierdzona) wyprzedza zapis faktury, który przeszedł walidację na starych danych:
+        //    zapis czeka na blokadę projektu, po zatwierdzeniu zmiany widzi nowego klienta i wraca z komunikatem.
+        await using (var tx = await other.BeginTransactionAsync())
+        {
+            await Exec(tx, $"""UPDATE erp."ProjTable" SET "CustId" = {custB} WHERE "RecId" = {w.F.Proj1}""");
+            Task<IActionResult> create;
+            var app = db.NewApp();
+            await using (app)
+            {
+                var controller = In(w, app, "DEV1");
+                create = controller.Create(Form(w, "FV-P1", w.F.Cust1, w.F.Proj1));
+                await Task.Delay(700);
+                Assert.False(create.IsCompleted, "Zapis faktury nie czekał na blokadę projektu.");
+                await tx.CommitAsync();
+                Assert.IsType<ViewResult>(await create);
+                Assert.Contains(controller.ModelState[string.Empty]!.Errors, e => e.ErrorMessage == InvoiceSourceIntegrity.ChangedSourceMessage);
+            }
+        }
+        await using (var read = db.NewApp())
+            Assert.False(await read.SalesInvoiceTables.AnyAsync(i => i.InvoiceId == "FV-P1"));
+
+        // 2. Niezatwierdzona faktura wyprzedza zmianę źródła: zmiana czeka na blokadę, a po zatwierdzeniu faktury baza ją odrzuca.
+        var order5 = await db.AddOrderAsync("DEV1", "SO-5", custB, null, w.Employee);
+        async Task<string> ChangeWhileInvoiceIsOpen(string number, long cust, long? project, long? order, Func<AppDbContext, Task> change)
+        {
+            await using var tx = await other.BeginTransactionAsync();
+            await Exec(tx, $"""
+                INSERT INTO erp."SalesInvoiceTable" ("DataAreaId", "InvoiceId", "InvoiceDate", "DueDate", "CurrencyCode", "CustId", "ProjectId",
+                    "SalesOrderId", "NetAmount", "TaxAmount", "GrossAmount", "CreatedBy")
+                VALUES ('DEV1', '{number}', DATE '2026-12-18', DATE '2027-01-18', {db.Currency}, {cust}, {project?.ToString() ?? "NULL"},
+                    {order?.ToString() ?? "NULL"}, 0, 0, 0, {w.Employee})
+                """);
+            var pending = RejectedAsync(db, change);
+            await Task.Delay(700);
+            Assert.False(pending.IsCompleted, $"Zmiana źródła faktury {number} nie czekała na transakcję faktury.");
+            await tx.CommitAsync();
+            return await pending;
+        }
+        Assert.Equal(InvoiceSourceIntegrity.ProjectCustomerCheck, await ChangeWhileInvoiceIsOpen("FV-P2", custB, w.F.Proj1, null,
+            async a => (await a.ProjTables.SingleAsync(p => p.RecId == w.F.Proj1)).CustId = w.F.Cust1));
+        Assert.Equal(InvoiceSourceIntegrity.OrderCustomerConstraint, await ChangeWhileInvoiceIsOpen("FV-P3", custB, null, order5,
+            async a => (await a.SalesOrders.SingleAsync(o => o.RecId == order5)).CustId = w.F.Cust1));
+        Assert.Equal(InvoiceSourceIntegrity.OrderProjectCheck, await ChangeWhileInvoiceIsOpen("FV-P4", custB, null, order5,
+            async a => (await a.SalesOrders.SingleAsync(o => o.RecId == order5)).ProjId = w.F.Proj1));
+        await using (var read = db.NewApp())
+        {
+            var o5 = await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == order5);
+            Assert.Equal((custB, (long?)null), (o5.CustId!.Value, o5.ProjId));
+        }
+        await using (var read = db.NewApp())
+            Assert.Equal(custB, (await read.ProjTables.AsNoTracking().SingleAsync(p => p.RecId == w.F.Proj1)).CustId);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Upgrade_stops_on_invoices_inconsistent_with_their_order_or_project(string variable)
+    {
+        var w = await SetupAsync(variable);
+        await using var _ = w.Db;
+        var db = w.Db;
+        var custB = await db.AddCustomerAsync("DEV1", "C1B");
+        var projB = await db.AddProjectAsync("DEV1", "P-CB", custB);
+        var invoice = await AddInvoiceAsync(db, "DEV1", "FV-1", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
+        var loose = await AddInvoiceAsync(db, "DEV1", "FV-2", custB, w.Employee, projB);
+        const string previous = "20261218201718_InvoiceLineSourceAndDraftForm";
+        await using (var app = db.NewApp())
+            await app.GetService<IMigrator>().MigrateAsync(previous);
+
+        await using var sql = new NpgsqlConnection(db.ConnectionString);
+        await sql.OpenAsync();
+        async Task Exec(string text) => await new NpgsqlCommand(text, sql).ExecuteNonQueryAsync();
+        // Dane sprzed reguły: klient i projekt niezgodne z zamówieniem oraz projekt innego klienta.
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "CustId" = {custB}, "ProjectId" = NULL WHERE "RecId" = {invoice}""");
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "CustId" = {w.F.Cust1} WHERE "RecId" = {loose}""");
+
+        await using (var app = db.NewApp())
+        {
+            var pg = Assert.IsType<PostgresException>(await Assert.ThrowsAnyAsync<Exception>(() => app.Database.MigrateAsync()));
+            Assert.Equal("P0001", pg.SqlState);
+            Assert.Equal("Faktury z klientem innym niz klient zamowienia: 1; z projektem innym niz projekt zamowienia: 1; z projektem innego klienta: 1. "
+                         + "Popraw te dane przed migracja InvoiceSourceConsistency.", pg.MessageText);
+        }
+        await using (var app = db.NewApp())
+            Assert.Equal(previous, (await app.Database.GetAppliedMigrationsAsync()).Last());
+
+        // Migracja niczego nie poprawiła sama; po ręcznej poprawie przechodzi.
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "CustId" = {w.F.Cust1}, "ProjectId" = {w.F.Proj1} WHERE "RecId" = {invoice}""");
+        await Exec($"""UPDATE erp."SalesInvoiceTable" SET "CustId" = {custB} WHERE "RecId" = {loose}""");
+        await using (var app = db.NewApp())
+        {
+            await app.Database.MigrateAsync();
+            Assert.Empty(await app.Database.GetPendingMigrationsAsync());
+        }
+    }
+
     /// <summary>Przed zapisem formularza inna sesja zapisuje fakturę o tym samym numerze (jak równoległe żądanie).</summary>
     private sealed class ConcurrentNumber(Func<Task> competitor) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
@@ -634,6 +863,28 @@ public class PostgreSqlInvoiceCompanyTests
         Assert.Contains("Zamówienie dotyczy innego klienta niż faktura.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()));
         await using (var read = w.Db.NewApp())
             Assert.False(await read.SalesInvoiceTables.AnyAsync(i => i.InvoiceId == "FV-MIX"));
+
+        // Źródła istniejącej faktury przez formularze HTTP: zmiana klienta zamówienia i klienta projektu wraca z komunikatem.
+        await AddInvoiceAsync(w.Db, "DEV1", "FV-HO", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
+        var orderPage = await client.GetStringAsync($"/SalesOrders/Edit/{w.Order1}?company=DEV1");
+        var orderForm = PostgreSqlOrderHttpTests.FormFields(orderPage, "/SalesOrders/Edit");
+        orderForm["CustId"] = custB.ToString();
+        orderForm["__RequestVerificationToken"] = FormToken(orderPage);
+        var orderEdit = await client.PostAsync($"/SalesOrders/Edit/{w.Order1}?company=DEV1", new FormUrlEncodedContent(orderForm));
+        Assert.Equal(HttpStatusCode.OK, orderEdit.StatusCode);
+        Assert.Contains("FV-HO", WebUtility.HtmlDecode(await orderEdit.Content.ReadAsStringAsync()));
+        var projectPage = await client.GetStringAsync($"/ProjTables/Edit/{w.F.Proj1}");
+        var projectForm = PostgreSqlOrderHttpTests.FormFields(projectPage, "/ProjTables/Edit");
+        projectForm["CustId"] = custB.ToString();
+        projectForm["__RequestVerificationToken"] = FormToken(projectPage);
+        var projectEdit = await client.PostAsync($"/ProjTables/Edit/{w.F.Proj1}", new FormUrlEncodedContent(projectForm));
+        Assert.Equal(HttpStatusCode.OK, projectEdit.StatusCode);
+        Assert.Contains("FV-HO", WebUtility.HtmlDecode(await projectEdit.Content.ReadAsStringAsync()));
+        await using (var read = w.Db.NewApp())
+        {
+            Assert.Equal(w.F.Cust1, (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == w.Order1)).CustId);
+            Assert.Null((await read.ProjTables.AsNoTracking().SingleAsync(p => p.RecId == w.F.Proj1)).CustId);
+        }
 
         // Delete: strona potwierdzenia niesie wersję; usunięcie przechodzi.
         var deletePage = await client.GetStringAsync($"/SalesInvoiceTables/Delete/{id}");

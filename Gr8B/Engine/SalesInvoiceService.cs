@@ -79,6 +79,7 @@ namespace Gr8B.Engine
                     ExchangeRate = 1,
                     SalesOrderId = salesOrder.RecId,
                     CustId = (long)salesOrder.CustId,
+                    ProjectId = salesOrder.ProjId, // projekt faktury = projekt zamówienia (InvoiceSourceIntegrity)
                     NetAmount = 0,
                     TaxAmount = 0,
                     GrossAmount = 0,

@@ -113,6 +113,14 @@ namespace Gr8B.Controllers
                 await FillListsAsync(input);
                 return View(input);
             }
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            {
+                // Źródło zmieniło się równolegle po walidacji: baza odmawia, formularz wraca z danymi.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.ChangedSourceMessage);
+                await FillListsAsync(input);
+                return View(input);
+            }
             return RedirectToAction(nameof(Index));
         }
 
@@ -162,10 +170,11 @@ namespace Gr8B.Controllers
                 await FillListsAsync(current);
                 return View(current);
             }
-            catch (DbUpdateException ex) when (IsNumberTaken(ex))
+            catch (DbUpdateException ex) when (IsNumberTaken(ex) || InvoiceSourceIntegrity.IsViolation(ex))
             {
                 _context.ChangeTracker.Clear();
-                ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
+                if (IsNumberTaken(ex)) ModelState.AddModelError(nameof(SalesInvoiceTable.InvoiceId), NumberTakenMessage);
+                else ModelState.AddModelError(string.Empty, InvoiceSourceIntegrity.ChangedSourceMessage);
                 input.RecId = id;
                 input.Version = version;
                 await FillListsAsync(input);
@@ -239,8 +248,8 @@ namespace Gr8B.Controllers
             var customer = await MasterDataReferences.CustomerErrorAsync(_context, dataAreaId, input.CustId, stored?.CustId);
             if (customer != null) ModelState.AddModelError(nameof(SalesInvoiceTable.CustId), customer);
 
-            // Spójność dokumentu: zamówienie wyznacza klienta i projekt faktury, a projekt przypisany do klienta - klienta.
-            // (Projekt dotyczy jednego klienta; wiele zamówień tego klienta może należeć do projektu.)
+            // Spójność dokumentu (trwała reguła, egzekwowana też w bazie - InvoiceSourceIntegrity): zamówienie wyznacza klienta
+            // i projekt faktury, a projekt przypisany do klienta - klienta. Projekt dotyczy jednego klienta.
             var project = input.ProjectId == null ? null : await _context.ProjTables.InCompany(dataAreaId)
                 .Where(p => p.RecId == input.ProjectId).Select(p => new { p.CustId }).FirstOrDefaultAsync();
             if (input.ProjectId != null && project == null)
@@ -256,8 +265,10 @@ namespace Gr8B.Controllers
             {
                 if (order.CustId != input.CustId)
                     ModelState.AddModelError(nameof(SalesInvoiceTable.SalesOrderId), "Zamówienie dotyczy innego klienta niż faktura.");
-                if (order.ProjId != null && order.ProjId != input.ProjectId)
-                    ModelState.AddModelError(nameof(SalesInvoiceTable.ProjectId), "Projekt faktury musi być projektem zamówienia.");
+                if (order.ProjId != input.ProjectId)
+                    ModelState.AddModelError(nameof(SalesInvoiceTable.ProjectId), order.ProjId == null
+                        ? "Zamówienie nie ma projektu; faktura tego zamówienia też nie może go mieć."
+                        : "Projekt faktury musi być projektem zamówienia.");
             }
 
             // Pozycje wskazujące pozycje zamówienia są związane z zamówieniem nagłówka (FK w bazie); zmiana zamówienia
