@@ -1,15 +1,19 @@
 namespace Gr8B.ViewModels;
 
 /// <summary>
-/// Dane wejściowe formularza zamówienia (TSK-025): wyłącznie pola edytowalne przez użytkownika. Status, suma, spółka,
-/// autor, daty i token wersji dokumentu nie są wiązane z formularza (status i sumę ustala serwer; wersję przekazuje
-/// ukryte pole tylko do kontroli współbieżności). Odrębne od <see cref="SalesOrderVM"/>, który służy do wyświetlania.
+/// Dane wejściowe formularza zamówienia (TSK-025): wyłącznie pola edytowalne przez użytkownika. Numer, status, suma,
+/// spółka, autor i daty nie są wiązane z formularza (numer nadaje serwer w numeracji spółki, status i sumę ustala serwer;
+/// wersję przekazuje ukryte pole tylko do kontroli współbieżności). Odrębne od <see cref="SalesOrderVM"/> do wyświetlania.
 /// </summary>
 public class SalesOrderInput
 {
     public long RecId { get; set; }
 
-    public string? SalesOrderId { get; set; }
+    /// <summary>
+    /// Token jednej operacji utworzenia (US-007): nadaje go serwer przy otwarciu formularza i zachowuje przy ponowieniu
+    /// oraz przy poprawie błędów walidacji; nowy formularz dostaje nowy token. Nieużywany przy edycji.
+    /// </summary>
+    public Guid CreateToken { get; set; }
 
     public string? Description { get; set; }
 
