@@ -12,6 +12,75 @@
 }
 
 <div class="mt-4">
+    @if (ViewBag.CanEditLines == true && ViewBag.IsRevision == true)
+    {
+        <div class="alert alert-warning">Zamówienie jest otwarte do zmiany warunków. Poprzednie potwierdzenie pozostaje w mocy do czasu potwierdzenia nowej wersji.</div>
+        <a asp-action="Confirm" asp-route-id="@Model.RecId" class="btn btn-success mb-2"><i class="fas fa-check"></i> Potwierdź nową wersję</a>
+        <form asp-action="RevertRevision" asp-route-id="@Model.RecId" method="post" class="form-inline mb-2">
+            <input type="hidden" name="version" value="@ViewBag.OrderVersion" />
+            <input class="form-control mr-2" name="reason" placeholder="Powód odrzucenia zmian" required maxlength="500" />
+            <button type="submit" class="btn btn-outline-danger">Odrzuć zmiany</button>
+        </form>
+    }
+    else if (ViewBag.CanEditLines == true)
+    {
+        <a asp-action="Confirm" asp-route-id="@Model.RecId" class="btn btn-success mb-2"><i class="fas fa-check"></i> Potwierdź zamówienie</a>
+    }
+    else if (ViewBag.Confirmation != null)
+    {
+        <div class="alert alert-success">
+            Zamówienie potwierdzone @(((DateOnly)ViewBag.Confirmation.ConfirmationDate).ToString("yyyy-MM-dd")),
+            projekt @ViewBag.Confirmation.ProjectNumber, wersja @ViewBag.Confirmation.VersionNo, potwierdził(a) @ViewBag.Confirmation.ConfirmedByAccount.
+        </div>
+    }
+    @if (ViewBag.IsConfirmed == true)
+    {
+        <a asp-controller="SalesFulfillments" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dziennik realizacji</a>
+        <a asp-controller="SettlementDrafts" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dokumenty robocze rozliczenia</a>
+    }
+    @if (ViewBag.Progress != null && (ViewBag.IsConfirmed == true || ViewBag.IsRevision == true))
+    {
+        var p = (Gr8B.Engine.OrderProgressSummary)ViewBag.Progress;
+        <div class="alert alert-secondary">
+            Realizacja: <strong>@Gr8B.Engine.OrderProgress.Label(p.State)</strong> &mdash;
+            zamówiono @p.Ordered.ToString("0.####"), wykonano @p.Accepted.ToString("0.####"),
+            anulowano @p.Cancelled.ToString("0.####"), otwarta reszta @p.Open.ToString("0.####").
+            @if (p.OverExecuted) { <span class="text-danger"> Wykonanie przekracza zamówioną ilość &mdash; sprawdź dane.</span> }
+        </div>
+    }
+    @if (ViewBag.IsConfirmed == true)
+    {
+        <form asp-action="Reopen" asp-route-id="@Model.RecId" method="post" class="form-inline mb-2">
+            <input type="hidden" name="version" value="@ViewBag.OrderVersion" />
+            <input class="form-control mr-2" name="reason" placeholder="Powód zmiany warunków" required maxlength="500" />
+            <button type="submit" class="btn btn-outline-primary">Zmień warunki (nowa wersja)</button>
+        </form>
+        <h6 class="mt-3">Anulowanie niewykonanej reszty</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Lp.</th><th class="text-right">Zamówiono</th><th class="text-right">Wykonano</th><th class="text-right">Anulowano</th><th class="text-right">Otwarta reszta</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in (List<Gr8B.ViewModels.RemainderLineVM>)ViewBag.RemainderLines)
+            {
+                <tr>
+                    <td>@r.LineNumber</td><td class="text-right">@r.Ordered.ToString("0.####")</td><td class="text-right">@r.Accepted.ToString("0.####")</td>
+                    <td class="text-right">@r.Cancelled.ToString("0.####")</td><td class="text-right">@r.Open.ToString("0.####")</td>
+                    <td>
+                        @if (r.Open > 0)
+                        {
+                            <form asp-action="CancelRemainder" asp-route-id="@Model.RecId" method="post" class="form-inline">
+                                <input type="hidden" name="lineId" value="@r.LineId" />
+                                <input type="hidden" name="lineVersion" value="@r.Version" />
+                                <input class="form-control form-control-sm mr-1" name="qty" value="@r.Open.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" style="width:6rem" />
+                                <input class="form-control form-control-sm mr-1" name="reason" placeholder="Powód" required maxlength="500" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Anuluj resztę</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
     @if (ViewBag.CanCreateInvoice)
     {
         <form asp-action="CreateInvoice" method="post" class="mt-3">
@@ -202,4 +271,36 @@
             });
         });
     </script>
+}
+
+@if (ViewBag.History != null && ((IEnumerable<Gr8B.Models.SalesOrderStatusChange>)ViewBag.History).Any())
+{
+    <div class="card shadow-sm mt-3"><div class="card-body">
+        <h6>Historia stanów</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Czas (UTC)</th><th>Akcja</th><th>Kto</th><th>Powód / uwagi</th></tr></thead>
+            <tbody>
+            @foreach (var h in (IEnumerable<Gr8B.Models.SalesOrderStatusChange>)ViewBag.History)
+            {
+                <tr><td>@h.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@h.Action</td><td>@h.ActorAccount</td><td>@h.Reason</td></tr>
+            }
+            </tbody>
+        </table>
+    </div></div>
+}
+
+@if (ViewBag.Cancellations != null && ((IEnumerable<Gr8B.Models.SalesOrderRemainderCancellation>)ViewBag.Cancellations).Any())
+{
+    <div class="card shadow-sm mt-3"><div class="card-body">
+        <h6>Anulowane reszty</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Czas (UTC)</th><th>Pozycja</th><th class="text-right">Ilość</th><th>Kto</th><th>Powód</th></tr></thead>
+            <tbody>
+            @foreach (var x in (IEnumerable<Gr8B.Models.SalesOrderRemainderCancellation>)ViewBag.Cancellations)
+            {
+                <tr><td>@x.CancelledDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@x.SalesOrderLineRecId</td><td class="text-right">@x.Qty.ToString("0.####")</td><td>@x.ActorAccount</td><td>@x.Reason</td></tr>
+            }
+            </tbody>
+        </table>
+    </div></div>
 }
