@@ -64,6 +64,12 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
     public static decimal LineTotal(decimal qty, decimal price, decimal discountPercent, decimal discountAmount)
         => decimal.Round(qty * price * (1 - discountPercent / 100m) - discountAmount, 2, MidpointRounding.AwayFromZero);
 
+    /// <summary>
+    /// Zapotrzebowanie projektu i jego rezerwacje. Rezerwacja zakupu dla pozycji sprzedaży to większa z dwóch ilości:
+    /// potwierdzonej (niewykonana część ostatniej migawki, po anulowaniach) i proponowanej (bieżące pozycje szkicu lub zmiany
+    /// warunków). Zmniejszenie albo przeniesienie zakupu w zmianie warunków nie zwalnia więc ilości przed kolejnym
+    /// potwierdzeniem lub anulowaniem, a zwiększenie rezerwuje ją od razu.
+    /// </summary>
     public async Task<IReadOnlyList<PurchaseDemand>> DemandAsync(string dataAreaId, long projectId, long? excludePurchaseOrderId = null, CancellationToken ct = default)
     {
         var confirmedStatus = await _db.SalesOrderStatuses.AsNoTracking().Where(s => s.StatusCode == OrderStatusCodes.Confirmed).Select(s => (long?)s.RecId).FirstOrDefaultAsync(ct);
@@ -72,17 +78,46 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                         && l.SalesLineStatus != CancelledSalesLineStatus)
             .OrderBy(l => l.SalesOrder.SalesOrderId).ThenBy(l => l.LineNumber)
             .Select(l => new { l.RecId, Order = l.SalesOrder.SalesOrderId, l.LineNumber, Item = l.Item.ItemId, l.Qty, l.QtyCancelled }).ToListAsync(ct);
-        var ids = sales.Select(s => s.RecId).ToList();
-        var assigned = await _db.PurchOrderLines.AsNoTracking()
-            .Where(p => p.RefSalesOrderLine != null && ids.Contains(p.RefSalesOrderLine.Value) && p.PurchOrder.PurchOrderStatus != PurchaseStatuses.Cancelled
-                        && (excludePurchaseOrderId == null || p.PurchOrderId != excludePurchaseOrderId))
-            .Select(p => new { Source = p.RefSalesOrderLine!.Value, Number = p.PurchOrder.PurchOrderId, Open = (p.QtyOrdered ?? 0m) - p.QtyCancelled }).ToListAsync(ct);
+        var reservations = await ReservationsAsync(dataAreaId, sales.Select(s => s.RecId).ToList(), excludePurchaseOrderId, null, ct);
         return sales.Select(s =>
         {
-            var mine = assigned.Where(a => a.Source == s.RecId && a.Open > 0).ToList();
-            return new PurchaseDemand(s.RecId, $"{s.Order} / poz. {s.LineNumber} ({s.Item})", s.Qty - s.QtyCancelled, mine.Sum(a => a.Open),
-                mine.Select(a => $"{a.Number}: {a.Open:0.####}").ToList());
+            var mine = reservations.Where(a => a.Source == s.RecId && a.Reserved > 0).ToList();
+            return new PurchaseDemand(s.RecId, $"{s.Order} / poz. {s.LineNumber} ({s.Item})", s.Qty - s.QtyCancelled, mine.Sum(a => a.Reserved),
+                mine.Select(a => $"{a.Number}: {a.Reserved:0.####}").ToList());
         }).ToList();
+    }
+
+    private sealed record Reservation(long Order, string Number, long Source, decimal Confirmed, decimal Proposed)
+    {
+        public decimal Reserved => Math.Max(Confirmed, Proposed);
+    }
+
+    /// <summary>Rezerwacje zakupów (bez anulowanych) wobec podanych pozycji sprzedaży; opcjonalnie bez jednego zamówienia lub tylko dla jednego.</summary>
+    private async Task<List<Reservation>> ReservationsAsync(string dataAreaId, IReadOnlyCollection<long> sourceIds, long? excludeOrder, long? onlyOrder, CancellationToken ct)
+    {
+        if (sourceIds.Count == 0) return new();
+        var proposed = await _db.PurchOrderLines.AsNoTracking()
+            .Where(p => p.PurchOrder.DataAreaId == dataAreaId && p.RefSalesOrderLine != null && sourceIds.Contains(p.RefSalesOrderLine.Value)
+                        && p.PurchOrder.PurchOrderStatus != PurchaseStatuses.Cancelled
+                        && (excludeOrder == null || p.PurchOrderId != excludeOrder) && (onlyOrder == null || p.PurchOrderId == onlyOrder))
+            .Select(p => new { Order = p.PurchOrderId, Number = p.PurchOrder.PurchOrderId, Source = p.RefSalesOrderLine!.Value, Open = (p.QtyOrdered ?? 0m) - p.QtyCancelled })
+            .ToListAsync(ct);
+        var confirmed = await _db.PurchOrderConfirmationLines.AsNoTracking()
+            .Where(l => l.Confirmation.DataAreaId == dataAreaId && l.SourceSalesOrderLineRecId != null && sourceIds.Contains(l.SourceSalesOrderLineRecId.Value)
+                        && !_db.PurchOrderConfirmations.Any(c => c.PurchOrderRecId == l.Confirmation.PurchOrderRecId && c.VersionNo > l.Confirmation.VersionNo)
+                        && (excludeOrder == null || l.Confirmation.PurchOrderRecId != excludeOrder) && (onlyOrder == null || l.Confirmation.PurchOrderRecId == onlyOrder))
+            .Join(_db.PurchOrderLines, l => l.PurchOrderLineRecId, p => p.RecId, (l, p) => new
+            {
+                Order = l.Confirmation.PurchOrderRecId, Number = l.Confirmation.PurchOrderNumber, Source = l.SourceSalesOrderLineRecId!.Value,
+                Open = l.Qty - p.QtyCancelled, Status = p.PurchOrder.PurchOrderStatus
+            })
+            .Where(x => x.Status != PurchaseStatuses.Cancelled)
+            .ToListAsync(ct);
+        return proposed.Select(p => (p.Order, p.Number, p.Source)).Concat(confirmed.Select(c => (c.Order, c.Number, c.Source))).Distinct()
+            .Select(k => new Reservation(k.Order, k.Number, k.Source,
+                Math.Max(0m, confirmed.Where(c => c.Order == k.Order && c.Source == k.Source).Sum(c => c.Open)),
+                Math.Max(0m, proposed.Where(p => p.Order == k.Order && p.Source == k.Source).Sum(p => p.Open))))
+            .ToList();
     }
 
     public async Task<PurchaseResult> SaveAsync(SavePurchaseCommand cmd, CancellationToken ct = default)
@@ -223,13 +258,23 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                     _db.PurchOrderLines.Remove(gone);
             }
 
-            // Kontrola nadmiernego zlecenia względem zapotrzebowania (inne zamówienia + ta zmiana).
-            var existingOther = cmd.OrderId;
-            var demand = (await DemandBySourceAsync(cmd.DataAreaId, itemInfo.SourceIds, existingOther, ct));
+            // Kontrola nadmiernego zlecenia względem zapotrzebowania (inne zamówienia + ta zmiana), już po blokadzie zamówień
+            // sprzedaży: stan zamówienia, projekt i anulowanie źródła sprawdzamy ponownie, bo mogły się zmienić od walidacji.
+            var demand = (await DemandAsync(cmd.DataAreaId, h.ProjectId, cmd.OrderId, ct)).ToDictionary(d => d.SalesOrderLineId);
+            // Zamówienie w zmianie warunków nadal rezerwuje ilość swojego ostatniego potwierdzenia.
+            var own = cmd.OrderId == null ? new List<Reservation>()
+                : await ReservationsAsync(cmd.DataAreaId, itemInfo.SourceIds, null, cmd.OrderId, ct);
+            var cancelledById = existingLines.ToDictionary(l => l.RecId, l => l.QtyCancelled);
             foreach (var group in cmd.Lines.Where(l => l.SourceSalesLineId != null).GroupBy(l => l.SourceSalesLineId!.Value))
             {
-                var d = demand[group.Key];
-                var requested = group.Sum(l => l.Qty);
+                if (!demand.TryGetValue(group.Key, out var d))
+                {
+                    lineErrors.Add($"Zapotrzebowanie {group.Key} nie jest już dostępne w tym projekcie: zamówienie sprzedaży nie jest potwierdzone, "
+                                   + "pozycja została anulowana albo należy do innego projektu. Odśwież stronę.");
+                    continue;
+                }
+                var proposedQty = group.Sum(l => l.Qty - (l.LineId != null ? cancelledById.GetValueOrDefault(l.LineId.Value) : 0m));
+                var requested = Math.Max(proposedQty, own.Where(r => r.Source == group.Key).Sum(r => r.Confirmed));
                 if (d.Assigned + requested > d.Demand)
                     lineErrors.Add($"Zapotrzebowanie {d.Label}: {d.Demand:0.####}, już zlecono {d.Assigned:0.####}"
                                    + (d.Assignments.Count > 0 ? $" ({string.Join("; ", d.Assignments)})" : "")
@@ -265,17 +310,6 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                 ? new(WorkOrderOutcome.Repeated, winner.RecId, winner.PurchOrderId, Array.Empty<string>())
                 : Fail(WorkOrderOutcome.Conflict, "Zamówienie zostało zmienione równolegle. Odśwież stronę i ponów operację.");
         }
-    }
-
-    private async Task<Dictionary<long, PurchaseDemand>> DemandBySourceAsync(string dataAreaId, IReadOnlyCollection<long> sourceIds, long? excludeOrder, CancellationToken ct)
-    {
-        var result = new Dictionary<long, PurchaseDemand>();
-        if (sourceIds.Count == 0) return result;
-        var projectIds = await _db.SalesOrderLines.AsNoTracking().Where(l => sourceIds.Contains(l.RecId)).Select(l => l.SalesOrder.ProjId!.Value).Distinct().ToListAsync(ct);
-        foreach (var projectId in projectIds)
-            foreach (var d in await DemandAsync(dataAreaId, projectId, excludeOrder, ct))
-                result[d.SalesOrderLineId] = d;
-        return result;
     }
 
     private sealed record ItemRef(long UnitId);
@@ -453,6 +487,23 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                     return Fail(WorkOrderOutcome.Invalid, "Wskaż pozycję zamówienia.");
                 }
                 var open = (line.QtyOrdered ?? 0m) - line.QtyCancelled - (line.QtyRecieved ?? 0m);
+                if (order.PurchOrderStatus == PurchaseStatuses.Revision)
+                {
+                    // Przeniesione z #182 (Codex): w zmianie warunków obowiązuje ostatnie potwierdzenie. Anulować można tylko
+                    // jego niewykonaną część; pozycja dodana w propozycji nie ma jeszcze potwierdzonej ilości.
+                    var confirmedQty = await _db.PurchOrderConfirmationLines.AsNoTracking()
+                        .Where(l => l.Confirmation.PurchOrderRecId == order.RecId
+                            && l.PurchOrderLineRecId == line.RecId
+                            && !_db.PurchOrderConfirmations.Any(c => c.PurchOrderRecId == order.RecId
+                                && c.VersionNo > l.Confirmation.VersionNo))
+                        .Select(l => (decimal?)l.Qty).SingleOrDefaultAsync(ct);
+                    if (confirmedQty == null)
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        return Fail(WorkOrderOutcome.Invalid, "Pozycja nie została jeszcze potwierdzona.");
+                    }
+                    open = Math.Min(open, confirmedQty.Value - line.QtyCancelled - (line.QtyRecieved ?? 0m));
+                }
                 if (cmd.Qty is null or <= 0 || decimal.Round(cmd.Qty.Value, 4) != cmd.Qty)
                 {
                     await tx.RollbackAsync(CancellationToken.None);

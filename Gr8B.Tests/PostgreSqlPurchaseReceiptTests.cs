@@ -321,4 +321,223 @@ public partial class PostgreSqlPurchaseOrderTests
         Assert.Contains("Zmiana w przygotowaniu", measures);
         Assert.Contains("Kartoteka", measures);
     }
+
+    private static async Task<IReadOnlyList<PurchaseMeasureRow>> MeasuresOf(Setup s, long project)
+    {
+        await using var app = s.C.Db.NewApp();
+        return await new PurchaseReceiptService(app).MeasuresAsync("DEV1", project);
+    }
+
+    /// <summary>Druga kartoteka w jednostce kg (jak w teście grupowania z #181).</summary>
+    private static async Task<(long Item, string Code, string Unit)> SecondItemAsync(Setup s)
+    {
+        await using var seed = s.C.Db.NewApp();
+        var original = await seed.InventTables.AsNoTracking().SingleAsync(i => i.RecId == s.C.Item);
+        var kg = new UnitTable { UnitId = "kg", UnitName = "Kilogram", IsActive = true };
+        seed.Add(kg);
+        await seed.SaveChangesAsync();
+        var other = new InventTable
+        {
+            ItemId = "PUR-MASS", ItemName = "Materiał masowy", IsActive = true, UnitId = kg.RecId,
+            CurrencyId = original.CurrencyId, VendorId = original.VendorId, InventGroupId = original.InventGroupId,
+            InventTypeId = original.InventTypeId, PackQty = 1m
+        };
+        seed.Add(other);
+        await seed.SaveChangesAsync();
+        return (other.RecId, "PUR-MASS", "kg");
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Project_measures_do_not_add_quantities_of_distinct_items_and_units(string variable)
+    {
+        // Przeniesione z #181 (Codex): różne kartoteki i jednostki nie są sumowane.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        string firstCode, firstUnit;
+        await using (var read = db.NewApp())
+        {
+            var original = await read.InventTables.AsNoTracking().SingleAsync(i => i.RecId == s.C.Item);
+            firstCode = original.ItemId;
+            firstUnit = (await read.UnitTables.SingleAsync(u => u.RecId == original.UnitId)).UnitId;
+        }
+        var (otherId, _, _) = await SecondItemAsync(s);
+
+        var saved = await Save(s, Header(s), new[] { Line(s, 10m), Line(s, 20m) with { ItemId = otherId } });
+        Assert.True(saved.Success, string.Join(";", saved.Errors));
+        Assert.True((await Confirm(s, saved.OrderId!.Value)).Success);
+
+        var rows = await MeasuresOf(s, s.Project);
+        Assert.Equal(2, rows.Count);
+        var first = Assert.Single(rows, r => r.Item == firstCode && r.Unit == firstUnit);
+        var second = Assert.Single(rows, r => r.Item == "PUR-MASS" && r.Unit == "kg");
+        Assert.Equal((10m, 20m), (first.OrderedQty, second.OrderedQty));
+        Assert.Equal((50m, 100m), (first.OrderedCommitment, second.OrderedCommitment));
+        Assert.Equal(first.Currency, second.Currency);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Revision_moving_project_currency_and_item_keeps_the_commitment_under_the_confirmed_keys(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        var projectB = await db.AddProjectAsync("DEV1", "P-B", s.C.F.Cust1);
+        long eur;
+        string baseCurrency, firstCode, firstUnit;
+        await using (var seed = db.NewApp())
+        {
+            (await seed.ProjTables.SingleAsync(p => p.RecId == projectB)).IsActive = true;
+            var currency = new CurrencyTable { CurrencyCode = "EUR", CurrencyName = "Euro", IsActive = true };
+            seed.Add(currency);
+            await seed.SaveChangesAsync();
+            eur = currency.RecId;
+            baseCurrency = (await seed.CurrencyTables.SingleAsync(c => c.RecId == db.Currency)).CurrencyCode;
+            var original = await seed.InventTables.AsNoTracking().SingleAsync(i => i.RecId == s.C.Item);
+            firstCode = original.ItemId;
+            firstUnit = (await seed.UnitTables.SingleAsync(u => u.RecId == original.UnitId)).UnitId;
+        }
+        var (itemY, codeY, unitY) = await SecondItemAsync(s);
+
+        // Potwierdzenie: projekt A, waluta bazowa, kartoteka X, 8 × 5 = 40.
+        var order = (await Save(s, Header(s), new[] { Line(s, 8m) })).OrderId!.Value;
+        Assert.True((await Confirm(s, order)).Success);
+        var line = await FirstLineAsync(s, order);
+
+        // Zmiana warunków bez potwierdzenia: projekt B, EUR, kartoteka Y, 10 × 6 = 60.
+        Assert.True((await Act(s, order, "Reopen", "zmiana dostawy")).Success);
+        var moved = await Save(s, new PurchaseHeaderInput(s.Vendor, projectB, eur, Today.AddDays(14), "Zakup materiału", null),
+            new[] { Line(s, 10m, lineId: line, price: 6m) with { ItemId = itemY } }, order, await VersionOf(s, order));
+        Assert.True(moved.Success, string.Join(";", moved.Errors));
+
+        // Projekt A nadal ma zobowiązanie z potwierdzenia, a zmiana w przygotowaniu odejmuje je pod starym kluczem.
+        var a = Assert.Single(await MeasuresOf(s, s.Project));
+        Assert.Equal((baseCurrency, firstCode, firstUnit), (a.Currency, a.Item, a.Unit));
+        Assert.Equal((8m, 8m, 40m, 40m), (a.OrderedQty, a.OpenQty, a.OrderedCommitment, a.OpenCommitment));
+        Assert.Equal((0m, -40m), (a.PlannedValue, a.PendingChangeValue));
+        // Projekt B nie ma zobowiązania; propozycja pojawia się pod nowym kluczem (EUR, Y, kg).
+        var b = Assert.Single(await MeasuresOf(s, projectB));
+        Assert.Equal(("EUR", codeY, unitY), (b.Currency, b.Item, b.Unit));
+        Assert.Equal((0m, 0m, 0m), (b.OrderedQty, b.OrderedCommitment, b.OpenCommitment));
+        Assert.Equal(60m, b.PendingChangeValue);
+
+        // Po potwierdzeniu zobowiązanie przechodzi do projektu B w EUR i kartotece Y.
+        Assert.True((await Confirm(s, order)).Success);
+        Assert.Empty(await MeasuresOf(s, s.Project));
+        b = Assert.Single(await MeasuresOf(s, projectB));
+        Assert.Equal(("EUR", codeY, unitY), (b.Currency, b.Item, b.Unit));
+        Assert.Equal((10m, 60m, 60m, 0m), (b.OrderedQty, b.OrderedCommitment, b.OpenCommitment, b.PendingChangeValue));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Cancelling_in_revision_is_limited_to_the_open_part_of_the_last_confirmation(string variable)
+    {
+        // Regresja przeniesiona z #182 (Codex).
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        var order = (await Save(s, Header(s), new[] { Line(s, 10m) })).OrderId!.Value;
+        var line = await FirstLineAsync(s, order);
+        Assert.True((await Confirm(s, order)).Success);
+        Assert.True((await Receive(s, order, line, 4m)).Success);
+        Assert.True((await Act(s, order, "Reopen", "nowe warunki")).Success);
+        var changed = await Save(s, Header(s), new[] { Line(s, 20m, lineId: line, price: 8m), Line(s, 3m) }, order, await VersionOf(s, order));
+        Assert.True(changed.Success, string.Join(";", changed.Errors));
+
+        // Potwierdzono 10, przyjęto 4: anulować można najwyżej 6, choć propozycja ma 20; nowej pozycji nie można anulować.
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(s, order, "CancelRemainder", "za dużo", line, 7m)).Outcome);
+        long newLine;
+        await using (var read = db.NewApp())
+            newLine = await read.PurchOrderLines.Where(l => l.PurchOrderId == order && l.RecId != line).Select(l => l.RecId).SingleAsync();
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(s, order, "CancelRemainder", "nowa pozycja", newLine, 1m)).Outcome);
+        Assert.True((await Act(s, order, "CancelRemainder", "zmniejszenie", line, 2m)).Success);
+
+        var row = Assert.Single(await MeasuresOf(s, s.Project));
+        Assert.Equal((10m, 2m, 4m, 4m), (row.OrderedQty, row.CancelledQty, row.ReceivedQty, row.OpenQty));
+        Assert.Equal((40m, 20m), (row.OrderedCommitment, row.OpenCommitment));
+    }
+
+    private static async Task<PurchaseDemand> DemandOf(Setup s)
+    {
+        await using var app = s.C.Db.NewApp();
+        return (await new PurchaseOrderService(app, new NumberSequenceService(app)).DemandAsync("DEV1", s.Project)).Single(d => d.SalesOrderLineId == s.SourceLine);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Revision_keeps_the_confirmed_demand_reservation_until_it_is_confirmed_again(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        // Zapotrzebowanie 2; zakup 1 potwierdzony na 2.
+        var first = (await Save(s, Header(s), new[] { Line(s, 2m, s.SourceLine) })).OrderId!.Value;
+        Assert.True((await Confirm(s, first)).Success);
+        var line = await FirstLineAsync(s, first);
+
+        // Zmiana warunków zmniejsza propozycję do 1, ale potwierdzone 2 nadal obowiązuje: drugi zakup na 1 jest odrzucony.
+        Assert.True((await Act(s, first, "Reopen", "mniej")).Success);
+        Assert.True((await Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine, lineId: line) }, first, await VersionOf(s, first))).Success);
+        Assert.Equal(2m, (await DemandOf(s)).Assigned);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine) })).Outcome);
+        // Usunięcie źródła z propozycji także nie zwalnia potwierdzonej ilości.
+        Assert.True((await Save(s, Header(s), new[] { Line(s, 1m, lineId: line) }, first, await VersionOf(s, first))).Success);
+        Assert.Equal(2m, (await DemandOf(s)).Assigned);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine) })).Outcome);
+        Assert.True((await Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine, lineId: line) }, first, await VersionOf(s, first))).Success);
+
+        // Po potwierdzeniu 1 zwalnia się 1: drugi zakup przechodzi, a kolejne zwiększenie pierwszego już nie.
+        Assert.True((await Confirm(s, first)).Success);
+        Assert.Equal(1m, (await DemandOf(s)).Assigned);
+        Assert.True((await Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine) })).Success);
+        Assert.True((await Act(s, first, "Reopen", "więcej")).Success);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Save(s, Header(s), new[] { Line(s, 2m, s.SourceLine, lineId: line) }, first, await VersionOf(s, first))).Outcome);
+        Assert.Equal(2m, (await DemandOf(s)).Assigned);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Purchase_save_refuses_a_source_whose_sales_order_was_reopened_while_it_waited_for_the_lock(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        long salesOrder, revision;
+        await using (var read = db.NewApp())
+        {
+            salesOrder = await read.SalesOrderLines.Where(l => l.RecId == s.SourceLine).Select(l => l.SalesOrderId).SingleAsync();
+            revision = await read.SalesOrderStatuses.Where(st => st.StatusCode == OrderStatusCodes.Revision).Select(st => st.RecId).SingleAsync();
+        }
+
+        // Inna sesja trzyma blokadę zamówienia sprzedaży i otwiera je do zmiany warunków; zapis zakupu przeszedł walidację
+        // wstępną (zamówienie było potwierdzone) i czeka na blokadę.
+        await using var other = new NpgsqlConnection(db.ConnectionString);
+        await other.OpenAsync();
+        await using var tx = await other.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand("""SELECT 1 FROM erp."SalesOrder" WHERE "RecId" = @id FOR UPDATE""", other, tx))
+        {
+            cmd.Parameters.AddWithValue("id", salesOrder);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await using (var cmd = new NpgsqlCommand("""UPDATE erp."SalesOrder" SET "SalesOrderStatus" = @st WHERE "RecId" = @id""", other, tx))
+        {
+            cmd.Parameters.AddWithValue("st", revision);
+            cmd.Parameters.AddWithValue("id", salesOrder);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        var save = Save(s, Header(s), new[] { Line(s, 1m, s.SourceLine) });
+        await Task.Delay(700);
+        Assert.False(save.IsCompleted, "Zapis zakupu nie czekał na blokadę zamówienia sprzedaży.");
+        await tx.CommitAsync();
+
+        // Po zwolnieniu blokady zapis widzi zmieniony stan: komunikat zamiast błędu 500.
+        var result = await save;
+        Assert.Equal(WorkOrderOutcome.Invalid, result.Outcome);
+        Assert.Contains(result.Errors, e => e.Contains("nie jest już dostępne"));
+        await using var verify = db.NewApp();
+        Assert.False(await verify.PurchOrders.AnyAsync());
+    }
 }

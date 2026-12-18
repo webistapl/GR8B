@@ -84,6 +84,47 @@ public class PostgreSqlWorkExecutionTests
         Assert.False(await verify.WorkExecutionCards.AnyAsync(card => card.WorkOrderRecId == orderId));
     }
 
+    /// <summary>Wywołuje akcję tuż przed zapisem zmian (wewnątrz transakcji, po zajęciu blokady zlecenia).</summary>
+    private sealed class BeforeSave(Func<Task> action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done) { _done = true; await action(); }
+            return result;
+        }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Card_saved_first_makes_a_waiting_close_fail(string variable)
+    {
+        // Drugi kierunek wyścigu z #180: karta zapisuje się pod blokadą zlecenia, zamknięcie czeka na blokadę,
+        // a po jej zwolnieniu widzi nierozliczoną kartę i odmawia.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var orderId = await ReleasedOrderAsync(c);
+        await using var readerContext = db.NewApp();
+        Task<WorkOrderResult>? close = null;
+        var gate = new BeforeSave(async () =>
+        {
+            close = Do(c, orderId, WorkOrderAction.Close, cards: new WorkCardReader(readerContext));
+            await Task.Delay(700);
+            Assert.False(close.IsCompleted, "Zamknięcie nie czekało na blokadę zlecenia trzymaną przez zapis karty.");
+        });
+        await using (var app = db.NewApp(interceptor: gate))
+            Assert.True((await new WorkCardService(app).CreateAsync(new CreateWorkCardCommand("DEV1", orderId, Guid.NewGuid(), Card(c), c.Employee, "wyk", false))).Success);
+        var closed = await close!;
+        Assert.False(closed.Success);
+        await using var verify = db.NewApp();
+        Assert.Equal(WorkOrderStatuses.Released, (await verify.WorkOrders.SingleAsync(w => w.RecId == orderId)).Status);
+        Assert.Equal(1, await verify.WorkExecutionCards.CountAsync(card => card.WorkOrderRecId == orderId));
+    }
+
     private sealed class LockProbeReader(PostgreSqlCompanyKeysTests.TemporaryDb db, AppDbContext closingContext) : IWorkCardReader
     {
         public bool LockVerified { get; private set; }

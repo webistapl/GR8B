@@ -151,31 +151,43 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
     /// <summary>
     /// Miary projektu rozdzielają trzy rzeczy (TSK-046):
     /// <list type="bullet">
-    /// <item>zobowiązanie: najnowsze potwierdzenie każdego zamówienia (ilość, kwota, kartoteka i jednostka z migawki) pomniejszone
-    /// o rzeczywiście anulowaną część; przyjęcia z pozycji. Zamówienie anulowane po potwierdzeniu zachowuje przyjętą część;</item>
-    /// <item>plan: szkice nigdy niepotwierdzone (wartość bieżących pozycji, bez zobowiązania);</item>
-    /// <item>zmiany w przygotowaniu: w stanie Zmiana warunków wartość bieżących pozycji minus wartość potwierdzona.</item>
+    /// <item>zobowiązanie: najnowsze potwierdzenie każdego zamówienia, którego migawka dotyczy tego projektu (projekt, waluta,
+    /// ilość, kwota, kartoteka i jednostka z migawki) pomniejszone o rzeczywiście anulowaną część; przyjęcia z pozycji.
+    /// Zmiana warunków przed kolejnym potwierdzeniem nie przenosi zobowiązania do innego projektu, waluty ani kartoteki;</item>
+    /// <item>plan: szkice nigdy niepotwierdzone bieżącego projektu (wartość bieżących pozycji, bez zobowiązania);</item>
+    /// <item>zmiany w przygotowaniu: w stanie Zmiana warunków wartość propozycji pod jej kluczem (bieżący projekt, waluta,
+    /// kartoteka, jednostka) minus wartość potwierdzona pod kluczem migawki. Przy zmianie klucza stary klucz dostaje wartość
+    /// ujemną, a nowy dodatnią — także gdy propozycja przenosi zakup do innego projektu.</item>
     /// </list>
     /// Wartość otwarta to kwota potwierdzona × niewykonana część — zobowiązanie, nie koszt (wycena przyjęć to P08).
     /// Waluty, kartoteki i jednostki nie są sumowane między sobą.
     /// </summary>
     public async Task<IReadOnlyList<PurchaseMeasureRow>> MeasuresAsync(string dataAreaId, long projectId, CancellationToken ct = default)
     {
-        var orders = await _db.PurchOrders.AsNoTracking().InCompany(dataAreaId)
-            .Where(o => o.ProjId == projectId)
-            .Select(o => new { o.RecId, o.PurchOrderStatus, o.CurrencyCode }).ToListAsync(ct);
-        var orderIds = orders.Select(o => o.RecId).ToArray();
-        var live = await _db.PurchOrderLines.AsNoTracking()
-            .Where(l => orderIds.Contains(l.PurchOrderId))
-            .Select(l => new { l.RecId, Order = l.PurchOrderId, l.ItemId, l.Unit, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
-        // Najnowsze potwierdzenie każdego zamówienia: obowiązujące warunki.
+        // Najnowsze potwierdzenie każdego zamówienia spółki: obowiązujące warunki, w tym projekt i waluta z migawki.
         var latest = await _db.PurchOrderConfirmations.AsNoTracking()
-            .Where(c => c.DataAreaId == dataAreaId && orderIds.Contains(c.PurchOrderRecId))
+            .Where(c => c.DataAreaId == dataAreaId)
             .GroupBy(c => c.PurchOrderRecId).Select(g => g.Max(c => c.RecId)).ToListAsync(ct);
+        var latestHeaders = await _db.PurchOrderConfirmations.AsNoTracking()
+            .Where(c => latest.Contains(c.RecId))
+            .Select(c => new { c.RecId, c.PurchOrderRecId, c.ProjectRecId }).ToListAsync(ct);
+        var everConfirmed = latestHeaders.Select(c => c.PurchOrderRecId).ToHashSet();
+        var confirmedHere = latestHeaders.Where(c => c.ProjectRecId == projectId).Select(c => c.RecId).ToArray();
         var confirmed = await _db.PurchOrderConfirmationLines.AsNoTracking()
-            .Where(l => latest.Contains(l.ConfirmationRecId))
+            .Where(l => confirmedHere.Contains(l.ConfirmationRecId))
             .Select(l => new { l.Confirmation.PurchOrderRecId, l.Confirmation.CurrencyCode, l.PurchOrderLineRecId, l.ItemCode, l.UnitCode, l.Qty, l.TotalAmount })
             .ToListAsync(ct);
+
+        // Bieżące zamówienia projektu (plan i propozycje) oraz pozycje zamówień z potwierdzeniem tego projektu (anulowania, przyjęcia).
+        var proposals = await _db.PurchOrders.AsNoTracking().InCompany(dataAreaId)
+            .Where(o => o.ProjId == projectId && o.PurchOrderStatus != PurchaseStatuses.Cancelled
+                        && (o.PurchOrderStatus == PurchaseStatuses.Revision || !everConfirmed.Contains(o.RecId)))
+            .Select(o => new { o.RecId, o.PurchOrderStatus, o.CurrencyCode }).ToListAsync(ct);
+        var proposalIds = proposals.Select(o => o.RecId).ToArray();
+        var confirmedLineIds = confirmed.Select(c => c.PurchOrderLineRecId).ToArray();
+        var live = await _db.PurchOrderLines.AsNoTracking()
+            .Where(l => proposalIds.Contains(l.PurchOrderId) || confirmedLineIds.Contains(l.RecId))
+            .Select(l => new { l.RecId, Order = l.PurchOrderId, l.ItemId, l.Unit, l.QtyCancelled, l.QtyRecieved, l.TotalAmount }).ToListAsync(ct);
 
         var currencies = await _db.CurrencyTables.AsNoTracking().ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode, ct);
         var itemIds = live.Select(l => l.ItemId).Distinct().ToArray();
@@ -183,8 +195,6 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
         var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId, ct);
         var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, u => u.UnitId, ct);
         var liveById = live.ToDictionary(l => l.RecId);
-        var status = orders.ToDictionary(o => o.RecId, o => o.PurchOrderStatus);
-        var orderCurrency = orders.ToDictionary(o => o.RecId, o => o.CurrencyCode);
         string Currency(long? id) => id == null ? "" : currencies.GetValueOrDefault(id.Value, "");
         static decimal Share(decimal qty, decimal total, decimal ordered) => ordered == 0 ? 0m : decimal.Round(total * qty / ordered, 2, MidpointRounding.AwayFromZero);
 
@@ -209,21 +219,21 @@ public sealed class PurchaseReceiptService : IPurchaseReceiptService
             r[5] += Share(c.Qty - cancelled, c.TotalAmount, c.Qty);
         }
 
-        var confirmedOrders = confirmed.Select(c => c.PurchOrderRecId).ToHashSet();
-        var confirmedValue = confirmed.GroupBy(c => c.PurchOrderLineRecId).ToDictionary(g => g.Key, g => g.Sum(c => c.TotalAmount));
-        foreach (var l in live)
-        {
-            var st = status[l.Order];
-            if (st == PurchaseStatuses.Cancelled) continue;
-            var key = (Currency(orderCurrency[l.Order]), items.GetValueOrDefault(l.ItemId, "Brak kartoteki"),
-                l.Unit == null ? "Brak jednostki" : units.GetValueOrDefault(l.Unit.Value, "Brak jednostki"));
-            if (!confirmedOrders.Contains(l.Order))
-                Row(key.Item1, key.Item2, key.Item3)[6] += l.TotalAmount;                                         // plan (szkic)
-            else if (st == PurchaseStatuses.Revision)
-                Row(key.Item1, key.Item2, key.Item3)[7] += l.TotalAmount - confirmedValue.GetValueOrDefault(l.RecId); // propozycja − potwierdzone
-        }
-        // Pozycje potwierdzone, których nie ma w propozycji zmiany, nie występują w pętli powyżej (pozycji potwierdzonej nie można
-        // usunąć), więc różnica wartości jest kompletna.
+        // Plan i propozycje: wartość bieżących pozycji pod bieżącym kluczem zamówienia tego projektu.
+        foreach (var o in proposals)
+            foreach (var l in live.Where(l => l.Order == o.RecId))
+            {
+                var r = Row(Currency(o.CurrencyCode), items.GetValueOrDefault(l.ItemId, "Brak kartoteki"),
+                    l.Unit == null ? "Brak jednostki" : units.GetValueOrDefault(l.Unit.Value, "Brak jednostki"));
+                if (o.PurchOrderStatus == PurchaseStatuses.Revision) r[7] += l.TotalAmount;   // propozycja zmiany
+                else r[6] += l.TotalAmount;                                                    // plan (szkic)
+            }
+        // Wartość potwierdzona zamówień w zmianie warunków odejmuje się pod kluczem migawki tego projektu. Gdy propozycja dotyczy
+        // innego projektu, tutaj zostaje tylko część ujemna, a dodatnia pojawi się w mierach projektu docelowego.
+        var revisions = await _db.PurchOrders.AsNoTracking().InCompany(dataAreaId)
+            .Where(o => o.PurchOrderStatus == PurchaseStatuses.Revision).Select(o => o.RecId).ToListAsync(ct);
+        foreach (var c in confirmed.Where(c => revisions.Contains(c.PurchOrderRecId)))
+            Row(Currency(c.CurrencyCode), c.ItemCode, c.UnitCode)[7] -= c.TotalAmount;
 
         return acc.OrderBy(kv => kv.Key.Currency).ThenBy(kv => kv.Key.Item).ThenBy(kv => kv.Key.Unit)
             .Select(kv => new PurchaseMeasureRow(kv.Key.Currency, kv.Key.Item, kv.Key.Unit,
