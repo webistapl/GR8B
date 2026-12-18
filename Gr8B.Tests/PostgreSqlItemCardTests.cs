@@ -235,8 +235,8 @@ public class PostgreSqlItemCardTests
     [Trait("Category", "PostgreSQL")]
     public async Task Kind_change_and_a_parallel_purchase_line_cannot_leave_a_used_item_with_a_changed_kind(string variable)
     {
-        // Pozycja zakupu nie ma FK do kartoteki (ItemId int) i nie ma dziś ścieżki zapisu w aplikacji: zapis idzie
-        // bezpośrednio przez EF, tak jak zrobiłby to przyszły kod (#171) albo ręczny SQL.
+        // Pozycja zakupu nie ma dziś ścieżki zapisu w aplikacji: zapis idzie bezpośrednio przez EF, tak jak zrobiłby to
+        // przyszły kod (#171) albo ręczny SQL. FK_PurchOrderLine_InventTable blokuje kartotekę jak przy innych pozycjach.
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         var employee = await db.AddEmployeeAsync();
         var d = await DictionariesAsync(db);
@@ -253,7 +253,7 @@ public class PostgreSqlItemCardTests
             await app.SaveChangesAsync();
             order = po.RecId;
         }
-        PurchOrderLine PurchLine(long item) => new() { PurchOrderId = order, ItemId = checked((int)item), QtyOrdered = 1, Price = 10, TotalAmount = 10 };
+        PurchOrderLine PurchLine(long item) => new() { PurchOrderId = order, ItemId = item, QtyOrdered = 1, Price = 10, TotalAmount = 10 };
 
         // 1. Pozycja zakupu przed zmianą rodzaju: zmiana czeka na transakcję zakupu i po jej zatwierdzeniu jest odrzucona.
         await using (var doc = db.NewApp())
@@ -308,6 +308,89 @@ public class PostgreSqlItemCardTests
         }
         await using (var read = db.NewApp())
             Assert.Equal(2, await read.PurchOrderLines.CountAsync(l => l.PurchOrderId == order));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Item_used_by_a_purchase_line_cannot_be_deleted_directly_or_in_parallel(string variable)
+    {
+        // Review P1: bez FK bezpośredni DELETE kartoteki zostawiał PurchOrderLine.ItemId bez źródła, a usunięcie czekające
+        // równolegle nie sprawdzało już użycia. Teraz decyduje FK w obu kolejnościach transakcji.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var employee = await db.AddEmployeeAsync();
+        var d = await DictionariesAsync(db);
+        var (user, scope) = Actor(employee);
+        using var _ = scope;
+        long used, first, second, order;
+        await using (var app = db.NewApp(user))
+        {
+            var service = new ItemCardService(app, user);
+            used = (await service.CreateAsync(Input(d, "PDEL-0", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            first = (await service.CreateAsync(Input(d, "PDEL-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            second = (await service.CreateAsync(Input(d, "PDEL-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
+            var po = new PurchOrder { PurchOrderId = "PO-DEL" };
+            app.PurchOrders.Add(po);
+            await app.SaveChangesAsync();
+            order = po.RecId;
+            app.PurchOrderLines.Add(new PurchOrderLine { PurchOrderId = order, ItemId = used, QtyOrdered = 1, Price = 10, TotalAmount = 10 });
+            await app.SaveChangesAsync();
+        }
+        PurchOrderLine PurchLine(long item) => new() { PurchOrderId = order, ItemId = item, QtyOrdered = 1, Price = 10, TotalAmount = 10 };
+
+        // Bezpośredni DELETE użytej kartoteki z pominięciem aplikacji: FK odmawia, pozycja zachowuje źródło.
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            var pg = await Assert.ThrowsAsync<PostgresException>(() =>
+                new NpgsqlCommand($"""DELETE FROM erp."InventTable" WHERE "RecId" = {used}""", sql).ExecuteNonQueryAsync());
+            Assert.Equal((PostgresErrorCodes.ForeignKeyViolation, "FK_PurchOrderLine_InventTable"), (pg.SqlState, pg.ConstraintName));
+        }
+        Assert.NotNull(await ReadAsync(db, used));
+
+        // 1. Pozycja zakupu przed usunięciem: usunięcie w aplikacji (sprawdzenie użycia nie widzi niezatwierdzonej pozycji)
+        //    czeka na transakcję pozycji, po czym baza je odrzuca, a usługa zwraca komunikat o użyciu.
+        await using (var doc = db.NewApp())
+        {
+            await using var tx = await doc.Database.BeginTransactionAsync();
+            doc.PurchOrderLines.Add(PurchLine(first));
+            await doc.SaveChangesAsync();
+            var version = (await ReadAsync(db, first)).Version;
+            var delete = Task.Run(async () =>
+            {
+                await using var app = db.NewApp(user);
+                return await new ItemCardService(app, user).DeleteAsync(first, version);
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            Assert.Equal(ItemCardService.UsedMessage, Assert.Single((await delete).Errors).Value);
+        }
+        Assert.NotNull(await ReadAsync(db, first));
+
+        // 2. Usunięcie przed pozycją: pozycja czeka na transakcję usunięcia i po jej zatwierdzeniu nie powstaje (brak sieroty).
+        await using (var del = new NpgsqlConnection(db.ConnectionString))
+        {
+            await del.OpenAsync();
+            await using var tx = await del.BeginTransactionAsync();
+            await new NpgsqlCommand($"""DELETE FROM erp."InventTable" WHERE "RecId" = {second}""", del, tx).ExecuteNonQueryAsync();
+            var line = Task.Run(async () =>
+            {
+                await using var doc = db.NewApp();
+                doc.PurchOrderLines.Add(PurchLine(second));
+                await doc.SaveChangesAsync();
+            });
+            await WaitForLockWaitersAsync(db, 1);
+            await tx.CommitAsync();
+            var refused = await Assert.ThrowsAsync<DbUpdateException>(() => line);
+            var pg = Assert.IsType<PostgresException>(refused.InnerException);
+            Assert.Equal((PostgresErrorCodes.ForeignKeyViolation, "FK_PurchOrderLine_InventTable"), (pg.SqlState, pg.ConstraintName));
+        }
+
+        await using var read = db.NewApp();
+        Assert.False(await read.InventTables.AnyAsync(i => i.RecId == second));
+        Assert.Equal(new[] { used, first }.Order(), (await read.PurchOrderLines.Where(l => l.PurchOrderId == order).Select(l => l.ItemId).ToListAsync()).Order());
+        // Żadna pozycja zakupu nie wskazuje nieistniejącej kartoteki.
+        Assert.False(await read.PurchOrderLines.AnyAsync(l => !read.InventTables.Any(i => i.RecId == l.ItemId)));
     }
 
     [PostgreSqlTheory]

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -13,7 +13,8 @@ public partial class PurchOrderLine
 
     public long? RefSalesOrderLine { get; set; }
 
-    public int ItemId { get; set; }
+    /// <summary>Kartoteka pozycji: RecId InventTable (FK_PurchOrderLine_InventTable, bez usuwania użytej kartoteki).</summary>
+    public long ItemId { get; set; }
 
     public decimal? QtyOrdered { get; set; }
 

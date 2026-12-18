@@ -3929,8 +3929,8 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<decimal>("DiscountPercentage")
                         .HasColumnType("numeric(5, 2)");
 
-                    b.Property<int>("ItemId")
-                        .HasColumnType("integer");
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
 
                     b.Property<decimal?>("Price")
                         .HasColumnType("numeric(19, 4)");
@@ -3959,6 +3959,8 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     b.HasKey("RecId");
+
+                    b.HasIndex("ItemId");
 
                     b.ToTable("PurchOrderLine", "erp");
                 });
@@ -7635,6 +7637,16 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("Proj");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.PurchOrderLine", b =>
+                {
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchOrderLine_InventTable");
                 });
 
             modelBuilder.Entity("Gr8B.Models.RouteOperation", b =>

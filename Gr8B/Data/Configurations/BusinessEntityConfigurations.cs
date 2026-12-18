@@ -1725,6 +1725,11 @@ internal sealed class PurchOrderLineConfiguration : IEntityTypeConfiguration<Pur
 
         entity.ToTable("PurchOrderLine");
 
+        // TSK-015 (review P1): rzeczywisty FK do kartoteki. Zapis pozycji blokuje kartotekę FOR KEY SHARE (zmiana rodzaju
+        // i usunięcie czekają na transakcję pozycji), usunięcie użytej kartoteki jest odrzucane, a sieroty nie powstają.
+        entity.HasOne<InventTable>().WithMany().HasForeignKey(e => e.ItemId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_InventTable");
+
         entity.Property(e => e.ConfirmDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DiscountAmount).HasColumnType("numeric(19, 4)");

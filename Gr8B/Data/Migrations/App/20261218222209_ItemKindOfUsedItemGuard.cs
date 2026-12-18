@@ -10,8 +10,8 @@ namespace Gr8B.Data.Migrations.App
     /// a zwykły UPDATE kartoteki bierze FOR NO KEY UPDATE, który z nią nie koliduje. Trigger przy zmianie rodzaju podnosi
     /// blokadę do FOR UPDATE: czeka na niezatwierdzone pozycje dokumentów, a dokumenty zapisywane później czekają na zmianę.
     /// Dopiero potem sprawdza użycie na świeżym odczycie (READ COMMITTED), więc w żadnej kolejności transakcji nie powstanie
-    /// dokument z kartoteką o zmienionym rodzaju. Lista tabel odpowiada ItemCardService.IsUsedAsync; pozycje zakupu nie mają
-    /// FK do kartoteki (ItemId int), więc blokadę FOR KEY SHARE bierze dla nich trigger z migracji PurchOrderLineItemKeyShare.
+    /// dokument z kartoteką o zmienionym rodzaju. Lista tabel odpowiada ItemCardService.IsUsedAsync; pozycje zakupu w tej migracji nie mają
+    /// jeszcze FK do kartoteki; dodaje go migracja PurchOrderLineItemForeignKey.
     /// </summary>
     public partial class ItemKindOfUsedItemGuard : Migration
     {
