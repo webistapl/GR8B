@@ -1957,7 +1957,16 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("SalesInvoiceLine", tb => tb.HasTrigger("tr_SalesInvoiceLine_CalculateAmounts"));
+        entity.ToTable("SalesInvoiceLine", tb =>
+        {
+            tb.HasTrigger("tr_SalesInvoiceLine_CalculateAmounts");
+            // Pozycja ze źródłem w zamówieniu musi nieść zamówienie: inaczej złożone FK (MATCH SIMPLE) nie byłyby sprawdzane.
+            tb.HasCheckConstraint("CK_SalesInvoiceLine_OrderLineHasOrder", "\"SalesOrderLineId\" IS NULL OR \"SalesOrderId\" IS NOT NULL");
+        });
+
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesInvoiceLine_Company");
 
         entity.HasIndex(e => e.InvoiceId, "IX_SalesInvoiceLine_Invoice");
 
@@ -2000,7 +2009,8 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         .HasConstraintName("FK_SalesInvoiceLine_Currency");
 
         entity.HasOne(d => d.Invoice).WithMany(p => p.SalesInvoiceLines)
-        .HasForeignKey(d => d.InvoiceId)
+        .HasForeignKey(d => new { d.DataAreaId, d.InvoiceId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesInvoiceLine_SalesInvoice");
 
         entity.HasOne(d => d.Item).WithMany(p => p.SalesInvoiceLines)
@@ -2018,11 +2028,17 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         .HasConstraintName("FK_SalesInvoiceLine_InvoiceLineType");
 
         entity.HasOne(d => d.Project).WithMany(p => p.SalesInvoiceLines)
-        .HasForeignKey(d => d.ProjectId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesInvoiceLine_Project");
 
+        // Pozycja zamówienia należy do zamówienia pozycji faktury; zgodność tego zamówienia z zamówieniem nagłówka
+        // (a przez nie ze spółką) egzekwuje FK_SalesInvoiceLine_InvoiceOrder z migracji InvoiceLineSourceAndDraftForm.
         entity.HasOne(d => d.SalesOrderLine).WithMany(p => p.SalesInvoiceLines)
-        .HasForeignKey(d => d.SalesOrderLineId)
+        .HasForeignKey(d => new { d.SalesOrderId, d.SalesOrderLineId })
+        .HasPrincipalKey(p => new { p.SalesOrderId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesInvoiceLine_SalesOrderLine");
 
         entity.HasOne(d => d.TaxGroup).WithMany(p => p.SalesInvoiceLines)
@@ -2044,6 +2060,12 @@ internal sealed class SalesInvoiceTableConfiguration : IEntityTypeConfiguration<
 
         entity.ToTable("SalesInvoiceTable");
 
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesInvoiceTable_Company");
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesInvoiceTable_DataAreaId_RecId");
+
         entity.HasIndex(e => e.CustId, "IX_SalesInvoiceTable_CustId");
 
         entity.HasIndex(e => e.InvoiceDate, "IX_SalesInvoiceTable_InvoiceDate");
@@ -2060,7 +2082,7 @@ internal sealed class SalesInvoiceTableConfiguration : IEntityTypeConfiguration<
 
         entity.HasIndex(e => e.TaxCompliance, "IX_SalesInvoiceTable_TaxCompliance");
 
-        entity.HasIndex(e => e.InvoiceId, "UQ_SalesInvoiceTable_InvoiceId").IsUnique();
+        entity.HasIndex(e => new { e.DataAreaId, e.InvoiceId }, "UQ_SalesInvoiceTable_Company_InvoiceId").IsUnique();
 
         entity.Property(e => e.AttachmentsCount).HasDefaultValue(0);
         entity.Property(e => e.CreatedDateTime)
@@ -2091,8 +2113,9 @@ internal sealed class SalesInvoiceTableConfiguration : IEntityTypeConfiguration<
         entity.Property(e => e.TaxAmount).HasColumnType("numeric(18, 2)");
 
         entity.HasOne(d => d.Cust).WithMany(p => p.SalesInvoiceTables)
-        .HasForeignKey(d => d.CustId)
-        .OnDelete(DeleteBehavior.ClientSetNull)
+        .HasForeignKey(d => new { d.DataAreaId, d.CustId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesInvoiceTable_CustTable");
 
         entity.HasOne(d => d.InvoiceStatusNavigation).WithMany(p => p.SalesInvoiceTables)
@@ -2108,12 +2131,22 @@ internal sealed class SalesInvoiceTableConfiguration : IEntityTypeConfiguration<
         .HasConstraintName("FK_SalesInvoiceTable_PaymentStatus");
 
         entity.HasOne(d => d.Project).WithMany(p => p.SalesInvoiceTables)
-        .HasForeignKey(d => d.ProjectId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesInvoiceTable_ProjTable");
 
         entity.HasOne(d => d.SalesOrder).WithMany(p => p.SalesInvoiceTables)
-        .HasForeignKey(d => d.SalesOrderId)
+        .HasForeignKey(d => new { d.DataAreaId, d.SalesOrderId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesInvoiceTable_SalesOrder");
+
+        entity.HasOne<SalesQuotationTable>().WithMany()
+        .HasForeignKey(d => new { d.DataAreaId, d.SalesQuotationId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
+        .HasConstraintName("FK_SalesInvoiceTable_SalesQuotation");
 
         entity.HasOne(d => d.TaxComplianceNavigation).WithMany(p => p.SalesInvoiceTables)
         .HasForeignKey(d => d.TaxCompliance)
@@ -2214,6 +2247,8 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         // Numer pozycji jest unikalny w zamówieniu: równoległe dodanie dwóch pozycji nie zduplikuje LP.
         entity.HasIndex(e => new { e.SalesOrderId, e.LineNumber }, "UQ_SalesOrderLine_Order_LineNumber").IsUnique();
+        // Cel złożonego FK źródła pozycji faktury: pozycja razem z jej zamówieniem.
+        entity.HasAlternateKey(e => new { e.SalesOrderId, e.RecId }).HasName("AK_SalesOrderLine_SalesOrderId_RecId");
 
         entity.Property(e => e.BatchNumber).HasMaxLength(50);
         entity.Property(e => e.ClosedDate).HasColumnType("timestamp with time zone");
