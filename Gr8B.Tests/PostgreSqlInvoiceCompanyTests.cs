@@ -433,6 +433,8 @@ public class PostgreSqlInvoiceCompanyTests
             Assert.Equal("Pozycje faktur ze zrodlem w innym zamowieniu niz zamowienie naglowka: 1; faktury z oferta spoza spolki lub nieistniejaca: 1. "
                          + "Popraw te dane przed migracja InvoiceLineSourceAndDraftForm.", pg.MessageText);
         }
+        // Odrzucona migracja nie jest zastosowana; stan zatrzymuje się na migracji tuż przed nią (inne gałęzie mogą
+        // dodać niezależne migracje między „previous” a odrzuconą).
         await using (var app = db.NewApp())
         {
             // Migracje z innych gałęzi mogą leżeć między "previous" a odrzuconą: odrzucona i dalsze nie są zastosowane.

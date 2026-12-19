@@ -51,6 +51,9 @@ public partial class CrmOpportunityTable : Gr8B.Companies.ICompanyOwned
     /// <summary>Powód zamknięcia; wymagany dla przegranej i anulowania.</summary>
     public string? CloseReason { get; set; }
 
+    /// <summary>Zamówienie, którego potwierdzenie (z oferty tej szansy) przyniosło wygraną; tylko dla wyniku Won (TSK-017).</summary>
+    public long? WonSalesOrderRecId { get; set; }
+
     public bool IsOpen => Outcome == OpportunityOutcome.Open;
 
     [EntityAppField]

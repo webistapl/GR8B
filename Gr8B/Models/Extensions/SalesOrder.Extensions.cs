@@ -11,6 +11,12 @@ public partial class SalesOrder : Gr8B.Companies.ICompanyOwned
     /// <summary>Token współbieżności (xmin PostgreSQL): edycja nieaktualnej wersji kończy się konfliktem.</summary>
     public uint Version { get; set; }
 
+    /// <summary>Oferta źródłowa konwersji (TSK-023). Jedna oferta tworzy najwyżej jedno zamówienie (unikalny indeks, D13).</summary>
+    public long? SourceQuotationRecId { get; set; }
+
+    /// <summary>Wydana wersja oferty, z której migawki powstało zamówienie.</summary>
+    public long? SourceQuotationVersionRecId { get; set; }
+
 
     [EntityAppField]
     [NotMapped]

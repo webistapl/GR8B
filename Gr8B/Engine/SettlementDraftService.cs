@@ -22,10 +22,36 @@ public sealed record SettleableLine(long FulfillmentLineId, long OrderLineId, in
     public decimal Available => Math.Max(0m, Accepted - Allocated);
 }
 
+/// <summary>Rozbieżność szkicu z aktualnym stanem źródeł (TSK-034). Kod jest stabilny; komunikat dla użytkownika.</summary>
+public sealed record DraftIssue(string Code, string Message);
+
+/// <summary>Wynik weryfikacji szkicu: aktualny, gdy źródła, ilości, warunki i sumy zgadzają się z bieżącym stanem.</summary>
+public sealed record DraftVerification(long DraftId, string DraftNumber, IReadOnlyList<DraftIssue> Issues)
+{
+    public bool IsCurrent => Issues.Count == 0;
+}
+
+public static class DraftIssueCodes
+{
+    public const string Cancelled = "DRAFT_CANCELLED";
+    public const string OrderNotConfirmed = "ORDER_NOT_CONFIRMED";
+    public const string TermsChanged = "TERMS_CHANGED";
+    public const string PartyChanged = "PARTY_CHANGED";
+    public const string NoLines = "DRAFT_NO_LINES";
+    public const string ConfirmationMissing = "CONFIRMATION_MISSING";
+    public const string SourceMissing = "SOURCE_MISSING";
+    public const string QtyUnavailable = "QTY_UNAVAILABLE";
+    public const string AmountChanged = "AMOUNT_CHANGED";
+    public const string TotalMismatch = "TOTAL_MISMATCH";
+}
+
 public interface ISettlementDraftService
 {
     Task<IReadOnlyList<SettleableLine>> SettleableAsync(string dataAreaId, long orderId, CancellationToken ct = default);
     Task<DraftResult> CreateAsync(CreateDraftCommand command, CancellationToken ct = default);
+
+    /// <summary>Sprawdza szkic względem bieżących źródeł; null, gdy szkic nie istnieje w spółce. Niczego nie zapisuje.</summary>
+    Task<DraftVerification?> VerifyAsync(string dataAreaId, long draftId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -119,11 +145,10 @@ public sealed class SettlementDraftService : ISettlementDraftService
                 errors.Add(label + "pozycja nie ma potwierdzonych warunków handlowych.");
                 continue;
             }
-            // Udział w kwocie pozycji wg ilości; wstępnie, do czasu zatwierdzonego profilu kalkulacji (P06).
-            var net = decimal.Round(snapshot.TotalLineAmount * input.Qty / snapshot.Qty, 2, MidpointRounding.AwayFromZero);
+            var net = Share(snapshot.TotalLineAmount, snapshot.Qty, input.Qty);
             drafted.Add(new SettlementDraftLine
             {
-                SalesOrderLineRecId = source.OrderLineId, FulfillmentLineRecId = source.FulfillmentLineId, Qty = input.Qty,
+                SalesOrderRecId = cmd.OrderId, SalesOrderLineRecId = source.OrderLineId, FulfillmentLineRecId = source.FulfillmentLineId, Qty = input.Qty,
                 SalesPrice = snapshot.SalesPrice, DiscountPercentage = snapshot.DiscountPercentage, NetAmount = net
             });
         }
@@ -165,6 +190,70 @@ public sealed class SettlementDraftService : ISettlementDraftService
                 : Fail(FulfillmentOutcome.Conflict, "Szkic został zmieniony równolegle. Odśwież stronę i ponów operację.");
         }
     }
+
+    /// <summary>
+    /// TSK-034: weryfikacja szkicu na czas odczytu. Szkic nie zajmuje ilości, więc inne szkice na tych samych realizacjach nie są
+    /// rozbieżnością; liczy się tylko ilość zaakceptowana po odwróceniach minus zajęta przez zatwierdzone rozliczenia. Kwoty są
+    /// przeliczane z ostatniego potwierdzenia tą samą regułą co przy tworzeniu. Te same sprawdzenia wykona zatwierdzenie (TSK-035).
+    /// </summary>
+    public async Task<DraftVerification?> VerifyAsync(string dataAreaId, long draftId, CancellationToken ct = default)
+    {
+        var draft = await _db.SettlementDrafts.AsNoTracking().Include(d => d.Lines)
+            .FirstOrDefaultAsync(d => d.RecId == draftId && d.DataAreaId == dataAreaId, ct);
+        if (draft == null) return null;
+        var issues = new List<DraftIssue>();
+        if (draft.Status == SettlementDraftStatuses.Cancelled)
+            return new(draft.RecId, draft.DraftNumber, new[] { new DraftIssue(DraftIssueCodes.Cancelled, "Szkic jest anulowany.") });
+
+        if (draft.Lines.Count == 0)
+            issues.Add(new(DraftIssueCodes.NoLines, "Szkic nie zawiera pozycji rozliczenia."));
+
+        var order = await _db.SalesOrders.AsNoTracking().InCompany(dataAreaId).SingleAsync(o => o.RecId == draft.SalesOrderRecId, ct);
+        var confirmed = await _db.SalesOrderStatuses.AsNoTracking().AnyAsync(s => s.RecId == order.SalesOrderStatus && s.StatusCode == OrderStatusCodes.Confirmed, ct);
+        if (!confirmed)
+            issues.Add(new(DraftIssueCodes.OrderNotConfirmed, "Zamówienie nie jest w stanie potwierdzonym (np. jest otwarte do zmiany warunków)."));
+        var terms = await _db.SalesOrderConfirmations.AsNoTracking().Include(c => c.Lines)
+            .Where(c => c.SalesOrderRecId == draft.SalesOrderRecId).OrderByDescending(c => c.VersionNo).FirstOrDefaultAsync(ct);
+        if (terms == null)
+        {
+            issues.Add(new(DraftIssueCodes.ConfirmationMissing, "Brak potwierdzonych warunków zamówienia."));
+            return new(draft.RecId, draft.DraftNumber, issues);
+        }
+        if (terms.VersionNo != draft.ConfirmationVersionNo)
+            issues.Add(new(DraftIssueCodes.TermsChanged, $"Szkic powstał na warunkach wersji {draft.ConfirmationVersionNo}, a obowiązuje wersja {terms.VersionNo}."));
+        if (terms.CustId != draft.CustId || terms.ProjectRecId != draft.ProjectRecId || terms.CurrencyCode != draft.CurrencyCode)
+            issues.Add(new(DraftIssueCodes.PartyChanged, "Klient, projekt lub waluta szkicu różni się od potwierdzonych warunków zamówienia."));
+
+        var settleable = (await SettleableAsync(dataAreaId, draft.SalesOrderRecId, ct)).ToDictionary(s => s.FulfillmentLineId);
+        foreach (var line in draft.Lines.OrderBy(l => l.RecId))
+        {
+            if (!settleable.TryGetValue(line.FulfillmentLineRecId, out var source) || source.OrderLineId != line.SalesOrderLineRecId)
+            {
+                issues.Add(new(DraftIssueCodes.SourceMissing, $"Wpis realizacji {line.FulfillmentLineRecId} nie jest już źródłem tej pozycji zamówienia."));
+                continue;
+            }
+            var label = $"Pozycja {source.LineNumber}, realizacja #{source.FulfillmentNo}: ";
+            if (line.Qty > source.Available)
+                issues.Add(new(DraftIssueCodes.QtyUnavailable, label + $"ilość {line.Qty:0.####} przekracza dostępną {source.Available:0.####}."));
+            var snapshot = terms.Lines.FirstOrDefault(l => l.SalesOrderLineRecId == line.SalesOrderLineRecId);
+            if (snapshot == null || snapshot.Qty <= 0)
+            {
+                issues.Add(new(DraftIssueCodes.AmountChanged, label + "pozycja nie ma już potwierdzonych warunków."));
+                continue;
+            }
+            var net = Share(snapshot.TotalLineAmount, snapshot.Qty, line.Qty);
+            if (net != line.NetAmount || snapshot.SalesPrice != line.SalesPrice || snapshot.DiscountPercentage != line.DiscountPercentage)
+                issues.Add(new(DraftIssueCodes.AmountChanged, label + $"kwota wg potwierdzonych warunków to {net:0.00}, w szkicu {line.NetAmount:0.00}."));
+        }
+        var total = draft.Lines.Sum(l => l.NetAmount);
+        if (total != draft.NetAmount)
+            issues.Add(new(DraftIssueCodes.TotalMismatch, $"Suma pozycji {total:0.00} różni się od kwoty nagłówka {draft.NetAmount:0.00}."));
+        return new(draft.RecId, draft.DraftNumber, issues);
+    }
+
+    /// <summary>Udział w kwocie pozycji wg ilości; wstępnie, do czasu zatwierdzonego profilu kalkulacji (P06).</summary>
+    public static decimal Share(decimal lineTotal, decimal lineQty, decimal qty)
+        => decimal.Round(lineTotal * qty / lineQty, 2, MidpointRounding.AwayFromZero);
 
     private Task<SettlementDraft?> FindByKeyAsync(long orderId, Guid key, CancellationToken ct)
         => _db.SettlementDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.SalesOrderRecId == orderId && d.RequestKey == key, ct);

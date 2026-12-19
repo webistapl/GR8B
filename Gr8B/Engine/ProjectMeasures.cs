@@ -13,8 +13,11 @@ public sealed record MeasureAmount(string Currency, decimal Amount, int Document
 /// </summary>
 public sealed record ProjectMeasure(string Code, string Name, string Source, bool Available, string? Note, IReadOnlyList<MeasureAmount> Amounts);
 
-/// <summary>Przeszkoda w zamknięciu projektu: otwarta część dokumentu, którą trzeba wyjaśnić przed zamknięciem.</summary>
-public sealed record ProjectCloseIssue(string Code, string Document, string Message);
+/// <summary>
+/// Przeszkoda w zamknięciu projektu: otwarta część dokumentu, którą trzeba wyjaśnić przed zamknięciem. Ilości są podawane
+/// per pozycja z jednostką utrwaloną w potwierdzeniu; ilości różnych pozycji (i jednostek) nie są sumowane.
+/// </summary>
+public sealed record ProjectCloseIssue(string Code, string Document, string Message, int? LineNumber = null, decimal? Qty = null, string? Unit = null);
 
 /// <summary>Mierniki projektu i przegląd gotowości do zamknięcia (TSK-030).</summary>
 public sealed record ProjectMeasuresResult(
@@ -110,13 +113,16 @@ public sealed class ProjectMeasuresService : IProjectMeasuresService
         var measures = new List<ProjectMeasure>();
         var issues = new List<ProjectCloseIssue>();
 
-        // Prognoza z ofert projektu, które nie zostały zamienione na zamówienie (zamówienie liczy się w miarach kontraktu).
+        // Prognoza z aktywnych ofert projektu (robocze i wydane, po stabilnych kodach stanów), niezamienionych na zamówienie.
+        // Oferty utracone, potwierdzone (zamówienie liczy się w kontrakcie) i w innych stanach nie są prognozą.
         var quotations = await _db.SalesQuotationTables.AsNoTracking().InCompany(dataAreaId)
-            .Where(q => q.ProjectId == projectId && q.SalesOrderId == null)
+            .Where(q => q.ProjectId == projectId && q.SalesOrderId == null
+                        && (q.SalesQuotationStatusNavigation.StatusCode == QuotationStatusCodes.Draft
+                            || q.SalesQuotationStatusNavigation.StatusCode == QuotationStatusCodes.Released))
             .Select(q => new { q.CurrencyCode, Amount = q.SalesQuotationLines.Sum(l => (decimal?)l.LineAmount) ?? 0m })
             .ToListAsync(ct);
-        measures.Add(new ProjectMeasure(ProjectMeasureCodes.Forecast, "Prognoza (oferty)", "Oferty projektu bez zamówienia", true,
-            "Prognoza nie jest dodawana do wartości zamówień. Szanse sprzedaży nie są przypisane do projektu.",
+        measures.Add(new ProjectMeasure(ProjectMeasureCodes.Forecast, "Prognoza (oferty)", "Aktywne oferty projektu (robocze i wydane) bez zamówienia", true,
+            "Prognoza nie jest dodawana do wartości zamówień. Oferty utracone i potwierdzone nie są prognozą. Szanse sprzedaży nie są przypisane do projektu.",
             Group(quotations.Select(q => (CurrencyOf(q.CurrencyCode), q.Amount)))));
 
         // Zamówienia projektu z ostatnim potwierdzeniem; zamówienie bez potwierdzenia jest robocze i nie ma kontraktu.
@@ -143,22 +149,26 @@ public sealed class ProjectMeasuresService : IProjectMeasuresService
                 continue;
             }
             var currency = CurrencyOf(t.CurrencyCode);
-            decimal orderContracted = 0m, orderExecuted = 0m, open = 0m;
-            foreach (var line in t.Lines.Where(l => l.Qty > 0m))
+            decimal orderContracted = 0m, orderExecuted = 0m;
+            var openLines = new List<ProjectCloseIssue>();
+            foreach (var line in t.Lines.Where(l => l.Qty > 0m).OrderBy(l => l.LineNumber))
             {
                 var lineCancelled = cancelled.GetValueOrDefault(line.SalesOrderLineRecId);
                 var lineAccepted = accepted.GetValueOrDefault(line.SalesOrderLineRecId);
                 orderContracted += Share(line, line.Qty - lineCancelled);
                 orderExecuted += Share(line, lineAccepted);
-                open += Math.Max(0m, line.Qty - lineCancelled - lineAccepted);
+                var open = Math.Max(0m, line.Qty - lineCancelled - lineAccepted);
+                // Każda pozycja osobno, z jednostką potwierdzenia: 3 szt. i 2 h to dwie przeszkody, nie „5”.
+                if (open > 0m)
+                    openLines.Add(new(ProjectCloseIssueCodes.OpenOrderQuantity, order.SalesOrderId,
+                        $"Pozycja {line.LineNumber}: otwarta ilość do wykonania {open:0.####} {line.UnitCode}. Wykonaj ją albo anuluj resztę zamówienia.",
+                        line.LineNumber, open, line.UnitCode));
             }
             contracted.Add((currency, orderContracted));
             if (orderExecuted != 0m) executed.Add((currency, orderExecuted));
             if (order.StatusCode == OrderStatusCodes.Revision)
                 issues.Add(new(ProjectCloseIssueCodes.OrderInRevision, order.SalesOrderId, "Zamówienie jest otwarte do zmiany warunków: potwierdź nową wersję."));
-            if (open > 0m)
-                issues.Add(new(ProjectCloseIssueCodes.OpenOrderQuantity, order.SalesOrderId,
-                    $"Otwarta ilość do wykonania: {open:0.####}. Wykonaj ją albo anuluj resztę zamówienia."));
+            issues.AddRange(openLines);
         }
         measures.Add(new ProjectMeasure(ProjectMeasureCodes.Contracted, "Zakontraktowane", "Ostatnie potwierdzenie zamówień minus anulowana reszta", true,
             "Zamówienia robocze nie są kontraktem.", Group(contracted)));
@@ -168,17 +178,23 @@ public sealed class ProjectMeasuresService : IProjectMeasuresService
         // Wykonanie, które nie zostało jeszcze zajęte przez zatwierdzone rozliczenie, jest otwartą częścią projektu.
         var fulfillmentLines = await _db.SalesFulfillmentLines.AsNoTracking()
             .Where(l => orderIds.Contains(l.Fulfillment.SalesOrderRecId))
-            .Select(l => new { l.RecId, l.Qty, Order = l.Fulfillment.SalesOrderRecId }).ToListAsync(ct);
+            .Select(l => new { l.RecId, l.Qty, Order = l.Fulfillment.SalesOrderRecId, l.SalesOrderLineRecId }).ToListAsync(ct);
         var fulfillmentIds = fulfillmentLines.Select(l => l.RecId).ToList();
         var reversed = await _db.SalesFulfillmentReversals.AsNoTracking().Where(r => fulfillmentIds.Contains(r.FulfillmentLineRecId))
             .GroupBy(r => r.FulfillmentLineRecId).Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) }).ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
         var allocated = await _allocations.AllocatedQtyAsync(fulfillmentIds, ct);
-        foreach (var group in fulfillmentLines.GroupBy(l => l.Order))
+        // Pozycja i jednostka z ostatniego potwierdzenia; ilości sumowane tylko w obrębie jednej pozycji (jedna jednostka).
+        var termLines = terms.Values.SelectMany(t => t.Lines).ToDictionary(l => l.SalesOrderLineRecId);
+        var orderLineInfo = await _db.SalesOrderLines.AsNoTracking().Where(l => orderIds.Contains(l.SalesOrderId))
+            .Select(l => new { l.RecId, l.LineNumber, Unit = l.Unit != null ? l.Unit.UnitId : null }).ToDictionaryAsync(l => l.RecId, ct);
+        foreach (var group in fulfillmentLines.GroupBy(l => (l.Order, l.SalesOrderLineRecId)).OrderBy(g => g.Key.Order))
         {
             var unsettled = group.Sum(l => Math.Max(0m, l.Qty - reversed.GetValueOrDefault(l.RecId) - allocated.GetValueOrDefault(l.RecId)));
-            if (unsettled > 0m)
-                issues.Add(new(ProjectCloseIssueCodes.UnsettledExecution, orders.First(o => o.RecId == group.Key).SalesOrderId,
-                    $"Wykonana ilość bez zatwierdzonego rozliczenia: {unsettled:0.####}."));
+            if (unsettled <= 0m) continue;
+            var (lineNumber, unit) = termLines.TryGetValue(group.Key.SalesOrderLineRecId, out var tl) ? (tl.LineNumber, tl.UnitCode)
+                : orderLineInfo.TryGetValue(group.Key.SalesOrderLineRecId, out var ol) ? (ol.LineNumber, ol.Unit ?? "?") : (0, "?");
+            issues.Add(new(ProjectCloseIssueCodes.UnsettledExecution, orders.First(o => o.RecId == group.Key.Order).SalesOrderId,
+                $"Pozycja {lineNumber}: wykonana ilość bez zatwierdzonego rozliczenia {unsettled:0.####} {unit}.", lineNumber, unsettled, unit));
         }
 
         var drafts = await _db.SettlementDrafts.AsNoTracking()
@@ -204,7 +220,7 @@ public sealed class ProjectMeasuresService : IProjectMeasuresService
         var notChecked = new[]
         {
             "Eksporty i wynik importu w Optimie (US-020) — brak danych do sprawdzenia.",
-            "Zakupy, produkcja i praca projektu (EP-05) — nie są jeszcze sprawdzane."
+            "Zlecenia pracy, zakupy i produkcja projektu (EP-05) są prowadzone w systemie, ale ten przegląd ich nie sprawdza — otwarte dokumenty EP-05 wymagają weryfikacji przed zamknięciem."
         };
         return new ProjectMeasuresResult(measures, issues, notChecked);
     }

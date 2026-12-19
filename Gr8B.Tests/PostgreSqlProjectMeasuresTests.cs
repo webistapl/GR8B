@@ -74,6 +74,7 @@ public class PostgreSqlProjectMeasuresTests
         // Zamówienie robocze w projekcie (bez potwierdzenia) oraz oferta projektu niezamieniona na zamówienie.
         var draftOrder = await db.AddOrderAsync("DEV1", "SO-M3", c.F.Cust1, project, c.Employee);
         var quotation = await db.AddQuotationAsync("DEV1", "Q-M1", c.F.Cust1, project);
+        await db.MakeEditableAsync(quotation); // aktywna oferta robocza (ROB)
         await db.AddLineAsync("DEV1", quotation, 1);
         await db.AddLineAsync("DEV1", quotation, 2);
 
@@ -122,10 +123,14 @@ public class PostgreSqlProjectMeasuresTests
             (ProjectCloseIssueCodes.DraftOrder, "SO-M3"),
             (ProjectCloseIssueCodes.OpenOrderQuantity, "SO-M1"),
             (ProjectCloseIssueCodes.OpenOrderQuantity, "SO-M2"),
+            (ProjectCloseIssueCodes.OpenOrderQuantity, "SO-M2"),
             (ProjectCloseIssueCodes.UnsettledExecution, "SO-M1"),
         }, issues);
-        Assert.Contains("1", m.CloseIssues.Single(i => i.Code == ProjectCloseIssueCodes.OpenOrderQuantity && i.Document == "SO-M1").Message);
-        Assert.Contains("3", m.CloseIssues.Single(i => i.Code == ProjectCloseIssueCodes.OpenOrderQuantity && i.Document == "SO-M2").Message);
+        // Ilości per pozycja (bez sumy pozycji): SO-M1 poz. 1 = 1; SO-M2 poz. 1 = 2 i poz. 2 = 1.
+        (string, int?, decimal?)[] Open() => m.CloseIssues.Where(i => i.Code == ProjectCloseIssueCodes.OpenOrderQuantity)
+            .Select(i => (i.Document, i.LineNumber, i.Qty)).OrderBy(i => i.Document).ThenBy(i => i.LineNumber).ToArray();
+        Assert.Equal(new (string, int?, decimal?)[] { ("SO-M1", 1, 1m), ("SO-M2", 1, 2m), ("SO-M2", 2, 1m) }, Open());
+        Assert.Equal((1, 1m), m.CloseIssues.Where(i => i.Code == ProjectCloseIssueCodes.UnsettledExecution).Select(i => (i.LineNumber!.Value, i.Qty!.Value)).Single());
         Assert.NotEmpty(m.NotChecked);
 
         // Budżet w walucie projektu jest osobną miarą; projekt bez waluty nie pokazuje budżetu jako kwoty.
@@ -175,5 +180,82 @@ public class PostgreSqlProjectMeasuresTests
         Assert.Equal(18m, m.Get(ProjectMeasureCodes.Executed).Amounts.Single().Amount);
         Assert.Equal(new[] { ProjectCloseIssueCodes.UnsettledExecution }, m.CloseIssues.Select(i => i.Code));
         Assert.Empty(m.Get(ProjectMeasureCodes.SettlementDrafts).Amounts);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Forecast_counts_only_active_quotations_without_an_order(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var order = await OrderAsync(c, "SO-F1");
+        var project = await ConfirmAsync(c, order);
+        long Status(AppDbContext app, string code) => app.SalesQuotationStatuses.Where(s => s.StatusCode == code).Select(s => s.RecId).Single();
+
+        // Pięć ofert projektu po 20: robocza, wydana, utracona, potwierdzona z zamówieniem, w stanie spoza cyklu (np. anulowana).
+        var ids = new Dictionary<string, long>();
+        foreach (var code in new[] { "ROB", "WYD", "UTR", "POT", "ANX" })
+        {
+            var q = await db.AddQuotationAsync("DEV1", "Q-F-" + code, c.F.Cust1, project);
+            await db.AddLineAsync("DEV1", q, 1);
+            await db.AddLineAsync("DEV1", q, 2);
+            ids[code] = q;
+        }
+        await using (var app = db.NewApp())
+        {
+            if (!await app.SalesQuotationStatuses.AnyAsync(s => s.StatusCode == "ANX"))
+                app.SalesQuotationStatuses.Add(new SalesQuotationStatus { StatusId = 99, StatusCode = "ANX", StatusName = "Anulowana (test)", IsActive = true });
+            await app.SaveChangesAsync();
+            foreach (var (code, q) in ids)
+            {
+                var row = await app.SalesQuotationTables.SingleAsync(x => x.RecId == q);
+                row.SalesQuotationStatus = Status(app, code);
+                if (code == "POT") row.SalesOrderId = order;
+            }
+            await app.SaveChangesAsync();
+        }
+
+        var forecast = (await MeasuresAsync(c, project))!.Get(ProjectMeasureCodes.Forecast);
+        // Tylko robocza i wydana: 2 dokumenty, 40; utracona, potwierdzona i spoza cyklu nie podnoszą prognozy.
+        Assert.Equal((40m, 2), forecast.Amounts.Select(a => (a.Amount, a.Documents)).Single());
+        Assert.Contains("utracone", forecast.Note);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Open_quantities_of_lines_in_different_units_are_not_summed(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var order = await OrderAsync(c, "SO-U1");
+        string pieces, hours;
+        await using (var app = db.NewApp())
+        {
+            var h = new UnitTable { UnitId = "h-test", UnitName = "godzina", IsActive = true };
+            app.UnitTables.Add(h);
+            await app.SaveChangesAsync();
+            var l2 = await app.SalesOrderLines.SingleAsync(l => l.SalesOrderId == order && l.LineNumber == 2);
+            l2.UnitId = h.RecId;
+            l2.Qty = 2m; l2.QtyOrdered = 2m; l2.TotalLineAmount = SalesOrderConfirmationService.LineTotal(2m, 5m, 0m);
+            await app.SaveChangesAsync();
+            pieces = await app.UnitTables.Where(u => u.RecId == c.Unit).Select(u => u.UnitId).SingleAsync();
+            hours = h.UnitId;
+        }
+        await using (var app = db.NewApp())
+        {
+            var o = await app.SalesOrders.SingleAsync(x => x.RecId == order);
+            o.TotalAmount = await app.SalesOrderLines.Where(l => l.SalesOrderId == order).SumAsync(l => l.TotalLineAmount);
+            await app.SaveChangesAsync();
+        }
+        var project = await ConfirmAsync(c, order);
+
+        // Poz. 1: 2 w jednostce towaru, poz. 2: 2 h. Dwie przeszkody z jednostką potwierdzenia, bez wartości „4”.
+        var open = (await MeasuresAsync(c, project))!.CloseIssues.Where(i => i.Code == ProjectCloseIssueCodes.OpenOrderQuantity)
+            .OrderBy(i => i.LineNumber).ToList();
+        Assert.Equal(new (int?, decimal?, string?)[] { (1, 2m, pieces), (2, 2m, hours) }, open.Select(i => (i.LineNumber, i.Qty, i.Unit)).ToArray());
+        Assert.Contains(hours, open[1].Message);
+        Assert.DoesNotContain(open, i => i.Message.Contains(" 4 "));
     }
 }

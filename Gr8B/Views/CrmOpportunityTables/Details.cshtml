@@ -26,6 +26,11 @@
                 <dt class="col-sm-5">Data zamknięcia</dt><dd class="col-sm-7">@Model.ClosedDate?.ToString("yyyy-MM-dd")</dd>
                 <dt class="col-sm-5">Powód zamknięcia</dt><dd class="col-sm-7">@Model.CloseReason</dd>
             }
+            @if (Model.WonSalesOrderRecId != null)
+            {
+                <dt class="col-sm-5">Zamówienie wygranej</dt>
+                <dd class="col-sm-7" data-won-order="@ViewBag.WonOrderNumber"><a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.WonSalesOrderRecId">@ViewBag.WonOrderNumber</a></dd>
+            }
         </dl>
     </div>
     <div class="col-md-6">
@@ -42,6 +47,30 @@
         }
     </div>
 </div>
+@{ var quotations = (IReadOnlyList<Gr8B.ViewModels.OpportunityQuotationRow>)ViewBag.Quotations; }
+<h4 class="mt-4">Oferty</h4>
+@if (quotations.Count == 0)
+{
+    <p class="text-muted" data-opportunity-quotations="0">Brak ofert. Ofertę powiąże się z szansą w nagłówku oferty.</p>
+}
+else
+{
+    <p class="text-muted small">Przegrana jednej oferty nie zamyka szansy. Wygraną ustala pierwsze potwierdzone zamówienie z oferty szansy.</p>
+    <table class="table table-sm" data-opportunity-quotations="@quotations.Count">
+        <thead><tr><th>Oferta</th><th>Data</th><th>Status</th><th>Zamówienie</th></tr></thead>
+        <tbody>
+        @foreach (var q in quotations)
+        {
+            <tr>
+                <td><a asp-controller="SalesQuotationTables" asp-action="Details" asp-route-id="@q.RecId">@q.QuotationId</a></td>
+                <td>@q.QuotationDate?.ToString("yyyy-MM-dd")</td>
+                <td>@q.StatusName</td>
+                <td>@if (q.SalesOrderRecId != null) { <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@q.SalesOrderRecId">@q.SalesOrderNumber</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
 <h4 class="mt-4">Historia etapów</h4>
 <table class="table table-sm">
     <thead><tr><th>Data (UTC)</th><th>Z etapu</th><th>Na etap</th></tr></thead>

@@ -389,15 +389,24 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
             // Wynik końcowy zapisuje datę i autora; przegrana i anulowanie wymagają niepustego powodu.
             tb.HasCheckConstraint("CK_CrmOpportunity_Closure",
                 "(\"Outcome\" = 'Open' AND \"ClosedDate\" IS NULL AND \"ClosedBy\" IS NULL AND \"CloseReason\" IS NULL) " +
-                "OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL) " +
+                "OR (\"Outcome\" = 'Won' AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL AND \"WonSalesOrderRecId\" IS NOT NULL) " +
                 "OR (\"Outcome\" IN ('Lost', 'Cancelled') AND \"ClosedDate\" IS NOT NULL AND \"ClosedBy\" IS NOT NULL " +
                 "AND COALESCE(length(btrim(\"CloseReason\")), 0) > 0)");
+            // Zamówienie wygranej istnieje tylko przy wyniku Won (TSK-017).
+            tb.HasCheckConstraint("CK_CrmOpportunity_WonOrder", "\"WonSalesOrderRecId\" IS NULL OR \"Outcome\" = 'Won'");
             tb.HasCheckConstraint("CK_CrmOpportunity_Probability", "\"Probability\" IS NULL OR (\"Probability\" BETWEEN 0 AND 100)");
             tb.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
         });
 
         entity.HasIndex(e => new { e.DataAreaId, e.Outcome, e.ResponsibleId }, "IX_CrmOpportunity_Company_Outcome_Responsible");
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunity_DataAreaId_RecId");
+        // Cel klucza FK_SalesQuotationTable_OpportunityCustomer (oferta wskazuje szansę razem z klientem; review P1 TSK-017).
+        // Indeks, a nie klucz alternatywny EF: klient szansy bez ofert pozostaje zmienny.
+        entity.HasIndex(e => new { e.DataAreaId, e.RecId, e.CustId }, "UQ_CrmOpportunity_Company_RecId_Cust").IsUnique();
+        entity.HasOne<SalesOrder>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.WonSalesOrderRecId })
+            .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CrmOpportunity_WonSalesOrder");
 
         entity.Property(e => e.CreatedDateTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.EstRevenue).HasColumnType("numeric(18, 2)");
@@ -1528,8 +1537,12 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         .HasForeignKey(d => d.ManagerId)
         .HasConstraintName("FK_ProjTable_Employees_Manager");
 
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin (US-006)
+        // US-006: projekt nadrzędny z tej samej spółki (złożony FK do AK_ProjTable_DataAreaId_RecId).
         entity.HasOne(d => d.ParentProj).WithMany(p => p.InverseParentProj)
-        .HasForeignKey(d => d.ParentProjId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ParentProjId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_ProjTable_ParentProj");
 
         entity.HasOne(d => d.Phase).WithMany(p => p.ProjTables)
@@ -2234,6 +2247,18 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasIndex(e => new { e.DataAreaId, e.SalesOrderId }, "UQ_SalesOrder_Company_SalesOrderId").IsUnique();
+        // TSK-023/024: jedna oferta -> jedno zamówienie (także po zmianie wersji); źródła w tej samej spółce.
+        entity.HasIndex(e => e.SourceQuotationRecId, "UQ_SalesOrder_SourceQuotation").IsUnique().HasFilter("\"SourceQuotationRecId\" IS NOT NULL");
+        entity.HasOne<SalesQuotationTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.SourceQuotationRecId })
+            .HasPrincipalKey(q => new { q.DataAreaId, q.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_SourceQuotation");
+        entity.HasOne<SalesQuotationVersion>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.SourceQuotationVersionRecId })
+            .HasPrincipalKey(v => new { v.DataAreaId, v.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_SourceQuotationVersion");
+        entity.ToTable(t => t.HasCheckConstraint("CK_SalesOrder_QuotationSource",
+            "(\"SourceQuotationRecId\" IS NULL) = (\"SourceQuotationVersionRecId\" IS NULL)"));
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesOrder_DataAreaId_RecId");
 
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
@@ -2310,6 +2335,9 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         entity.Property(e => e.QtyCancelled).HasColumnType("numeric(18, 4)").HasDefaultValue(0m);
 
         entity.HasIndex(e => e.ItemId, "IX_SalesOrderLine_ItemId");
+        entity.HasOne<SalesQuotationVersionLine>().WithMany()
+            .HasForeignKey(e => e.SourceQuotationVersionLineRecId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrderLine_SourceQuotationVersionLine");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         // Numer pozycji jest unikalny w zamówieniu: równoległe dodanie dwóch pozycji nie zduplikuje LP.
         entity.HasIndex(e => new { e.SalesOrderId, e.LineNumber }, "UQ_SalesOrderLine_Order_LineNumber").IsUnique();
@@ -2518,6 +2546,10 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesQuotationTable_DataAreaId_RecId");
+        // US-012: kopia do nowej oferty wskazuje źródło w tej samej spółce; źródło nie może zostać usunięte.
+        entity.HasIndex(e => new { e.DataAreaId, e.CopiedFromQuotationRecId }, "IX_SalesQuotationTable_CopiedFrom");
+        entity.HasOne<SalesQuotationTable>().WithMany().HasForeignKey(e => new { e.DataAreaId, e.CopiedFromQuotationRecId })
+            .HasPrincipalKey(e => new { e.DataAreaId, e.RecId }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_CopiedFrom");
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
@@ -2554,13 +2586,22 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasForeignKey(d => d.PaymentTerms)
         .HasConstraintName("FK_SalesQuotationTable_PaymentTermsTable");
 
+        // Szansa oferty jest z tej samej spółki (TSK-017); zgodność klienta sprawdza serwer przy powiązaniu i zmianie klienta.
+        entity.HasOne<CrmOpportunityTable>().WithMany()
+            .HasForeignKey(d => new { d.DataAreaId, d.OpportunityId })
+            .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Opportunity");
+
         entity.HasOne(d => d.Project).WithMany(p => p.SalesQuotationTables)
         .HasForeignKey(d => new { d.DataAreaId, d.ProjectId })
         .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationTable_ProjTable");
 
+        // US-006: zamówienie oferty z tej samej spółki (złożony FK do AK_SalesOrder_DataAreaId_RecId).
         entity.HasOne(d => d.SalesOrder).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.SalesOrderId)
+        .HasForeignKey(d => new { d.DataAreaId, d.SalesOrderId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesQuotationTable_SalesOrder");
 
         entity.HasOne(d => d.SalesQuotationStatusNavigation).WithMany(p => p.SalesQuotationTables)

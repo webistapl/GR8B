@@ -40,6 +40,9 @@ public partial class SalesQuotationTable
     public string? Notes { get; set; }
 
     public long? ProjectId { get; set; }
+
+    /// <summary>Szansa sprzedaży tej samej spółki i klienta (TSK-017); opcjonalna. Jedna szansa może mieć wiele ofert.</summary>
+    public long? OpportunityId { get; set; }
     [EntityAppField]
     [NotMapped]
     public virtual Employee? CreatedByNavigation { get; set; }

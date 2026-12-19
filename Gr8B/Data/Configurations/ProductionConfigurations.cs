@@ -22,7 +22,10 @@ public sealed class ProductionTemplateConfiguration : IEntityTypeConfiguration<P
         entity.Property(e => e.CreatedDateTime).HasColumnType("timestamp with time zone");
         entity.Property(e => e.CreatedByAccount).HasMaxLength(450).IsRequired();
         entity.HasIndex(e => new { e.DataAreaId, e.ItemId, e.VersionNo }, "UQ_ProductionTemplate_Company_Item_Version").IsUnique();
-        entity.HasOne<InventTable>().WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionTemplate_Item");
+        entity.HasOne<InventTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.ItemId })
+            .HasPrincipalKey(i => new { i.DataAreaId, i.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionTemplate_Item");
     }
 }
 
@@ -96,7 +99,10 @@ public sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Prod
             .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_Project");
         entity.HasOne<SalesOrderLine>().WithMany().HasForeignKey(e => e.SalesOrderLineRecId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_SalesOrderLine");
-        entity.HasOne<InventTable>().WithMany().HasForeignKey(e => e.ItemId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_Item");
+        entity.HasOne<InventTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.ItemId })
+            .HasPrincipalKey(i => new { i.DataAreaId, i.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_Item");
         entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.UnitId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_Unit");
         entity.HasOne<Employee>().WithMany().HasForeignKey(e => e.ResponsibleEmployeeId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ProductionOrder_Responsible");
         entity.HasOne<ProductionTemplate>().WithMany()
