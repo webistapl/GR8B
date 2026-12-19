@@ -1,4 +1,4 @@
-﻿@model IEnumerable<Gr8B.ViewModels.InventTableVM>
+@model IEnumerable<Gr8B.ViewModels.InventTableVM>
 
 @{
     ViewBag.Title = "Kartoteka towarów";
@@ -55,6 +55,8 @@
                         <th>Waga</th>
                         <th>Ilość w paczce</th>
                         <th>Ilość na palecie</th>
+                        <th>Rodzaj</th>
+                        <th>Realizacja</th>
                         <th>Cena</th>
                         <th>Status</th>
                         <th>Akcje</th>
@@ -73,7 +75,9 @@
                             <td>@item.Weight kg</td>
                             <td>@item.PackQty</td>
                             <td>@item.PalletQty</td>
-                            <td>@(item.Price?.ToString("C"))</td>
+                            <td>@Gr8B.Models.ItemKinds.Label(item.ItemKind)</td>
+                            <td>@Gr8B.Models.FulfillmentMethods.Label(item.FulfillmentMethod)</td>
+                            <td>@(item.Price?.ToString("N2"))</td>
                             <td>
                                 <span class="status-badge @(item.IsActive ? "status-active" : "status-inactive")">
                                     @(item.IsActive ? "Aktywny" : "Nieaktywny")

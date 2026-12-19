@@ -1,0 +1,44 @@
+@model Gr8B.ViewModels.PurchaseOrderFormVM
+@{ ViewData["Title"] = Model.Input.Id == null ? "Nowe zamówienie zakupu" : "Zamówienie zakupu " + Model.Number; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form method="post" asp-action="@(Model.Input.Id == null ? "Create" : "Edit")">
+        <input type="hidden" name="Id" value="@Model.Input.Id" /><input type="hidden" name="Version" value="@Model.Input.Version" /><input type="hidden" name="RequestKey" value="@Model.Input.RequestKey" />
+        <div class="form-row">
+            <div class="form-group col-md-4"><label for="VendorId">Dostawca</label>
+                <select class="form-control" id="VendorId" name="VendorId" asp-items="@(new SelectList(Model.Vendors, "Value", "Text", Model.Input.VendorId?.ToString()))"><option value="">-- wybierz --</option></select></div>
+            <div class="form-group col-md-4"><label for="ProjectId">Projekt (zmiana wymaga zapisu, by odświeżyć zapotrzebowanie)</label>
+                <select class="form-control" id="ProjectId" name="ProjectId" asp-items="@(new SelectList(Model.Projects, "Value", "Text", Model.Input.ProjectId?.ToString()))"><option value="">-- wybierz --</option></select></div>
+            <div class="form-group col-md-2"><label for="CurrencyId">Waluta</label>
+                <select class="form-control" id="CurrencyId" name="CurrencyId" asp-items="@(new SelectList(Model.Currencies, "Value", "Text", Model.Input.CurrencyId?.ToString()))"><option value="">--</option></select></div>
+            <div class="form-group col-md-2"><label for="DeliveryDate">Termin dostawy</label><input type="date" class="form-control" id="DeliveryDate" name="DeliveryDate" value="@Model.Input.DeliveryDate?.ToString("yyyy-MM-dd")" /></div>
+        </div>
+        <div class="form-group"><label for="Description">Opis</label><input class="form-control" id="Description" name="Description" maxlength="50" value="@Model.Input.Description" /></div>
+        <div class="form-group"><label for="Memo">Uwagi</label><textarea class="form-control" id="Memo" name="Memo" maxlength="500">@Model.Input.Memo</textarea></div>
+        <table class="table table-sm">
+            <thead><tr><th>Kartoteka</th><th>Ilość</th><th>Cena</th><th>Rabat %</th><th>Rabat kwotowy</th><th>Zapotrzebowanie</th><th>Termin</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Input.Lines.Count; i++)
+            {
+                var l = Model.Input.Lines[i];
+                <tr>
+                    <td><input type="hidden" name="Lines[@i].LineId" value="@l.LineId" />
+                        <select class="form-control form-control-sm" name="Lines[@i].ItemId" asp-items="@(new SelectList(Model.Items, "Value", "Text", l.ItemId?.ToString()))"><option value="">--</option></select></td>
+                    <td><input class="form-control form-control-sm" style="width:6rem" name="Lines[@i].Qty" value="@l.Qty?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                    <td><input class="form-control form-control-sm" style="width:7rem" name="Lines[@i].Price" value="@l.Price?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                    <td><input class="form-control form-control-sm" style="width:5rem" name="Lines[@i].DiscountPercent" value="@l.DiscountPercent?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                    <td><input class="form-control form-control-sm" style="width:6rem" name="Lines[@i].DiscountAmount" value="@l.DiscountAmount?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                    <td><select class="form-control form-control-sm" name="Lines[@i].SourceSalesLineId" asp-items="@(new SelectList(Model.Demands, "Value", "Text", l.SourceSalesLineId?.ToString()))"><option value="">-- bez zapotrzebowania sprzedaży --</option></select></td>
+                    <td><input type="date" class="form-control form-control-sm" name="Lines[@i].DeliveryDate" value="@l.DeliveryDate?.ToString("yyyy-MM-dd")" /></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <button type="submit" class="btn btn-success">Zapisz</button>
+        <a asp-action="Index" class="btn btn-link">Anuluj</a>
+    </form>
+</div>
