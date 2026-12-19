@@ -446,4 +446,38 @@ public class PostgreSqlQuotationReleaseTests
         Assert.Contains("SQ-HTTP", await page.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/SalesQuotationTables/QuotationVersion/{q}?versionNo=2&company=DEV1")).StatusCode);
     }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Release_snapshots_the_amount_discount_and_refuses_an_amount_that_does_not_follow_it(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var q = await QuotationAsync(c, "SQ-DA", lines: 1);
+        // Pozycja 10 × 100, −10%, −50 = 850 (US-011), zapisana jak przez serwer.
+        await using (var app = db.NewApp())
+        {
+            var l = await app.SalesQuotationLines.SingleAsync(x => x.QuotationId == q);
+            (l.SalesQty, l.SalesPrice, l.LineDiscountPercent, l.LineDiscountAmount, l.LineAmount) = (10m, 100m, 10m, 50m, 900m);
+            await app.SaveChangesAsync();
+        }
+        // Kwota bez rabatu kwotowego (900) nie zgadza się z kalkulacją: odmowa wydania.
+        await using (var app = db.NewApp())
+            Assert.Equal(QuotationOutcome.Invalid, (await Service(app).ReleaseAsync(new("DEV1", q, await VersionAsync(c, q), Guid.NewGuid(), c.Actor))).Outcome);
+        await using (var app = db.NewApp())
+        {
+            (await app.SalesQuotationLines.SingleAsync(x => x.QuotationId == q)).LineAmount = 850m;
+            await app.SaveChangesAsync();
+        }
+        await using (var app = db.NewApp())
+            Assert.Equal(QuotationOutcome.Done, (await Service(app).ReleaseAsync(new("DEV1", q, await VersionAsync(c, q), Guid.NewGuid(), c.Actor))).Outcome);
+        await using (var read = db.NewApp())
+        {
+            var v = await read.SalesQuotationVersions.AsNoTracking().Include(x => x.Lines).SingleAsync();
+            var line = Assert.Single(v.Lines);
+            Assert.Equal((10m, 50m, 850m), (line.DiscountPercent, line.DiscountAmount, line.LineAmount));
+            Assert.Equal(850m, v.TotalAmount);
+        }
+    }
 }

@@ -73,6 +73,7 @@ public sealed class SalesQuotationVersionLineConfiguration : IEntityTypeConfigur
             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Qty", "\"Qty\" > 0");
             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Amounts", "\"SalesPrice\" >= 0 AND \"LineAmount\" >= 0");
             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Discount", "\"DiscountPercent\" >= 0 AND \"DiscountPercent\" <= 100");
+            t.HasCheckConstraint("CK_SalesQuotationVersionLine_DiscountAmount", "\"DiscountAmount\" >= 0");
         });
 
         entity.Property(e => e.ItemCode).HasMaxLength(50);
@@ -82,6 +83,7 @@ public sealed class SalesQuotationVersionLineConfiguration : IEntityTypeConfigur
         entity.Property(e => e.Qty).HasColumnType("numeric(18, 6)");
         entity.Property(e => e.SalesPrice).HasColumnType("numeric(18, 6)");
         entity.Property(e => e.DiscountPercent).HasColumnType("numeric(5, 2)");
+        entity.Property(e => e.DiscountAmount).HasColumnType("numeric(18, 6)").HasDefaultValue(0m);
         entity.Property(e => e.LineAmount).HasColumnType("numeric(18, 6)");
         entity.Property(e => e.RequestedDate).HasColumnType("date");
 

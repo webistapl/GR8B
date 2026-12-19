@@ -68,6 +68,8 @@ public partial class SalesQuotationVersionLine
     public decimal Qty { get; set; }
     public decimal SalesPrice { get; set; }
     public decimal DiscountPercent { get; set; }
+    /// <summary>Rabat kwotowy całej pozycji, stosowany po procentowym (D15).</summary>
+    public decimal DiscountAmount { get; set; }
     public decimal LineAmount { get; set; }
     public DateOnly? RequestedDate { get; set; }
 

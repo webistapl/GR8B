@@ -700,8 +700,9 @@ namespace Gr8B.Controllers
         private async Task<bool> IsStatusAsync(SalesOrder order, string code)
             => await _context.SalesOrderStatuses.AnyAsync(s => s.RecId == order.SalesOrderStatus && s.StatusCode == code);
 
-        private static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage)
-            => decimal.Round(qty * price * (1 - discountPercentage / 100m), 2, MidpointRounding.AwayFromZero);
+        /// <summary>Kwota pozycji ze wspólnej kalkulacji dokumentów (US-011): rabat procentowy, następnie kwotowy.</summary>
+        private static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage, decimal discountAmount)
+            => Gr8B.Engine.Pricing.DocumentLineAmounts.Net(Gr8B.Engine.Pricing.DocumentLineAmounts.Order(), qty, price, discountPercentage, discountAmount);
 
         private async Task RecalculateTotalAsync(SalesOrder header, SalesOrderLine? pending)
         {
@@ -726,15 +727,19 @@ namespace Gr8B.Controllers
             orderTotal = header.TotalAmount?.ToString("N2"),
             qty = line.Qty,
             price = line.SalesPrice,
-            discount = line.DiscountPercentage
+            discount = line.DiscountPercentage,
+            discountAmount = line.DiscountAmount
         };
 
-        private IActionResult? ValidateAmounts(decimal qty, decimal price, bool confirmZero, decimal discount)
+        private IActionResult? ValidateAmounts(decimal qty, decimal price, bool confirmZero, decimal discount, decimal discountAmount)
         {
             if (decimal.Round(qty, 4) != qty) return BadRequest(new { error = "Ilość może mieć najwyżej 4 miejsca po przecinku." });
             if (decimal.Round(price, 4) != price) return BadRequest(new { error = "Cena może mieć najwyżej 4 miejsca po przecinku." });
             if (decimal.Round(discount, 2) != discount) return BadRequest(new { error = "Rabat może mieć najwyżej 2 miejsca po przecinku." });
             if (price == 0m && !confirmZero) return BadRequest(new { error = "Cena zero wymaga potwierdzenia.", requiresZeroPriceConfirmation = true });
+            // Wspólna kalkulacja (US-011): nieprawidłowy rabat kwotowy jest odrzucany, a nie przycinany.
+            if (!Gr8B.Engine.Pricing.DocumentLineAmounts.TryNet(Gr8B.Engine.Pricing.DocumentLineAmounts.Order(), qty, price, discount, discountAmount, out _, out var amountError))
+                return BadRequest(new { error = amountError });
             return null;
         }
 
@@ -745,7 +750,7 @@ namespace Gr8B.Controllers
         {
             if (!ModelState.IsValid)
                 return BadRequest(new { error = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)) });
-            var invalid = ValidateAmounts(input.Qty!.Value, input.SalesPrice!.Value, input.ConfirmZeroPrice, input.DiscountPercentage);
+            var invalid = ValidateAmounts(input.Qty!.Value, input.SalesPrice!.Value, input.ConfirmZeroPrice, input.DiscountPercentage, input.DiscountAmount);
             if (invalid != null) return invalid;
 
             var header = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == input.SalesOrderId);
@@ -764,8 +769,9 @@ namespace Gr8B.Controllers
             {
                 SalesOrderId = header.RecId, ItemId = item.RecId, UnitId = item.UnitId, LineNumber = nextNumber,
                 Qty = input.Qty.Value, QtyOrdered = input.Qty.Value, SalesPrice = input.SalesPrice.Value,
-                DiscountPercentage = input.DiscountPercentage, Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
-                TotalLineAmount = LineTotal(input.Qty.Value, input.SalesPrice.Value, input.DiscountPercentage),
+                DiscountPercentage = input.DiscountPercentage, DiscountAmount = input.DiscountAmount,
+                Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
+                TotalLineAmount = LineTotal(input.Qty.Value, input.SalesPrice.Value, input.DiscountPercentage, input.DiscountAmount),
                 CreatedDateTime = DateTime.UtcNow, CreatedBy = employee
             };
             _context.SalesOrderLines.Add(line);
@@ -789,7 +795,7 @@ namespace Gr8B.Controllers
         {
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
-            var invalid = ValidateAmounts(dto.Qty, dto.SalesPrice, dto.ConfirmZeroPrice, dto.DiscountPercentage);
+            var invalid = ValidateAmounts(dto.Qty, dto.SalesPrice, dto.ConfirmZeroPrice, dto.DiscountPercentage, dto.DiscountAmount);
             if (invalid != null) return invalid;
 
             var code = await _company.CodeAsync();
@@ -813,8 +819,9 @@ namespace Gr8B.Controllers
             entity.QtyOrdered = dto.Qty;
             entity.SalesPrice = dto.SalesPrice;
             entity.DiscountPercentage = dto.DiscountPercentage;
+            entity.DiscountAmount = dto.DiscountAmount;
             entity.Description = dto.Description ?? entity.Description;
-            entity.TotalLineAmount = LineTotal(dto.Qty, dto.SalesPrice, dto.DiscountPercentage);
+            entity.TotalLineAmount = LineTotal(dto.Qty, dto.SalesPrice, dto.DiscountPercentage, dto.DiscountAmount);
             entity.ModifiedDateTime = DateTime.UtcNow;
             entity.ModifiedBy = await GetCurrentEmployeeIdAsync();
             await RecalculateTotalAsync(header, entity);

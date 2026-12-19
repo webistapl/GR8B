@@ -233,6 +233,7 @@ else
                         <th style="width: 90px;">Ilość</th>
                         <th style="width: 120px;">Cena</th>
                         <th style="width: 90px;">Rabat %</th>
+                        <th style="width: 110px;" title="Rabat kwotowy całej pozycji, po rabacie procentowym">Rabat kwotowy</th>
                         <th>Kwota</th>
                         <th class="text-center">Akcja</th>
                     </tr>
@@ -258,6 +259,7 @@ else
                             <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm line-qty" value="@line.SalesQty.ToString(System.Globalization.CultureInfo.InvariantCulture)" disabled="@(!Model.IsEditable)" /></td>
                             <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-price" value="@line.SalesPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" disabled="@(!Model.IsEditable)" /></td>
                             <td><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm line-discount" value="@((line.LineDiscountPercent ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))" disabled="@(!Model.IsEditable)" /></td>
+                            <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-discount-amount" value="@((line.LineDiscountAmount ?? 0m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" disabled="@(!Model.IsEditable)" /></td>
                             <td class="text-end total-cell">@Gr8B.Engine.MoneyFormat.Format(line.LineAmount, Model.Quotation.CurrencyCodeNavigation?.CurrencyCode)</td>
                             <td class="text-center">
                                 @if (Model.IsEditable)
@@ -298,6 +300,7 @@ else
             <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm line-qty" value="1" /></td>
             <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-price" value="" placeholder="cena" /></td>
             <td><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm line-discount" value="0" /></td>
+            <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-discount-amount" value="0" /></td>
             <td class="text-end total-cell">@Gr8B.Engine.MoneyFormat.Format(0m, Model.Quotation.CurrencyCodeNavigation?.CurrencyCode)</td>
             <td class="text-center"><button type="button" class="btn btn-sm btn-success btn-save-line"><i class="fas fa-check"></i></button></td>
         </tr>
@@ -333,12 +336,14 @@ else
             });
 
             // Podgląd kwoty w wierszu; wiążąca jest kwota policzona i zapisana przez serwer.
-            $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
+            $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount, .line-discount-amount', function () {
                 const row = $(this).closest('tr');
                 const qty = parseFloat(row.find('.line-qty').val()) || 0;
                 const price = parseFloat(row.find('.line-price').val()) || 0;
                 const discount = parseFloat(row.find('.line-discount').val()) || 0;
-                const total = qty * price * (1 - discount / 100);
+                const discountAmount = parseFloat(row.find('.line-discount-amount').val()) || 0;
+                // Podgląd kolejności D15 (procent, potem kwota); zaokrąglenie i walidację wykonuje serwer.
+                const total = Math.max(0, qty * price * (1 - discount / 100) - discountAmount);
                 row.find('.total-cell').text(money(total));
             });
 
@@ -365,7 +370,8 @@ else
                     Qty: qty,
                     SalesPrice: price,
                     ConfirmZeroPrice: price === 0,
-                    DiscountPercentage: discount
+                    DiscountPercentage: discount,
+                    DiscountAmount: parseFloat(row.find('.line-discount-amount').val()) || 0
                 };
                 let url = base + '/Add';
                 if (lineId > 0) {

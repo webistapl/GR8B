@@ -384,4 +384,33 @@ public class PostgreSqlQuotationConversionTests
         Assert.Contains("quotationOrder", quotationPage);
         Assert.DoesNotContain("/SalesQuotationTables/Convert/", quotationPage);
     }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Conversion_carries_the_amount_discount_of_the_version_to_the_order_line(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var q = await c.Db.AddQuotationAsync("DEV1", "SQ-DA", c.F.Cust1, null);
+        await c.Db.MakeEditableAsync(q);
+        await c.Db.AddLineAsync("DEV1", q, 1);
+        await using (var app = db.NewApp())
+        {
+            // 10 × 100, −10%, −50 = 850 (US-011), zapisane jak przez serwer.
+            var l = await app.SalesQuotationLines.SingleAsync(x => x.QuotationId == q);
+            (l.SalesQty, l.SalesPrice, l.LineDiscountPercent, l.LineDiscountAmount, l.LineAmount) = (10m, 100m, 10m, 50m, 850m);
+            await app.SaveChangesAsync();
+        }
+        var version = await ReleaseAsync(c, q);
+
+        var result = await ConvertAsync(c, q, version);
+        Assert.Equal(QuotationOutcome.Done, result.Outcome);
+        await using (var read = db.NewApp())
+        {
+            var line = await read.SalesOrderLines.AsNoTracking().SingleAsync(l => l.SalesOrderId == result.OrderRecId);
+            Assert.Equal((10m, 50m, 850m), (line.DiscountPercentage, line.DiscountAmount, line.TotalLineAmount));
+            Assert.Equal(850m, (await read.SalesOrders.AsNoTracking().SingleAsync(o => o.RecId == result.OrderRecId)).TotalAmount);
+        }
+    }
 }

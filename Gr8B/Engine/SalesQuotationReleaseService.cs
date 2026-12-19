@@ -123,7 +123,9 @@ public sealed class SalesQuotationReleaseService
                 if (l.SalesPrice < 0) errors.Add(label + "cena nie może być ujemna.");
                 var pct = l.LineDiscountPercent ?? 0m;
                 if (pct is < 0 or > 100) errors.Add(label + "rabat musi mieścić się w przedziale 0-100%.");
-                else if (l.LineAmount != decimal.Round(QuotationLineCalculator.Amount(l.SalesQty, l.SalesPrice, pct), 6))
+                else if ((l.LineDiscountAmount ?? 0m) < 0
+                         || !Pricing.DocumentLineAmounts.TryNet(Pricing.DocumentLineAmounts.Quotation(), l.SalesQty, l.SalesPrice, pct, l.LineDiscountAmount ?? 0m, out var net, out _)
+                         || l.LineAmount != net)
                     errors.Add(label + "kwota nie zgadza się z ilością, ceną i rabatem. Zapisz pozycję ponownie.");
             }
             if (errors.Count > 0)
@@ -148,7 +150,7 @@ public sealed class SalesQuotationReleaseService
                     QuotationLineRecId = l.RecId, LineNum = l.LineNum, ItemId = l.ItemId, ItemCode = items[l.ItemId].ItemId,
                     ItemName = items[l.ItemId].ItemName ?? items[l.ItemId].ItemId, Description = l.Description,
                     UnitId = l.UnitId, UnitCode = units[l.UnitId].UnitId, Qty = l.SalesQty, SalesPrice = l.SalesPrice,
-                    DiscountPercent = l.LineDiscountPercent ?? 0m, LineAmount = l.LineAmount,
+                    DiscountPercent = l.LineDiscountPercent ?? 0m, DiscountAmount = l.LineDiscountAmount ?? 0m, LineAmount = l.LineAmount,
                     RequestedDate = l.RequestedDate == null ? null : DateOnly.FromDateTime(l.RequestedDate.Value)
                 }).ToList()
             };

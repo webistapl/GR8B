@@ -387,4 +387,31 @@ public class PostgreSqlQuotationLostAndCopyTests
         Assert.Contains("quotationCopiedTo", sourcePage);
         Assert.Contains("SQ-001", sourcePage);
     }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Copy_keeps_the_amount_discount_of_the_last_version(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupAsync(db);
+        var id = await c.Db.AddQuotationAsync("DEV1", "SQ-CDA", c.F.Cust1, null);
+        await c.Db.MakeEditableAsync(id);
+        await c.Db.AddLineAsync("DEV1", id, 1);
+        await using (var app = db.NewApp())
+        {
+            var l = await app.SalesQuotationLines.SingleAsync(x => x.QuotationId == id);
+            (l.SalesQty, l.SalesPrice, l.LineDiscountPercent, l.LineDiscountAmount, l.LineAmount) = (10m, 100m, 10m, 50m, 850m);
+            await app.SaveChangesAsync();
+        }
+        await using (var app = db.NewApp())
+            Assert.Equal(QuotationOutcome.Done, (await new SalesQuotationReleaseService(app, new OpenGate())
+                .ReleaseAsync(new("DEV1", id, await VersionOf(c, id), Guid.NewGuid(), c.Actor))).Outcome);
+
+        var copy = await CopyAsync(c, id, Guid.NewGuid());
+        Assert.Equal(QuotationOutcome.Done, copy.Outcome);
+        await using var read = db.NewApp();
+        var line = await read.SalesQuotationLines.AsNoTracking().SingleAsync(l => l.QuotationId == copy.QuotationRecId);
+        Assert.Equal((10m, 50m, 850m), (line.LineDiscountPercent, line.LineDiscountAmount, line.LineAmount));
+    }
 }

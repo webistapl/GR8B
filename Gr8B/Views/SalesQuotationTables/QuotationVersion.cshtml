@@ -31,7 +31,7 @@
     <div class="card-body p-0">
         <table class="table table-sm m-0" id="versionLines">
             <thead class="thead-light">
-                <tr><th>LP</th><th>Towar</th><th>Opis</th><th class="text-end">Ilość</th><th>Jedn.</th><th class="text-end">Cena</th><th class="text-end">Rabat %</th><th class="text-end">Kwota</th></tr>
+                <tr><th>LP</th><th>Towar</th><th>Opis</th><th class="text-end">Ilość</th><th>Jedn.</th><th class="text-end">Cena</th><th class="text-end">Rabat %</th><th class="text-end">Rabat kwotowy</th><th class="text-end">Kwota</th></tr>
             </thead>
             <tbody>
                 @foreach (var l in Model.Lines.OrderBy(l => l.LineNum))
@@ -44,12 +44,13 @@
                         <td>@l.UnitCode</td>
                         <td class="text-end">@l.SalesPrice.ToString("0.00####")</td>
                         <td class="text-end">@l.DiscountPercent.ToString("0.##")</td>
+                        <td class="text-end">@l.DiscountAmount.ToString("0.##")</td>
                         <td class="text-end">@Gr8B.Engine.MoneyFormat.Format(l.LineAmount, Model.CurrencyCode)</td>
                     </tr>
                 }
             </tbody>
             <tfoot>
-                <tr><th colspan="7" class="text-end">Razem</th><th class="text-end" id="versionTotal">@Gr8B.Engine.MoneyFormat.Format(Model.TotalAmount, Model.CurrencyCode)</th></tr>
+                <tr><th colspan="8" class="text-end">Razem</th><th class="text-end" id="versionTotal">@Gr8B.Engine.MoneyFormat.Format(Model.TotalAmount, Model.CurrencyCode)</th></tr>
             </tfoot>
         </table>
     </div>

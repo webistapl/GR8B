@@ -6643,7 +6643,7 @@ namespace Gr8B.Data.Migrations.App
 
                     b.Property<decimal?>("LineDiscountAmount")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("numeric(5, 2)")
+                        .HasColumnType("numeric(18, 6)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal?>("LineDiscountPercent")
@@ -7054,6 +7054,11 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18, 6)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("DiscountPercent")
                         .HasColumnType("numeric(5, 2)");
 
@@ -7113,6 +7118,8 @@ namespace Gr8B.Data.Migrations.App
                             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Amounts", "\"SalesPrice\" >= 0 AND \"LineAmount\" >= 0");
 
                             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Discount", "\"DiscountPercent\" >= 0 AND \"DiscountPercent\" <= 100");
+
+                            t.HasCheckConstraint("CK_SalesQuotationVersionLine_DiscountAmount", "\"DiscountAmount\" >= 0");
 
                             t.HasCheckConstraint("CK_SalesQuotationVersionLine_Qty", "\"Qty\" > 0");
                         });

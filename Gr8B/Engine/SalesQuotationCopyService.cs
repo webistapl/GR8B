@@ -128,7 +128,9 @@ public sealed class SalesQuotationCopyService
             {
                 DataAreaId = cmd.DataAreaId, LineNum = l.LineNum, ItemId = l.ItemId, Description = l.Description, SalesQty = l.Qty,
                 UnitId = l.UnitId, SalesPrice = l.SalesPrice, LineDiscountPercent = l.DiscountPercent == 0m ? null : l.DiscountPercent,
-                LineAmount = decimal.Round(QuotationLineCalculator.Amount(l.Qty, l.SalesPrice, l.DiscountPercent), 6),
+                LineDiscountAmount = l.DiscountAmount == 0m ? null : l.DiscountAmount,
+                // Kwota z tego samego wzoru co pozycja oferty (US-011): rabat procentowy, potem kwotowy z migawki.
+                LineAmount = QuotationLineCalculator.Amount(l.Qty, l.SalesPrice, l.DiscountPercent, l.DiscountAmount),
                 RequestedDate = l.RequestedDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), CreatedBy = cmd.Actor.EmployeeId, CreatedDateTime = now
             });
         _db.SalesQuotationTables.Add(copy);

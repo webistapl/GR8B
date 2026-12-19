@@ -2475,9 +2475,10 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
         .HasColumnType("timestamp with time zone");
         entity.Property(e => e.Description).HasMaxLength(100);
         entity.Property(e => e.LineAmount).HasColumnType("numeric(18, 6)");
+        // Rabat kwotowy całej pozycji (D15, US-011): kwota w walucie dokumentu, nie procent.
         entity.Property(e => e.LineDiscountAmount)
         .HasDefaultValue(0m)
-        .HasColumnType("numeric(5, 2)");
+        .HasColumnType("numeric(18, 6)");
         entity.Property(e => e.LineDiscountPercent)
         .HasDefaultValue(0m)
         .HasColumnType("numeric(5, 2)");

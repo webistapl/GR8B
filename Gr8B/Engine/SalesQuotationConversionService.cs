@@ -85,7 +85,8 @@ public sealed class SalesQuotationConversionService
             // Konwersja nie może po cichu zmienić uzgodnionych wartości wersji.
             if (l.Qty != decimal.Round(l.Qty, 4) || l.SalesPrice != decimal.Round(l.SalesPrice, 4))
                 errors.Add(label + "ilość lub cena ma więcej niż 4 miejsca po przecinku i nie zmieści się w zamówieniu bez zmiany.");
-            else if (SalesOrderConfirmationService.LineTotal(l.Qty, l.SalesPrice, l.DiscountPercent) != l.LineAmount)
+            // Ten sam wzór co zamówienie (US-011): rabat procentowy, potem kwotowy z migawki wersji.
+            else if (SalesOrderConfirmationService.LineTotal(l.Qty, l.SalesPrice, l.DiscountPercent, l.DiscountAmount) != l.LineAmount)
                 errors.Add(label + $"kwota wersji {l.LineAmount:0.######} różni się od kwoty zamówienia po zaokrągleniu; zasady zaokrągleń wymagają decyzji P06.");
         }
         if (errors.Count > 0)
@@ -143,7 +144,7 @@ public sealed class SalesQuotationConversionService
                 SalesOrderLines = lines.Select(l => new SalesOrderLine
                 {
                     LineNumber = l.LineNum, ItemId = l.ItemId, UnitId = l.UnitId, Description = l.Description,
-                    Qty = l.Qty, QtyOrdered = l.Qty, SalesPrice = l.SalesPrice, DiscountPercentage = l.DiscountPercent, TotalLineAmount = l.LineAmount,
+                    Qty = l.Qty, QtyOrdered = l.Qty, SalesPrice = l.SalesPrice, DiscountPercentage = l.DiscountPercent, DiscountAmount = l.DiscountAmount, TotalLineAmount = l.LineAmount,
                     QuotationLineId = l.QuotationLineRecId, SourceQuotationVersionLineRecId = l.RecId,
                     CreatedDateTime = now, CreatedBy = cmd.Actor.EmployeeId
                 }).ToList()

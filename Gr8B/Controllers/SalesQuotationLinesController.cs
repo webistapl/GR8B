@@ -1,5 +1,6 @@
 using Gr8B.Companies;
 using Gr8B.Engine;
+using Gr8B.Engine.Pricing;
 using Gr8B.Models;
 using Gr8B.Services;
 using Gr8B.ViewModels;
@@ -52,7 +53,8 @@ namespace Gr8B.Controllers
                 SalesQty = input.Qty,
                 SalesPrice = input.SalesPrice!.Value,
                 LineDiscountPercent = input.DiscountPercentage,
-                LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage),
+                LineDiscountAmount = input.DiscountAmount,
+                LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage, input.DiscountAmount),
                 CreatedBy = employee,
                 CreatedDateTime = DateTime.UtcNow
             };
@@ -82,7 +84,8 @@ namespace Gr8B.Controllers
             line.SalesQty = input.Qty;
             line.SalesPrice = input.SalesPrice!.Value;
             line.LineDiscountPercent = input.DiscountPercentage;
-            line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage);
+            line.LineDiscountAmount = input.DiscountAmount;
+            line.LineAmount = QuotationLineCalculator.Amount(input.Qty, input.SalesPrice.Value, input.DiscountPercentage, input.DiscountAmount);
             line.ModifiedDateTime = DateTime.UtcNow;
             line.ModifiedBy = employee;
             return await SaveLineAsync(line, header, employee);
@@ -113,6 +116,7 @@ namespace Gr8B.Controllers
             version = line.Version,
             lineNumber = line.LineNum,
             amount = line.LineAmount,
+            discountAmount = line.LineDiscountAmount ?? 0m,
             currency = currencyCode,
             total = MoneyFormat.Format(line.LineAmount, currencyCode) // waluta dokumentu, nie stała PLN
         };
@@ -155,7 +159,12 @@ namespace Gr8B.Controllers
             if (input.Qty > maximum || price > maximum
                 || input.Qty != decimal.Round(input.Qty, 6) || price != decimal.Round(price, 6))
                 return (null, BadRequest(new { message = "Ilość i cena wymagają najwyżej 6 miejsc po przecinku i zakresu numeric(18,6)." }));
-            if (QuotationLineCalculator.Amount(input.Qty, price, input.DiscountPercentage) > maximum)
+            if (input.DiscountAmount < 0 || input.DiscountAmount > maximum)
+                return (null, BadRequest(new { message = "Rabat kwotowy nie może być ujemny." }));
+            // Wspólna kalkulacja (US-011): rabat kwotowy nie może przekroczyć wartości po rabacie procentowym.
+            if (!DocumentLineAmounts.TryNet(DocumentLineAmounts.Quotation(), input.Qty, price, input.DiscountPercentage, input.DiscountAmount, out var net, out var amountError))
+                return (null, BadRequest(new { message = amountError }));
+            if (net > maximum)
                 return (null, BadRequest(new { message = "Kwota pozycji przekracza zakres numeric(18,6)." }));
             if (input.Description?.Trim().Length > 100)
                 return (null, BadRequest(new { message = "Opis może mieć najwyżej 100 znaków." }));

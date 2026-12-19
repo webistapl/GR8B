@@ -47,8 +47,9 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         _gate = gate;
     }
 
-    public static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage)
-        => decimal.Round(qty * price * (1 - discountPercentage / 100m), 2, MidpointRounding.AwayFromZero);
+    /// <summary>Kwota pozycji ze wspólnej kalkulacji dokumentów (US-011): rabat procentowy, następnie kwotowy.</summary>
+    public static decimal LineTotal(decimal qty, decimal price, decimal discountPercentage, decimal discountAmount = 0m)
+        => Pricing.DocumentLineAmounts.Net(Pricing.DocumentLineAmounts.Order(), qty, price, discountPercentage, discountAmount);
 
     private static ConfirmOrderResult Fail(ConfirmOutcome outcome, params string[] errors)
         => new(outcome, null, null, errors);
@@ -148,7 +149,9 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             if (l.Qty <= 0) errors.Add(label + "ilość musi być dodatnia.");
             if (l.SalesPrice < 0) errors.Add(label + "cena nie może być ujemna.");
             if (l.DiscountPercentage is < 0 or > 100) errors.Add(label + "rabat procentowy musi mieścić się w 0–100.");
-            else if (l.TotalLineAmount != LineTotal(l.Qty, l.SalesPrice, l.DiscountPercentage))
+            else if (l.Qty <= 0 || l.SalesPrice < 0
+                     || !Pricing.DocumentLineAmounts.TryNet(Pricing.DocumentLineAmounts.Order(), l.Qty, l.SalesPrice, l.DiscountPercentage, l.DiscountAmount, out var net, out _)
+                     || l.TotalLineAmount != net)
                 errors.Add(label + "kwota nie zgadza się z ilością, ceną i rabatem. Zapisz pozycję ponownie.");
         }
 
