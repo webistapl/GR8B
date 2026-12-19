@@ -2229,6 +2229,18 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasIndex(e => new { e.DataAreaId, e.SalesOrderId }, "UQ_SalesOrder_Company_SalesOrderId").IsUnique();
+        // TSK-023/024: jedna oferta -> jedno zamówienie (także po zmianie wersji); źródła w tej samej spółce.
+        entity.HasIndex(e => e.SourceQuotationRecId, "UQ_SalesOrder_SourceQuotation").IsUnique().HasFilter("\"SourceQuotationRecId\" IS NOT NULL");
+        entity.HasOne<SalesQuotationTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.SourceQuotationRecId })
+            .HasPrincipalKey(q => new { q.DataAreaId, q.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_SourceQuotation");
+        entity.HasOne<SalesQuotationVersion>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.SourceQuotationVersionRecId })
+            .HasPrincipalKey(v => new { v.DataAreaId, v.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrder_SourceQuotationVersion");
+        entity.ToTable(t => t.HasCheckConstraint("CK_SalesOrder_QuotationSource",
+            "(\"SourceQuotationRecId\" IS NULL) = (\"SourceQuotationVersionRecId\" IS NULL)"));
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesOrder_DataAreaId_RecId");
 
         entity.HasIndex(e => e.ExpectedShipDate, "IDX_SalesOrder_ExpectedShipDate");
@@ -2305,6 +2317,9 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         entity.Property(e => e.QtyCancelled).HasColumnType("numeric(18, 4)").HasDefaultValue(0m);
 
         entity.HasIndex(e => e.ItemId, "IX_SalesOrderLine_ItemId");
+        entity.HasOne<SalesQuotationVersionLine>().WithMany()
+            .HasForeignKey(e => e.SourceQuotationVersionLineRecId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesOrderLine_SourceQuotationVersionLine");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         // Numer pozycji jest unikalny w zamówieniu: równoległe dodanie dwóch pozycji nie zduplikuje LP.
         entity.HasIndex(e => new { e.SalesOrderId, e.LineNumber }, "UQ_SalesOrderLine_Order_LineNumber").IsUnique();
@@ -2513,6 +2528,10 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_Company");
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_SalesQuotationTable_DataAreaId_RecId");
+        // US-012: kopia do nowej oferty wskazuje źródło w tej samej spółce; źródło nie może zostać usunięte.
+        entity.HasIndex(e => new { e.DataAreaId, e.CopiedFromQuotationRecId }, "IX_SalesQuotationTable_CopiedFrom");
+        entity.HasOne<SalesQuotationTable>().WithMany().HasForeignKey(e => new { e.DataAreaId, e.CopiedFromQuotationRecId })
+            .HasPrincipalKey(e => new { e.DataAreaId, e.RecId }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesQuotationTable_CopiedFrom");
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")

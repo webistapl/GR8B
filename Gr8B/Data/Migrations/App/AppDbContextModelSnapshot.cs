@@ -6011,6 +6011,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("ShippingMethodId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("SourceQuotationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("SourceQuotationVersionRecId")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal?>("TotalAmount")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("numeric(19, 4)")
@@ -6039,14 +6045,24 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("DataAreaId", "ProjId");
 
+                    b.HasIndex("DataAreaId", "SourceQuotationRecId");
+
+                    b.HasIndex("DataAreaId", "SourceQuotationVersionRecId");
+
                     b.HasIndex(new[] { "ExpectedShipDate" }, "IDX_SalesOrder_ExpectedShipDate");
 
                     b.HasIndex(new[] { "DataAreaId", "SalesOrderId" }, "UQ_SalesOrder_Company_SalesOrderId")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "SourceQuotationRecId" }, "UQ_SalesOrder_SourceQuotation")
+                        .IsUnique()
+                        .HasFilter("\"SourceQuotationRecId\" IS NOT NULL");
+
                     b.ToTable("SalesOrder", "erp", t =>
                         {
                             t.HasComment("Zamówienia produktów");
+
+                            t.HasCheckConstraint("CK_SalesOrder_QuotationSource", "(\"SourceQuotationRecId\" IS NULL) = (\"SourceQuotationVersionRecId\" IS NULL)");
                         });
                 });
 
@@ -6302,6 +6318,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<long?>("SourceQuotationVersionLineRecId")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal?>("TaxAmount")
                         .HasColumnType("numeric(19, 4)");
 
@@ -6335,6 +6354,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("QuotationLineId");
 
                     b.HasIndex("SalesCategoryId");
+
+                    b.HasIndex("SourceQuotationVersionLineRecId");
 
                     b.HasIndex("UnitId");
 
@@ -6754,7 +6775,7 @@ namespace Gr8B.Data.Migrations.App
 
                     b.ToTable("SalesQuotationStatusChange", "erp", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover')");
+                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover','Convert','MarkLost')");
 
                             t.HasCheckConstraint("CK_SalesQuotationStatusChange_Version", "\"VersionNo\" >= 1");
                         });
@@ -6767,6 +6788,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long?>("CopiedFromQuotationRecId")
+                        .HasColumnType("bigint");
 
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint");
@@ -6854,6 +6878,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("DataAreaId", "ProjectId");
 
                     b.HasIndex("DataAreaId", "SalesOrderId");
+
+                    b.HasIndex(new[] { "DataAreaId", "CopiedFromQuotationRecId" }, "IX_SalesQuotationTable_CopiedFrom");
 
                     b.ToTable("SalesQuotationTable", "erp");
                 });
@@ -9706,6 +9732,20 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_SalesOrder_ProjTable");
 
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SourceQuotationRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesOrder_SourceQuotation");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationVersion", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "SourceQuotationVersionRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesOrder_SourceQuotationVersion");
+
                     b.Navigation("CurrencyCodeNavigation");
 
                     b.Navigation("Cust");
@@ -9785,6 +9825,12 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("SalesOrderId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesOrderLine_SalesOrder");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationVersionLine", null)
+                        .WithMany()
+                        .HasForeignKey("SourceQuotationVersionLineRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesOrderLine_SourceQuotationVersionLine");
 
                     b.HasOne("Gr8B.Models.UnitTable", "Unit")
                         .WithMany("SalesOrderLines")
@@ -9940,6 +9986,13 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("SalesQuotationStatus")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationTable_SalesQuotationStatus");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "CopiedFromQuotationRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesQuotationTable_CopiedFrom");
 
                     b.HasOne("Gr8B.Models.CustTable", "Cust")
                         .WithMany("SalesQuotationTables")
