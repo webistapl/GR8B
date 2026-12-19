@@ -27,7 +27,7 @@ Stare tabele produkcyjne nie mają spółki, kluczy obcych ani spójnych typów 
 ## Ograniczenia i otwarte
 
 - Brak edycji planu po utworzeniu (korekta = anulowanie i nowe zlecenie); do uzgodnienia, czy potrzebna jest edycja w stanie Utworzone.
-- Operacje nie mają jeszcze stanowisk/zasobów i kosztu; nie wyceniam pracy (bramka P08). Powiązanie karty wykonania z operacją produkcji (OP11-B) nie jest jeszcze wykonane.
+- Operacje nie mają jeszcze stanowisk/zasobów i kosztu; nie wyceniam pracy (bramka P08). Powiązanie pracy z operacją produkcji (OP11-B) opisuje [work-orders.md](work-orders.md): godziny zaakceptowanych kart zlecenia pracy powiązanego z operacją są pokazane w operacji („Praca z kart”), osobno od zgłoszeń operacji, i blokują anulowanie zlecenia produkcyjnego.
 - Stare tabele `ProdOrder*`/`Route*`/`BOMLine` pozostają nieużywane; ich losem (migracja lub usunięcie) powinien zdecydować właściciel procesu.
 
 Testy: `PostgreSqlProductionTests`. Migracja `ProductionPlanning`.

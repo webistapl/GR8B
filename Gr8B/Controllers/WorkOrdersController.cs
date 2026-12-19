@@ -77,7 +77,8 @@ public class WorkOrdersController : Controller
         return View("Form", await FormAsync(new WorkOrderInput
         {
             Id = w.RecId, Version = w.Version, ProjectId = w.ProjectRecId, Name = w.Name, Scope = w.Scope, ResponsibleEmployeeId = w.ResponsibleEmployeeId,
-            PlannedStart = w.PlannedStart, PlannedEnd = w.PlannedEnd, PlannedHours = w.PlannedHours, SalesOrderLineId = w.SalesOrderLineRecId
+            PlannedStart = w.PlannedStart, PlannedEnd = w.PlannedEnd, PlannedHours = w.PlannedHours, SalesOrderLineId = w.SalesOrderLineRecId,
+            ProductionOperationId = w.ProductionOperationRecId
         }, w.WorkOrderNo, Array.Empty<string>()));
     }
 
@@ -123,7 +124,7 @@ public class WorkOrdersController : Controller
     };
 
     private static WorkOrderDraft ToDraft(WorkOrderInput i) => new(i.ProjectId!.Value, i.Name, i.Scope, i.ResponsibleEmployeeId!.Value,
-        i.PlannedStart!.Value, i.PlannedEnd!.Value, i.PlannedHours, i.SalesOrderLineId);
+        i.PlannedStart!.Value, i.PlannedEnd!.Value, i.PlannedHours, i.SalesOrderLineId, i.ProductionOperationId);
 
     private async Task<IActionResult> FormErrorAsync(WorkOrderInput input, string? no, IReadOnlyList<string> errors, int status)
     {
@@ -142,7 +143,13 @@ public class WorkOrdersController : Controller
         var lines = await _db.SalesOrderLines.AsNoTracking().Where(l => l.SalesOrder.DataAreaId == code && l.SalesOrder.ProjId != null)
             .OrderBy(l => l.SalesOrder.SalesOrderId).ThenBy(l => l.LineNumber)
             .Select(l => new SelectListItem(l.SalesOrder.SalesOrderId + " / poz. " + l.LineNumber + " (projekt " + l.SalesOrder.ProjId + ")", l.RecId.ToString())).ToListAsync();
-        return new WorkOrderFormVM { Input = input, WorkOrderNo = no, Projects = projects, Employees = employees, SourceLines = lines, Errors = errors };
+        var operations = await _db.ProductionOrderOperations.AsNoTracking()
+            .Join(_db.ProductionOrders.AsNoTracking().Where(p => p.DataAreaId == code && p.Status != ProductionStatuses.Cancelled && p.Status != ProductionStatuses.Closed),
+                o => o.ProductionOrderRecId, p => p.RecId, (o, p) => new { o.RecId, o.OperationNo, o.Name, p.OrderNo, p.ProjectRecId })
+            .Join(_db.ProjTables.AsNoTracking(), x => x.ProjectRecId, p => p.RecId, (x, p) => new { x.RecId, x.OperationNo, x.Name, x.OrderNo, p.ProjId })
+            .OrderBy(x => x.OrderNo).ThenBy(x => x.OperationNo)
+            .Select(x => new SelectListItem(x.OrderNo + " / op. " + x.OperationNo + " " + x.Name + " (projekt " + x.ProjId + ")", x.RecId.ToString())).ToListAsync();
+        return new WorkOrderFormVM { Input = input, WorkOrderNo = no, Projects = projects, Employees = employees, SourceLines = lines, ProductionOperations = operations, Errors = errors };
     }
 
     private async Task<WorkOrderDetailsVM?> DetailsAsync(long id, IReadOnlyList<string> errors)
@@ -156,6 +163,10 @@ public class WorkOrdersController : Controller
         if (w.SalesOrderLineRecId != null)
             source = await _db.SalesOrderLines.AsNoTracking().Where(l => l.RecId == w.SalesOrderLineRecId)
                 .Select(l => "zamówienie " + l.SalesOrder.SalesOrderId + ", poz. " + l.LineNumber).FirstOrDefaultAsync() ?? source;
+        else if (w.ProductionOperationRecId != null)
+            source = await _db.ProductionOrderOperations.AsNoTracking().Where(o => o.RecId == w.ProductionOperationRecId)
+                .Join(_db.ProductionOrders.AsNoTracking(), o => o.ProductionOrderRecId, p => p.RecId, (o, p) => "zlecenie produkcyjne " + p.OrderNo + ", operacja " + o.OperationNo + " " + o.Name)
+                .FirstOrDefaultAsync() ?? source;
         var history = (await _db.WorkOrderStatusChanges.AsNoTracking().Where(h => h.WorkOrderRecId == id).OrderBy(h => h.RecId).ToListAsync())
             .Select(h => $"{h.ChangedDateTime:yyyy-MM-dd HH:mm} UTC, {h.ChangedByAccount}: {h.Action} → {h.ToStatus}{(string.IsNullOrEmpty(h.Reason) ? "" : " (" + h.Reason + ")")}").ToList();
         return new WorkOrderDetailsVM

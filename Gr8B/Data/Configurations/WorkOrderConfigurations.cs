@@ -15,6 +15,8 @@ public sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             t.HasCheckConstraint("CK_WorkOrder_Dates", "\"PlannedEnd\" >= \"PlannedStart\"");
             t.HasCheckConstraint("CK_WorkOrder_Hours", "\"PlannedHours\" IS NULL OR \"PlannedHours\" >= 0");
             t.HasCheckConstraint("CK_WorkOrder_Text", "COALESCE(length(btrim(\"Name\")),0) > 0 AND COALESCE(length(btrim(\"Scope\")),0) > 0");
+            t.HasCheckConstraint("CK_WorkOrder_ProductionSource", "(\"ProductionOrderRecId\" IS NULL) = (\"ProductionOperationRecId\" IS NULL)");
+            t.HasCheckConstraint("CK_WorkOrder_SingleSource", "\"SalesOrderLineRecId\" IS NULL OR \"ProductionOrderRecId\" IS NULL");
             t.HasCheckConstraint("CK_WorkOrder_Reason", "\"Status\" NOT IN ('OnHold','Cancelled') OR COALESCE(length(btrim(\"StatusReason\")),0) > 0");
         });
         entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
@@ -39,6 +41,16 @@ public sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_WorkOrder_Project");
         entity.HasOne<SalesOrderLine>().WithMany().HasForeignKey(e => e.SalesOrderLineRecId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_WorkOrder_SalesOrderLine");
+        entity.HasIndex(e => e.ProductionOperationRecId, "IX_WorkOrder_ProductionOperation");
+        // OP11-B: zlecenie produkcyjne tej samej spółki i tego samego projektu; operacja należy do tego zlecenia.
+        entity.HasOne<ProductionOrder>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.ProductionOrderRecId, e.ProjectRecId })
+            .HasPrincipalKey(o => new { o.DataAreaId, o.RecId, o.ProjectRecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_WorkOrder_ProductionOrder");
+        entity.HasOne<ProductionOrderOperation>().WithMany()
+            .HasForeignKey(e => new { e.ProductionOrderRecId, e.ProductionOperationRecId })
+            .HasPrincipalKey(o => new { o.ProductionOrderRecId, o.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_WorkOrder_ProductionOperation");
         entity.HasOne<Employee>().WithMany().HasForeignKey(e => e.ResponsibleEmployeeId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_WorkOrder_Responsible");
     }

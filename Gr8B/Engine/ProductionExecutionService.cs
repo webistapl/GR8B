@@ -14,7 +14,11 @@ public sealed record DecideOutputCommand(string DataAreaId, long ReportId, bool 
 
 public sealed record ReverseProductionReportCommand(string DataAreaId, long ReportId, bool IsOutput, string? Reason, long EmployeeId, string Account);
 
-public sealed record ProductionOperationSummary(long OperationId, int No, string Name, decimal PlannedHours, decimal ReportedHours, bool Done);
+/// <summary>
+/// Operacja w podsumowaniu. <paramref name="WorkCardHours"/> to zaakceptowana praca (po odwróceniach) kart zleceń pracy powiązanych
+/// z tą operacją (OP11-B): każda karta jest liczona raz, w tej operacji, a nie jako osobne wykonanie projektu.
+/// </summary>
+public sealed record ProductionOperationSummary(long OperationId, int No, string Name, decimal PlannedHours, decimal ReportedHours, bool Done, decimal WorkCardHours = 0m);
 
 /// <summary>Podsumowanie wykonania: wynik liczy się tylko ze zgłoszeń zatwierdzonych i nieodwróconych; godziny to czas jawnie zgłoszony, bez kosztu.</summary>
 public sealed record ProductionSummary(decimal PlannedQty, decimal ApprovedGood, decimal ApprovedScrap, decimal SurplusQty, decimal PendingGood, decimal PendingScrap, IReadOnlyList<ProductionOperationSummary> Operations)
@@ -332,7 +336,12 @@ public sealed class ProductionExecutionService : IProductionExecutionService
         var ops = await _db.ProductionOrderOperations.AsNoTracking().Where(o => o.ProductionOrderRecId == orderId).OrderBy(o => o.OperationNo).ToListAsync(ct);
         var reports = await _db.ProductionOperationReports.AsNoTracking().Where(r => r.ProductionOrderRecId == orderId && !_db.ProductionReportReversals.Any(v => v.OperationReportRecId == r.RecId))
             .Select(r => new { r.OperationRecId, r.Hours, r.IsFinal }).ToListAsync(ct);
+        var cardHours = await _db.WorkExecutionCards.AsNoTracking()
+            .Where(c => c.Status == WorkExecutionStatuses.Approved && !_db.WorkExecutionReversals.Any(r => r.CardRecId == c.RecId))
+            .Join(_db.WorkOrders.AsNoTracking().Where(w => w.ProductionOrderRecId == orderId), c => c.WorkOrderRecId, w => w.RecId, (c, w) => new { w.ProductionOperationRecId, c.Hours })
+            .GroupBy(x => x.ProductionOperationRecId).Select(g => new { g.Key, Hours = g.Sum(x => x.Hours) }).ToDictionaryAsync(x => x.Key!.Value, x => x.Hours, ct);
         return new ProductionSummary(order.Qty, approved.Sum(o => o.GoodQty), approved.Sum(o => o.ScrapQty), approved.Sum(o => o.SurplusQty), pending.Sum(o => o.GoodQty), pending.Sum(o => o.ScrapQty),
-            ops.Select(o => new ProductionOperationSummary(o.RecId, o.OperationNo, o.Name, o.PlannedHours, reports.Where(r => r.OperationRecId == o.RecId).Sum(r => r.Hours), reports.Any(r => r.OperationRecId == o.RecId && r.IsFinal))).ToList());
+            ops.Select(o => new ProductionOperationSummary(o.RecId, o.OperationNo, o.Name, o.PlannedHours, reports.Where(r => r.OperationRecId == o.RecId).Sum(r => r.Hours), reports.Any(r => r.OperationRecId == o.RecId && r.IsFinal),
+                cardHours.GetValueOrDefault(o.RecId))).ToList());
     }
 }

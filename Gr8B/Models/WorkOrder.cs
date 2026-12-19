@@ -11,7 +11,7 @@ public static class WorkOrderStatuses
 
 /// <summary>
 /// Zlecenie pracy projektu (OP-11, US-026): plan i polecenie wykonania zadania, także samodzielnego (bez zlecenia produkcji).
-/// Opcjonalnie wiąże się z pozycją sprzedaży tego samego projektu i spółki. Karta wykonania (US-027) jest osobnym dokumentem;
+/// Opcjonalnie wiąże się z pozycją sprzedaży albo z operacją zlecenia produkcyjnego tego samego projektu i spółki (jedno źródło). Karta wykonania (US-027) jest osobnym dokumentem;
 /// zlecenie nie jest dostawą ani wykonaniem sprzedaży klientowi.
 /// </summary>
 public partial class WorkOrder
@@ -26,6 +26,13 @@ public partial class WorkOrder
 
     /// <summary>Opcjonalna pozycja sprzedaży (zamówienie tego samego projektu i spółki).</summary>
     public long? SalesOrderLineRecId { get; set; }
+
+    /// <summary>
+    /// Opcjonalna operacja zlecenia produkcyjnego (OP11-B), razem ze zleceniem: baza wymusza tę samą spółkę i projekt.
+    /// Praca kart takiego zlecenia jest pracą tej operacji (liczona raz), a nie drugim, niezależnym wykonaniem projektu.
+    /// </summary>
+    public long? ProductionOrderRecId { get; set; }
+    public long? ProductionOperationRecId { get; set; }
     public long ResponsibleEmployeeId { get; set; }
     public DateOnly PlannedStart { get; set; }
     public DateOnly PlannedEnd { get; set; }

@@ -30,6 +30,9 @@ public class WorkOrderInput
 
     public decimal? PlannedHours { get; set; }
     public long? SalesOrderLineId { get; set; }
+
+    /// <summary>Opcjonalna operacja zlecenia produkcyjnego tego samego projektu (OP11-B); wyklucza pozycję sprzedaży.</summary>
+    public long? ProductionOperationId { get; set; }
 }
 
 public class WorkOrderFormVM
@@ -39,6 +42,7 @@ public class WorkOrderFormVM
     public IReadOnlyList<SelectListItem> Projects { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> Employees { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> SourceLines { get; set; } = Array.Empty<SelectListItem>();
+    public IReadOnlyList<SelectListItem> ProductionOperations { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<string> Errors { get; set; } = Array.Empty<string>();
 }
 

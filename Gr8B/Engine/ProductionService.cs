@@ -29,7 +29,7 @@ public enum ProductionAction { Plan, Release, Complete, Close, Cancel }
 
 /// <summary>
 /// Postęp wykonania zlecenia produkcyjnego: anulowanie nie pominie zgłoszonego wykonania (niewycofane zgłoszenie operacji
-/// albo zgłoszenie wyniku niezałatwione odmownie i nieodwrócone).
+/// albo zgłoszenie wyniku niezałatwione odmownie i nieodwrócone, albo nierozstrzygnięta lub zaakceptowana karta pracy operacji).
 /// </summary>
 public interface IProductionProgressReader
 {
@@ -50,7 +50,12 @@ public sealed class DbProductionProgressReader : IProductionProgressReader
         => await _db.ProductionOperationReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == productionOrderId
                && !_db.ProductionReportReversals.Any(v => v.OperationReportRecId == r.RecId), ct)
            || await _db.ProductionOutputReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == productionOrderId && r.Status != ProductionReportStatuses.Rejected
-               && !_db.ProductionReportReversals.Any(v => v.OutputReportRecId == r.RecId), ct);
+               && !_db.ProductionReportReversals.Any(v => v.OutputReportRecId == r.RecId), ct)
+           // OP11-B: karta zlecenia pracy powiązanego z operacją jest wykonaniem tej operacji, dopóki nie zostanie wycofana
+           // albo odwrócona (robocza, przekazana i odrzucona są nierozstrzygnięte, zaakceptowana jest wykonaniem).
+           || await _db.WorkExecutionCards.AsNoTracking().AnyAsync(c => c.Status != WorkExecutionStatuses.Withdrawn
+               && _db.WorkOrders.Any(w => w.RecId == c.WorkOrderRecId && w.ProductionOrderRecId == productionOrderId)
+               && !_db.WorkExecutionReversals.Any(v => v.CardRecId == c.RecId), ct);
 }
 
 public static class ProductionRules

@@ -8335,6 +8335,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<DateOnly>("PlannedStart")
                         .HasColumnType("date");
 
+                    b.Property<long?>("ProductionOperationRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ProductionOrderRecId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ProjectRecId")
                         .HasColumnType("bigint");
 
@@ -8384,6 +8390,12 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("DataAreaId", "ProjectRecId");
 
+                    b.HasIndex("ProductionOrderRecId", "ProductionOperationRecId");
+
+                    b.HasIndex("DataAreaId", "ProductionOrderRecId", "ProjectRecId");
+
+                    b.HasIndex(new[] { "ProductionOperationRecId" }, "IX_WorkOrder_ProductionOperation");
+
                     b.HasIndex(new[] { "ProjectRecId" }, "IX_WorkOrder_Project");
 
                     b.HasIndex(new[] { "DataAreaId", "WorkOrderNo" }, "UQ_WorkOrder_Company_No")
@@ -8398,7 +8410,11 @@ namespace Gr8B.Data.Migrations.App
 
                             t.HasCheckConstraint("CK_WorkOrder_Hours", "\"PlannedHours\" IS NULL OR \"PlannedHours\" >= 0");
 
+                            t.HasCheckConstraint("CK_WorkOrder_ProductionSource", "(\"ProductionOrderRecId\" IS NULL) = (\"ProductionOperationRecId\" IS NULL)");
+
                             t.HasCheckConstraint("CK_WorkOrder_Reason", "\"Status\" NOT IN ('OnHold','Cancelled') OR COALESCE(length(btrim(\"StatusReason\")),0) > 0");
+
+                            t.HasCheckConstraint("CK_WorkOrder_SingleSource", "\"SalesOrderLineRecId\" IS NULL OR \"ProductionOrderRecId\" IS NULL");
 
                             t.HasCheckConstraint("CK_WorkOrder_Status", "\"Status\" IN ('Draft','Released','OnHold','Closed','Cancelled')");
 
@@ -10371,6 +10387,20 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_WorkOrder_Project");
+
+                    b.HasOne("Gr8B.Models.ProductionOrderOperation", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionOrderRecId", "ProductionOperationRecId")
+                        .HasPrincipalKey("ProductionOrderRecId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_WorkOrder_ProductionOperation");
+
+                    b.HasOne("Gr8B.Models.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProductionOrderRecId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId", "ProjectRecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_WorkOrder_ProductionOrder");
                 });
 
             modelBuilder.Entity("Gr8B.Models.WorkOrderStatusChange", b =>
