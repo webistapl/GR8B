@@ -30,7 +30,8 @@ public partial class InventTable
 
     public string? ItemName { get; set; }
 
-    public long VendorId { get; set; }
+    /// <summary>Dostawca domyślny; opcjonalny (usługa lub praca własna nie wymaga dostawcy).</summary>
+    public long? VendorId { get; set; }
 
     public long InventGroupId { get; set; }
 
