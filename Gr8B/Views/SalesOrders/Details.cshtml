@@ -182,7 +182,7 @@
                 <thead class="thead-light">
                     <tr>
                         <th>LP</th><th>Produkt</th><th>Opis</th>
-                        <th style="width: 90px;">Ilość</th><th style="width: 120px;">Cena</th><th style="width: 90px;">Rabat %</th>
+                        <th style="width: 90px;">Ilość</th><th style="width: 120px;">Cena</th><th style="width: 90px;">Rabat %</th><th style="width: 110px;" title="Rabat kwotowy całej pozycji, po rabacie procentowym">Rabat kwotowy</th>
                         <th>Kwota</th><th>Status</th><th class="text-center">Akcja</th>
                     </tr>
                 </thead>
@@ -197,6 +197,7 @@
                         <td><input value="@line.Qty" class="form-control form-control-sm line-qty" @(canEditLines && !cancelled ? "" : "disabled") /></td>
                         <td><input value="@line.SalesPrice.ToString("0.####")" class="form-control form-control-sm line-price" @(canEditLines && !cancelled ? "" : "disabled") /></td>
                         <td><input value="@line.DiscountPercentage.ToString("0.##")" class="form-control form-control-sm line-discount" @(canEditLines && !cancelled ? "" : "disabled") /></td>
+                        <td><input value="@line.DiscountAmount.ToString("0.##")" class="form-control form-control-sm line-discount-amount" @(canEditLines && !cancelled ? "" : "disabled") /></td>
                         <td class="total-cell text-right">@line.TotalLineAmount?.ToString("N2")</td>
                         <td>@(cancelled ? "Anulowana" : "Aktywna")</td>
                         <td class="text-center">
@@ -230,6 +231,7 @@
                     Qty: String(row.find('.line-qty').val()).replace(',', '.'),
                     SalesPrice: String(row.find('.line-price').val()).replace(',', '.'),
                     DiscountPercentage: String(row.find('.line-discount').val()).replace(',', '.'),
+                    DiscountAmount: String(row.find('.line-discount-amount').val() || '0').replace(',', '.'),
                     ConfirmZeroPrice: confirmZero
                 }).done(function (r) { message(''); row.data('version', r.version); row.attr('data-version', r.version); row.find('.total-cell').text(r.formattedTotal); })
                   .fail(fail);
@@ -255,6 +257,7 @@
                         <td><input class="form-control form-control-sm new-qty" value="1" /></td>
                         <td><input class="form-control form-control-sm new-price" value="" placeholder="Cena" /></td>
                         <td><input class="form-control form-control-sm new-discount" value="0" /></td>
+                        <td><input class="form-control form-control-sm new-discount-amount" value="0" /></td>
                         <td></td><td>Nowa</td>
                         <td class="text-center"><button type="button" class="btn btn-sm btn-success" id="btnSaveNewLine"><i class="fas fa-check"></i></button></td>
                     </tr>`);
@@ -268,6 +271,7 @@
                     SalesOrderId: orderId, ItemId: row.find('.new-item').val(),
                     Qty: String(row.find('.new-qty').val()).replace(',', '.'),
                     SalesPrice: priceText, DiscountPercentage: String(row.find('.new-discount').val()).replace(',', '.'),
+                    DiscountAmount: String(row.find('.new-discount-amount').val() || '0').replace(',', '.'),
                     Description: row.find('.new-desc').val(), ConfirmZeroPrice: confirmZero
                 }).done(function () { location.reload(); }).fail(fail);
                 if (price === 0 && !confirm('Cena pozycji wynosi 0. Potwierdzasz zapis?')) return;

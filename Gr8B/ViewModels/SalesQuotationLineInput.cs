@@ -17,6 +17,9 @@ public class SalesQuotationLineInput
 
     public decimal DiscountPercentage { get; set; }
 
+    /// <summary>Rabat kwotowy całej pozycji (po procentowym, D15); 0 = brak.</summary>
+    public decimal DiscountAmount { get; set; }
+
     /// <summary>Token współbieżności pozycji (xmin); wymagany przy edycji.</summary>
     public uint? Version { get; set; }
 }

@@ -38,6 +38,15 @@ namespace Gr8B.Engine
             _numberSequenceService = numberSequenceService;
         }
         
+        /// <summary>
+        /// Kwoty pozycji faktury z pozycji zamówienia: wspólna kalkulacja (US-011, D15) na profilu zamówienia — rabat procentowy,
+        /// potem kwotowy; VAT od zaokrąglonego netto. Stawka zamówienia jest ułamkiem (0,23), silnik przyjmuje procent (23).
+        /// </summary>
+        public static Gr8B.Engine.Pricing.LineResult LineAmounts(SalesOrderLine orderLine)
+            => Gr8B.Engine.Pricing.DocumentLineAmounts.Calculate(Gr8B.Engine.Pricing.DocumentLineAmounts.Order(),
+                orderLine.Qty, orderLine.SalesPrice, orderLine.DiscountPercentage, orderLine.DiscountAmount,
+                Gr8B.Engine.Pricing.TaxRate.Rate("ZAMOWIENIE", (orderLine.TaxRate ?? 0m) * 100m));
+
         public async Task<ServiceResult<SalesInvoiceTable>> CreateInvoiceFromSalesOrderAsync(long salesOrderId, long userId, string dataAreaId)
         {
             using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
@@ -97,9 +106,10 @@ namespace Gr8B.Engine
                 // 4. Tworzenie linii faktury
                 foreach (var orderLine in salesOrder.SalesOrderLines.Where(l => l.SalesLineStatus != (long)LineStatus.Cancelled))
                 {
-                    var lineNetAmount = orderLine.Qty * orderLine.SalesPrice;
-                    var lineTaxAmount = lineNetAmount * (orderLine.TaxRate ?? 0);
-                    var lineGrossAmount = lineNetAmount + lineTaxAmount;
+                    var amounts = LineAmounts(orderLine);
+                    var lineNetAmount = amounts.Net;
+                    var lineTaxAmount = amounts.Tax;
+                    var lineGrossAmount = amounts.Gross;
 
                     var invoiceLine = new SalesInvoiceLine
                     {

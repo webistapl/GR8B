@@ -24,6 +24,10 @@ namespace Gr8B.DTO
         [Range(typeof(decimal), "0", "100", ErrorMessage = "Rabat musi być z przedziału 0-100.")]
         public decimal DiscountPercentage { get; set; }
 
+        /// <summary>Rabat kwotowy całej pozycji, stosowany po procentowym (D15, US-011).</summary>
+        [Range(typeof(decimal), "0", "999999999", ErrorMessage = "Rabat kwotowy nie może być ujemny.")]
+        public decimal DiscountAmount { get; set; }
+
         [StringLength(250)]
         public string? Description { get; set; }
     }
