@@ -106,7 +106,7 @@ namespace Gr8B.Controllers
                 Changes = await _context.SalesQuotationStatusChanges.AsNoTracking().InCompany(quotation.DataAreaId)
                     .Where(c => c.QuotationRecId == id).OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).ToListAsync(),
                 ActionErrors = errors?.ToList() ?? new List<string>(),
-                Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive)
+                Items = await _context.InventTables.AsNoTracking().InCompany(quotation.DataAreaId).Where(i => i.IsActive)
                     .OrderBy(i => i.ItemId)
                     .Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString()))
                     .ToListAsync()

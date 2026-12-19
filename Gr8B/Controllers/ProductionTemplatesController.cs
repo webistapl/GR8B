@@ -35,7 +35,7 @@ public class ProductionTemplatesController : Controller
         var rows = await _db.ProductionTemplates.AsNoTracking().InCompany(code).OrderBy(t => t.ItemId).ThenByDescending(t => t.VersionNo).Select(t => new ProductionTemplateRowVM
         {
             Id = t.RecId, VersionNo = t.VersionNo, Name = t.Name, BaseQty = t.BaseQty, IsActive = t.IsActive, Operations = t.Operations.Count, Components = t.Components.Count,
-            Item = _db.InventTables.Where(i => i.RecId == t.ItemId).Select(i => i.ItemId).FirstOrDefault() ?? ""
+            Item = _db.InventTables.InCompany(code).Where(i => i.RecId == t.ItemId).Select(i => i.ItemId).FirstOrDefault() ?? ""
         }).ToListAsync();
         return View(rows);
     }
@@ -70,6 +70,6 @@ public class ProductionTemplatesController : Controller
     private async Task<ProductionTemplateFormVM> FormAsync(ProductionTemplateInput input, IReadOnlyList<string> errors) => new()
     {
         Input = input, Errors = errors,
-        Items = await _db.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync()
+        Items = await _db.InventTables.AsNoTracking().InCompany(await _company.CodeAsync()).Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync()
     };
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using Npgsql;
 using Gr8B.Data;
 using Gr8B.Engine;
 using Gr8B.Models;
@@ -302,7 +303,7 @@ public partial class PostgreSqlPurchaseOrderTests
             await seed.SaveChangesAsync();
             var other = new InventTable
             {
-                ItemId = "PUR-REPLACEMENT", ItemName = "Inny towar", IsActive = true, UnitId = alternateUnit.RecId,
+                DataAreaId = "DEV1", ItemKind = original.ItemKind, FulfillmentMethod = original.FulfillmentMethod, ItemId = "PUR-REPLACEMENT", ItemName = "Inny towar", IsActive = true, UnitId = alternateUnit.RecId,
                 CurrencyId = original.CurrencyId, VendorId = original.VendorId, InventGroupId = original.InventGroupId,
                 InventTypeId = original.InventTypeId, PackQty = 1m
             };
@@ -447,6 +448,33 @@ public partial class PostgreSqlPurchaseOrderTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/PurchOrders/Create", Form("1"))).StatusCode);
         await Grant(OperationRights.PurchaseOrderMaintain);
         Assert.Equal(HttpStatusCode.BadRequest, (await Post("/PurchOrders/Create", Form("1"))).StatusCode);   // zapotrzebowanie wyczerpane (2 z 2)
+        long foreignItem;
+        await using (var app = db.NewApp())
+        {
+            var item = await app.InventTables.AsNoTracking().SingleAsync(i => i.RecId == c.Item);
+            item.RecId = 0;
+            item.DataAreaId = "DEV2";
+            item.ItemId = "DEV2-PURCH";
+            app.InventTables.Add(item);
+            await app.SaveChangesAsync();
+            foreignItem = item.RecId;
+        }
+        Assert.DoesNotContain("DEV2-PURCH", await client.GetStringAsync("/PurchOrders/Create?company=DEV1"));
+        var foreignForm = Form("1");
+        foreignForm.Remove("Lines[0].SourceSalesLineId");
+        foreignForm["Lines[0].ItemId"] = foreignItem.ToString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/PurchOrders/Create", foreignForm)).StatusCode);
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """UPDATE erp."PurchOrderLine" SET "ItemId" = @item WHERE "PurchOrderId" = @order""", sql);
+            cmd.Parameters.AddWithValue("item", foreignItem);
+            cmd.Parameters.AddWithValue("order", existing);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal((PostgresErrorCodes.ForeignKeyViolation, "FK_PurchOrderLine_ItemCompany"), (ex.SqlState, ex.ConstraintName));
+        }
+
         var withoutSource = Form("3"); withoutSource.Remove("Lines[0].SourceSalesLineId");
         Assert.Equal(HttpStatusCode.Redirect, (await Post("/PurchOrders/Create", withoutSource)).StatusCode);
         Assert.Equal(2, await CountAsync(db));

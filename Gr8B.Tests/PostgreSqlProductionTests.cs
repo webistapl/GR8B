@@ -20,11 +20,11 @@ public partial class PostgreSqlProductionTests
 
     internal sealed record Prod(Setup S, long Comp1, long Comp2);
 
-    private static async Task<long> CloneItemAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, long source, string code)
+    private static async Task<long> CloneItemAsync(PostgreSqlCompanyKeysTests.TemporaryDb db, long source, string code, string company = "DEV1")
     {
         await using var app = db.NewApp();
         var item = await app.InventTables.AsNoTracking().SingleAsync(i => i.RecId == source);
-        item.RecId = 0; item.ItemId = code; item.ItemName = code;
+        item.RecId = 0; item.DataAreaId = company; item.ItemId = code; item.ItemName = code;
         app.InventTables.Add(item);
         await app.SaveChangesAsync();
         return item.RecId;
@@ -69,6 +69,36 @@ public partial class PostgreSqlProductionTests
         await using var app = p.S.C.Db.NewApp();
         var v = version ?? await VersionOf(p, id);
         return await new ProductionService(app, new NumberSequenceService(app), reader).TransitionAsync(action, new ProductionActionCommand(company, id, v, reason, p.S.C.Employee, "planista"));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Database_rejects_foreign_items_for_production_headers_and_components(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var foreign = await CloneItemAsync(db, p.S.C.Item, "DEV2-DB", "DEV2");
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Template(p, item: foreign)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Template(p, comps: new[] { new TemplateComponentInput(foreign, 1m) })).Outcome);
+        var template = (await Template(p)).Id!.Value;
+        var order = (await Create(p, template: template)).Id!.Value;
+
+        await using var sql = new NpgsqlConnection(db.ConnectionString);
+        await sql.OpenAsync();
+        foreach (var (table, key, id) in new[]
+        {
+            ("ProductionTemplate", "RecId", template), ("ProductionTemplateComponent", "TemplateRecId", template),
+            ("ProductionOrder", "RecId", order), ("ProductionOrderComponent", "ProductionOrderRecId", order)
+        })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""UPDATE erp."{table}" SET "ItemId" = @item WHERE "{key}" = @id""", sql);
+            cmd.Parameters.AddWithValue("item", foreign);
+            cmd.Parameters.AddWithValue("id", id);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Equal((PostgresErrorCodes.ForeignKeyViolation, $"FK_{table}_ItemCompany"), (ex.SqlState, ex.ConstraintName));
+        }
     }
 
     [PostgreSqlTheory]
@@ -257,7 +287,10 @@ public partial class PostgreSqlProductionTests
         Assert.Equal("CK_ProductionOrder_Status", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Status\" = 'Bogus' WHERE \"RecId\" = {order}"));
         Assert.Equal("CK_ProductionOrder_Reason", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"Status\" = 'Cancelled' WHERE \"RecId\" = {order}"));
         Assert.Equal("FK_ProductionOrder_SalesOrderLine", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"SalesOrderLineRecId\" = 999999 WHERE \"RecId\" = {order}"));
-        Assert.Equal("FK_ProductionOrder_Project", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"DataAreaId\" = 'DEV2' WHERE \"RecId\" = {order}"));
+        var foreignCustomer = await db.AddCustomerAsync("DEV2", "PROD-FOREIGN");
+        var foreignProject = await db.AddProjectAsync("DEV2", "PROD-FOREIGN", foreignCustomer);
+        Assert.Equal("FK_ProductionOrder_Project", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"ProjectRecId\" = {foreignProject} WHERE \"RecId\" = {order}"));
+        Assert.Equal("CK_ProductionOrder_DataAreaIdImmutable", await Sql($"UPDATE erp.\"ProductionOrder\" SET \"DataAreaId\" = 'DEV2' WHERE \"RecId\" = {order}"));
         Assert.Equal("CK_ProductionOrderComponent_Qty", await Sql($"UPDATE erp.\"ProductionOrderComponent\" SET \"QtyRequired\" = 0 WHERE \"ProductionOrderRecId\" = {order}"));
         Assert.Equal("UQ_ProductionOrderOperation_Order_No", await Sql($"INSERT INTO erp.\"ProductionOrderOperation\" (\"ProductionOrderRecId\",\"OperationNo\",\"Name\",\"PlannedHours\") VALUES ({order},10,'x',1)"));
         Assert.Equal("CK_ProductionTemplate_BaseQty", await Sql($"UPDATE erp.\"ProductionTemplate\" SET \"BaseQty\" = 0 WHERE \"RecId\" = {tpl.Id}"));
@@ -316,6 +349,16 @@ public partial class PostgreSqlProductionTests
             ["ResponsibleEmployeeId"] = c.Employee.ToString(),
             ["Operations[0].OperationNo"] = "10", ["Operations[0].Name"] = "Plan", ["Operations[0].PlannedHours"] = "1"
         };
+        var foreignItem = await CloneItemAsync(db, c.Item, "DEV2-PROD", "DEV2");
+        Assert.DoesNotContain("DEV2-PROD", await client.GetStringAsync("/ProductionOrders/Create?company=DEV1"));
+        form["ItemId"] = foreignItem.ToString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/ProductionOrders/Create", form)).StatusCode);
+        form["ItemId"] = c.Item.ToString();
+        form["Components[0].ItemId"] = foreignItem.ToString();
+        form["Components[0].Qty"] = "1";
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/ProductionOrders/Create", form)).StatusCode);
+        form.Remove("Components[0].ItemId");
+        form.Remove("Components[0].Qty");
         var created = await Post("/ProductionOrders/Create", form);
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
         Assert.Equal(created.Headers.Location, (await Post("/ProductionOrders/Create", form)).Headers.Location);

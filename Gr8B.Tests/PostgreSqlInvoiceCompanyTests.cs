@@ -181,7 +181,7 @@ public class PostgreSqlInvoiceCompanyTests
         // spółki ani pozycja bez zamówienia nie przechodzą przez bazę.
         var order3 = await db.AddOrderAsync("DEV1", "SO-3", w.F.Cust1, w.F.Proj1, w.Employee);
         var line1 = await AddOrderLineAsync(db, w.Order1, item, 1);
-        var line2 = await AddOrderLineAsync(db, w.Order2, item, 1);
+        var line2 = await AddOrderLineAsync(db, w.Order2, await db.ItemAsync("DEV2"), 1);
         var line3 = await AddOrderLineAsync(db, order3, item, 1);
         var invoice1 = await AddInvoiceAsync(db, "DEV1", "FV-1", w.F.Cust1, w.Employee, w.F.Proj1, w.Order1);
         var (lineType, lineStatus, unit) = await InvoiceLineFixturesAsync(db);

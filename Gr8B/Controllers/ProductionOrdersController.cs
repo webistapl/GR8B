@@ -41,7 +41,7 @@ public class ProductionOrdersController : Controller
         var rows = await query.OrderByDescending(o => o.RecId).Select(o => new ProductionOrderRowVM
         {
             Id = o.RecId, No = o.OrderNo, Status = ProductionStatuses.Label(o.Status), Qty = o.Qty, PlannedStart = o.PlannedStart, PlannedEnd = o.PlannedEnd,
-            Item = _db.InventTables.Where(i => i.RecId == o.ItemId).Select(i => i.ItemId).FirstOrDefault() ?? "",
+            Item = _db.InventTables.InCompany(code).Where(i => i.RecId == o.ItemId).Select(i => i.ItemId).FirstOrDefault() ?? "",
             Project = _db.ProjTables.Where(p => p.RecId == o.ProjectRecId).Select(p => p.ProjName).FirstOrDefault() ?? ""
         }).ToListAsync();
         return View(rows);
@@ -182,9 +182,9 @@ public class ProductionOrdersController : Controller
         {
             Input = input, Errors = errors, SalesLines = salesLines,
             Projects = await _db.ProjTables.AsNoTracking().InCompany(code).Where(p => p.IsActive).OrderBy(p => p.ProjName).Select(p => new SelectListItem(p.ProjId + " - " + p.ProjName, p.RecId.ToString())).ToListAsync(),
-            Items = await _db.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync(),
+            Items = await _db.InventTables.AsNoTracking().InCompany(code).Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync(),
             Templates = await _db.ProductionTemplates.AsNoTracking().InCompany(code).Where(t => t.IsActive).OrderBy(t => t.ItemId).ThenBy(t => t.VersionNo)
-                .Select(t => new SelectListItem(_db.InventTables.Where(i => i.RecId == t.ItemId).Select(i => i.ItemId).FirstOrDefault() + " v" + t.VersionNo + " - " + t.Name, t.RecId.ToString())).ToListAsync(),
+                .Select(t => new SelectListItem(_db.InventTables.InCompany(code).Where(i => i.RecId == t.ItemId).Select(i => i.ItemId).FirstOrDefault() + " v" + t.VersionNo + " - " + t.Name, t.RecId.ToString())).ToListAsync(),
             Employees = await _db.Employees.AsNoTracking().OrderBy(e => e.LastName).ThenBy(e => e.FirstName).Select(e => new SelectListItem(e.FirstName + " " + e.LastName, e.RecId.ToString())).ToListAsync()
         };
     }
@@ -195,7 +195,7 @@ public class ProductionOrdersController : Controller
         var o = await _db.ProductionOrders.AsNoTracking().InCompany(code).Include(x => x.Operations).Include(x => x.Components).FirstOrDefaultAsync(x => x.RecId == id);
         if (o == null) return null;
         var itemIds = o.Components.Select(c => c.ItemId).Append(o.ItemId).Distinct().ToList();
-        var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId + " - " + i.ItemName);
+        var items = await _db.InventTables.AsNoTracking().InCompany(code).Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId + " - " + i.ItemName);
         var units = await _db.UnitTables.AsNoTracking().ToDictionaryAsync(u => u.RecId, u => u.UnitId);
         string source = "bez zapotrzebowania sprzedaży";
         if (o.SalesOrderLineRecId != null)

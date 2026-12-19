@@ -338,7 +338,7 @@ public partial class PostgreSqlPurchaseOrderTests
         await seed.SaveChangesAsync();
         var other = new InventTable
         {
-            ItemId = "PUR-MASS", ItemName = "Materiał masowy", IsActive = true, UnitId = kg.RecId,
+            DataAreaId = "DEV1", ItemKind = original.ItemKind, FulfillmentMethod = original.FulfillmentMethod, ItemId = "PUR-MASS", ItemName = "Materiał masowy", IsActive = true, UnitId = kg.RecId,
             CurrencyId = original.CurrencyId, VendorId = original.VendorId, InventGroupId = original.InventGroupId,
             InventTypeId = original.InventTypeId, PackQty = 1m
         };
