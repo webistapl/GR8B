@@ -3496,11 +3496,11 @@ namespace Gr8B.Data.Migrations.App
                     b.HasAlternateKey("DataAreaId", "RecId")
                         .HasName("AK_ProductionOrder_Company_RecId");
 
-                    b.HasIndex("ItemId");
-
                     b.HasIndex("ResponsibleEmployeeId");
 
                     b.HasIndex("UnitId");
+
+                    b.HasIndex("DataAreaId", "ItemId");
 
                     b.HasIndex("DataAreaId", "ProjectRecId");
 
@@ -3861,8 +3861,6 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasAlternateKey("DataAreaId", "RecId")
                         .HasName("AK_ProductionTemplate_Company_RecId");
-
-                    b.HasIndex("ItemId");
 
                     b.HasIndex(new[] { "DataAreaId", "ItemId", "VersionNo" }, "UQ_ProductionTemplate_Company_Item_Version")
                         .IsUnique();
@@ -8872,13 +8870,6 @@ namespace Gr8B.Data.Migrations.App
 
             modelBuilder.Entity("Gr8B.Models.ProductionOrder", b =>
                 {
-                    b.HasOne("Gr8B.Models.InventTable", null)
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("FK_ProductionOrder_Item");
-
                     b.HasOne("Gr8B.Models.Employee", null)
                         .WithMany()
                         .HasForeignKey("ResponsibleEmployeeId")
@@ -8898,6 +8889,14 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_ProductionOrder_Unit");
+
+                    b.HasOne("Gr8B.Models.InventTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ItemId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductionOrder_Item");
 
                     b.HasOne("Gr8B.Models.ProjTable", null)
                         .WithMany()
@@ -8991,7 +8990,8 @@ namespace Gr8B.Data.Migrations.App
                 {
                     b.HasOne("Gr8B.Models.InventTable", null)
                         .WithMany()
-                        .HasForeignKey("ItemId")
+                        .HasForeignKey("DataAreaId", "ItemId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_ProductionTemplate_Item");

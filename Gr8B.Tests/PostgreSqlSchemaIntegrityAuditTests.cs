@@ -18,12 +18,6 @@ namespace Gr8B.Tests;
 public class PostgreSqlSchemaIntegrityAuditTests
 {
     /// <summary>
-    /// Wartość domyślna usuwana w otwartym PR #191 (kartoteka towarów). Wpis jest tolerowany, nie wymagany;
-    /// po scaleniu #191 należy go usunąć.
-    /// </summary>
-    private static readonly HashSet<string> PendingDefaultRemovals = ["InventTable.InventTypeId"];
-
-    /// <summary>
     /// Encje spółkowe bez edycji w aplikacji: dzienniki, migawki i operacje tylko do dopisywania oraz słownik etapów szansy
     /// (aplikacja go tylko czyta). Wydana wersja oferty jest niezmienną migawką; jedyny zapis po wydaniu (odnotowanie
     /// przekazania) to jednorazowa aktualizacja warunkowa WHERE "HandoverDate" IS NULL, więc nie nadpisuje równoległej zmiany.
@@ -35,8 +29,13 @@ public class PostgreSqlSchemaIntegrityAuditTests
         nameof(SalesOrderRemainderCancellation), nameof(SalesOrderConfirmation), nameof(SalesOrderConfirmationLine),
         nameof(SalesFulfillmentLine), nameof(SettlementDraftLine), nameof(SalesInvoiceLine), nameof(SalesQuotationLine),
         nameof(DocumentCreateOperation), nameof(CrmOpportunityStageTable),
-        nameof(SalesQuotationStatusChange), nameof(SalesQuotationVersion), nameof(SalesQuotationVersionLine)
+        nameof(SalesQuotationStatusChange), nameof(SalesQuotationVersion), nameof(SalesQuotationVersionLine),
+        nameof(ProductionOperationReport), nameof(ProductionReportReversal)
     ];
+
+    // Wzorce są wersjonowane, unikalny klucz wersji i transakcja chronią wyłączenie poprzedniego wzorca.
+    // Decyzja o zgłoszeniu wyniku jest jednorazowa i serializowana blokadą zlecenia.
+    private static readonly HashSet<string> SerializedTransitions = [nameof(ProductionTemplate), nameof(ProductionOutputReport)];
 
     private static async Task<List<string>> QueryAsync(string connection, string sql)
     {
@@ -77,8 +76,7 @@ public class PostgreSqlSchemaIntegrityAuditTests
             WHERE c.contype = 'f' AND n.nspname = 'erp' AND a.attname <> 'DataAreaId'
             ORDER BY 1
             """);
-        var unexpected = defaults.Where(d => !PendingDefaultRemovals.Contains(d)).ToList();
-        Assert.True(unexpected.Count == 0, "Kolumny FK z zastępczą wartością domyślną: " + string.Join("; ", unexpected));
+        Assert.True(defaults.Count == 0, "Kolumny FK z zastępczą wartością domyślną: " + string.Join("; ", defaults));
     }
 
     [PostgreSqlTheory]
@@ -89,7 +87,7 @@ public class PostgreSqlSchemaIntegrityAuditTests
         await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
         await using var app = db.NewApp();
         var missing = app.Model.GetEntityTypes()
-            .Where(t => typeof(ICompanyOwned).IsAssignableFrom(t.ClrType) && !AppendOnly.Contains(t.ClrType.Name))
+            .Where(t => typeof(ICompanyOwned).IsAssignableFrom(t.ClrType) && !AppendOnly.Contains(t.ClrType.Name) && !SerializedTransitions.Contains(t.ClrType.Name))
             .Where(t => !t.GetProperties().Any(p => p.IsConcurrencyToken))
             .Select(t => t.ClrType.Name).Order().ToList();
         Assert.True(missing.Count == 0, "Encje spółkowe bez tokenu współbieżności: " + string.Join(", ", missing));
