@@ -1,0 +1,41 @@
+@model Gr8B.ViewModels.ProductionOrderFormVM
+@{ ViewData["Title"] = "Nowe zlecenie produkcyjne"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Nowe zlecenie produkcyjne</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form method="post" asp-action="Create">
+        <input type="hidden" asp-for="Input.RequestKey" />
+        <div class="form-group"><label>Projekt</label><select asp-for="Input.ProjectId" asp-items="Model.Projects" class="form-control"><option value="">—</option></select>
+            <small class="text-muted">Po zmianie projektu zapisz formularz z błędem lub otwórz stronę z ?projectId=, aby zobaczyć pozycje sprzedaży.</small></div>
+        <div class="form-group"><label>Wyrób</label><select asp-for="Input.ItemId" asp-items="Model.Items" class="form-control"><option value="">—</option></select></div>
+        <div class="form-group"><label>Ilość</label><input asp-for="Input.Qty" class="form-control" /></div>
+        <div class="form-group"><label>Źródło sprzedaży (opcjonalnie)</label><select asp-for="Input.SalesOrderLineId" asp-items="Model.SalesLines" class="form-control"><option value="">bez zapotrzebowania sprzedaży</option></select></div>
+        <div class="form-group"><label>Wzorzec BOM/marszruty (kopiowany do zlecenia)</label><select asp-for="Input.TemplateId" asp-items="Model.Templates" class="form-control"><option value="">plan ręczny poniżej</option></select></div>
+        <div class="form-row">
+            <div class="form-group col-md-4"><label>Początek</label><input asp-for="Input.PlannedStart" type="date" class="form-control" /></div>
+            <div class="form-group col-md-4"><label>Koniec</label><input asp-for="Input.PlannedEnd" type="date" class="form-control" /></div>
+            <div class="form-group col-md-4"><label>Odpowiedzialny</label><select asp-for="Input.ResponsibleEmployeeId" asp-items="Model.Employees" class="form-control"><option value="">—</option></select></div>
+        </div>
+        <h2 class="h5">Plan ręczny (gdy nie wybrano wzorca)</h2>
+        @for (var i = 0; i < Model.Input.Operations.Count; i++)
+        {
+            <div class="form-row mb-1">
+                <div class="col-2"><input asp-for="Input.Operations[i].OperationNo" class="form-control" placeholder="Nr" /></div>
+                <div class="col-7"><input asp-for="Input.Operations[i].Name" class="form-control" placeholder="Operacja" /></div>
+                <div class="col-3"><input asp-for="Input.Operations[i].PlannedHours" class="form-control" placeholder="Godziny" /></div>
+            </div>
+        }
+        @for (var i = 0; i < Model.Input.Components.Count; i++)
+        {
+            <div class="form-row mb-1">
+                <div class="col-9"><select asp-for="Input.Components[i].ItemId" asp-items="Model.Items" class="form-control"><option value="">komponent</option></select></div>
+                <div class="col-3"><input asp-for="Input.Components[i].Qty" class="form-control" placeholder="Ilość" /></div>
+            </div>
+        }
+        <button class="btn btn-primary mt-2">Utwórz</button>
+        <a asp-action="Index" class="btn btn-link">Anuluj</a>
+    </form>
+</div>

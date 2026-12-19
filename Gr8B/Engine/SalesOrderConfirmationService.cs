@@ -134,7 +134,7 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         var lines = await _db.SalesOrderLines.AsNoTracking()
             .Where(l => l.SalesOrderId == order.RecId && l.SalesLineStatus != CancelledLineStatus)
             .OrderBy(l => l.LineNumber).ToListAsync(ct);
-        var items = await _db.InventTables.AsNoTracking().Where(i => lines.Select(l => l.ItemId).Contains(i.RecId))
+        var items = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => lines.Select(l => l.ItemId).Contains(i.RecId))
             .Select(i => new { i.RecId, i.ItemId, i.ItemName, i.IsActive }).ToDictionaryAsync(i => i.RecId, ct);
         var unitIds = lines.Where(l => l.UnitId != null).Select(l => l.UnitId!.Value).Distinct().ToList();
         var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, ct);
