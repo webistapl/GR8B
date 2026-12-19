@@ -49,3 +49,6 @@ public class OpportunityCloseVM
     public DateOnly ClosedDate { get; set; }
     public string? Title { get; set; }
 }
+
+/// <summary>Wiersz oferty na karcie szansy (TSK-017).</summary>
+public sealed record OpportunityQuotationRow(long RecId, string? QuotationId, DateTime? QuotationDate, string? StatusName, long? SalesOrderRecId, string? SalesOrderNumber);
