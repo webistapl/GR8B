@@ -12,21 +12,94 @@
 }
 
 <div class="mt-4">
-    @if (ViewBag.CanCreateInvoice)
+    @if (ViewBag.CanEditLines == true && ViewBag.IsRevision == true)
     {
-        <form asp-action="CreateInvoice" method="post" class="mt-3">
-            <input type="hidden" name="salesOrderId" value="@Model.RecId" />
-            @Html.AntiForgeryToken()
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-file-invoice"></i> Utwórz fakturę
-            </button>
+        <div class="alert alert-warning">Zamówienie jest otwarte do zmiany warunków. Poprzednie potwierdzenie pozostaje w mocy do czasu potwierdzenia nowej wersji.</div>
+        <a asp-action="Confirm" asp-route-id="@Model.RecId" class="btn btn-success mb-2"><i class="fas fa-check"></i> Potwierdź nową wersję</a>
+        <form asp-action="RevertRevision" asp-route-id="@Model.RecId" method="post" class="form-inline mb-2">
+            <input type="hidden" name="version" value="@ViewBag.OrderVersion" />
+            <input class="form-control mr-2" name="reason" placeholder="Powód odrzucenia zmian" required maxlength="500" />
+            <button type="submit" class="btn btn-outline-danger">Odrzuć zmiany</button>
         </form>
     }
-    else
+    else if (ViewBag.CanEditLines == true)
     {
-        <div class="alert alert-info mt-3">
-            Nie można utworzyć faktury dla tego zamówienia
+        <a asp-action="Confirm" asp-route-id="@Model.RecId" class="btn btn-success mb-2"><i class="fas fa-check"></i> Potwierdź zamówienie</a>
+    }
+    else if (ViewBag.Confirmation != null)
+    {
+        <div class="alert alert-success">
+            Zamówienie potwierdzone @(((DateOnly)ViewBag.Confirmation.ConfirmationDate).ToString("yyyy-MM-dd")),
+            projekt @ViewBag.Confirmation.ProjectNumber, wersja @ViewBag.Confirmation.VersionNo, potwierdził(a) @ViewBag.Confirmation.ConfirmedByAccount.
         </div>
+    }
+    @if (ViewBag.IsConfirmed == true)
+    {
+        <a asp-controller="SalesFulfillments" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dziennik realizacji</a>
+        <a asp-controller="SettlementDrafts" asp-action="Index" asp-route-orderId="@Model.RecId" class="btn btn-outline-primary mb-2">Dokumenty robocze rozliczenia</a>
+    }
+    @if (ViewBag.Progress != null && (ViewBag.IsConfirmed == true || ViewBag.IsRevision == true))
+    {
+        var p = (Gr8B.Engine.OrderProgressSummary)ViewBag.Progress;
+        <div class="alert alert-secondary">
+            Realizacja: <strong>@Gr8B.Engine.OrderProgress.Label(p.State)</strong> &mdash;
+            zamówiono @p.Ordered.ToString("0.####"), wykonano @p.Accepted.ToString("0.####"),
+            anulowano @p.Cancelled.ToString("0.####"), otwarta reszta @p.Open.ToString("0.####").
+            @if (p.OverExecuted) { <span class="text-danger"> Wykonanie przekracza zamówioną ilość &mdash; sprawdź dane.</span> }
+        </div>
+    }
+    @if (ViewBag.IsConfirmed == true)
+    {
+        <form asp-action="Reopen" asp-route-id="@Model.RecId" method="post" class="form-inline mb-2">
+            <input type="hidden" name="version" value="@ViewBag.OrderVersion" />
+            <input class="form-control mr-2" name="reason" placeholder="Powód zmiany warunków" required maxlength="500" />
+            <button type="submit" class="btn btn-outline-primary">Zmień warunki (nowa wersja)</button>
+        </form>
+        <h6 class="mt-3">Anulowanie niewykonanej reszty</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Lp.</th><th class="text-right">Zamówiono</th><th class="text-right">Wykonano</th><th class="text-right">Anulowano</th><th class="text-right">Otwarta reszta</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in (List<Gr8B.ViewModels.RemainderLineVM>)ViewBag.RemainderLines)
+            {
+                <tr>
+                    <td>@r.LineNumber</td><td class="text-right">@r.Ordered.ToString("0.####")</td><td class="text-right">@r.Accepted.ToString("0.####")</td>
+                    <td class="text-right">@r.Cancelled.ToString("0.####")</td><td class="text-right">@r.Open.ToString("0.####")</td>
+                    <td>
+                        @if (r.Open > 0)
+                        {
+                            <form asp-action="CancelRemainder" asp-route-id="@Model.RecId" method="post" class="form-inline">
+                                <input type="hidden" name="lineId" value="@r.LineId" />
+                                <input type="hidden" name="lineVersion" value="@r.Version" />
+                                <input class="form-control form-control-sm mr-1" name="qty" value="@r.Open.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" style="width:6rem" />
+                                <input class="form-control form-control-sm mr-1" name="reason" placeholder="Powód" required maxlength="500" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Anuluj resztę</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+    @* Tworzenie faktury z zamówienia jest wstrzymane (decyzja o typie pozycji i grupie podatkowej): bez przycisku i bez komunikatu. *@
+    @if (ViewBag.InvoiceCreationEnabled == true)
+    {
+        @if (ViewBag.CanCreateInvoice)
+        {
+            <form asp-action="CreateInvoice" method="post" class="mt-3">
+                <input type="hidden" name="salesOrderId" value="@Model.RecId" />
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-file-invoice"></i> Utwórz fakturę
+                </button>
+            </form>
+        }
+        else
+        {
+            <div class="alert alert-info mt-3">
+                Nie można utworzyć faktury dla tego zamówienia
+            </div>
+        }
     }
 </div>
 
@@ -90,144 +163,148 @@
         }
     </div>
 </div>
-<div class="p-2 text-right">
-    <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine">
-        <i class="fas fa-plus"></i> Dodaj linię
-    </button>
-</div>
-
+@{
+    bool canEditLines = ViewBag.CanEditLines == true;
+    var items = (IEnumerable<dynamic>)ViewBag.Items;
+}
+<div id="orderLineMessage" class="alert alert-danger d-none"></div>
 <div class="card shadow-sm mb-3">
-    <div class="card-header bg-light font-weight-bold">
-        <i class="fas fa-stream text-secondary"></i> Linie zamówienia (edycja in-line)
+    <div class="card-header bg-light font-weight-bold d-flex justify-content-between">
+        <span><i class="fas fa-stream text-secondary"></i> Linie zamówienia</span>
+        @if (canEditLines)
+        {
+            <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine"><i class="fas fa-plus"></i> Dodaj pozycję</button>
+        }
     </div>
     <div class="card-body p-0">
-        <form id="orderLinesForm">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover m-0 align-middle">
-                    <thead class="thead-light">
-                        <tr>
-                            <th>LP</th>
-                            <th>Produkt</th>
-                            <th>Opis</th>
-                            <th style="width: 90px;">Ilość</th>
-                            <th style="width: 120px;">Cena</th>
-                            <th style="width: 90px;">Rabat</th>
-                            <th>Kwota</th>
-                            <th>Status</th>
-                            <th class="text-center">Akcja</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    <tbody id="orderLinesBody">
-                            @* istniejące linie *@
-                    </tbody>
-                        @foreach (var line in Model.SalesOrderLines) //in ViewBag.Lines as List<Gr8B.ViewModels.SalesOrderLineVM>)
-                        {
-                            <tr data-line-id="@line.RecId">
-                                <td>@line.LineNumber</td>
-                                <td>@line.Item?.ItemName</td>
-                                <td>@line.Description</td>
-                                <td>
-                                    <input name="Qty" value="@line.Qty" class="form-control form-control-sm line-qty" data-id="@line.RecId" />
-                                </td>
-                                <td>
-                                    <input name="SalesPrice" value="@line.SalesPrice.ToString("0.##")" class="form-control form-control-sm line-price" data-id="@line.RecId" />
-                                </td>
-                                <td>
-                                    <input name="DiscountPercentage" value="@line.DiscountPercentage" class="form-control form-control-sm line-discount" data-id="@line.RecId" />
-                                </td>
-                                <td class="total-cell text-right" id="Total_@line.RecId">
-                                    @line.TotalLineAmount?.ToString("C")
-                                </td>
-                                <td>@line.SalesLineStatus</td>
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="@line.RecId">
-                                        <i class="fas fa-check"></i>
-                                    </button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </form>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover m-0 align-middle">
+                <thead class="thead-light">
+                    <tr>
+                        <th>LP</th><th>Produkt</th><th>Opis</th>
+                        <th style="width: 90px;">Ilość</th><th style="width: 120px;">Cena</th><th style="width: 90px;">Rabat %</th>
+                        <th>Kwota</th><th>Status</th><th class="text-center">Akcja</th>
+                    </tr>
+                </thead>
+                <tbody id="orderLinesBody">
+                @foreach (var line in Model.SalesOrderLines)
+                {
+                    bool cancelled = line.SalesLineStatus == 7;
+                    <tr data-line-id="@line.RecId" data-version="@line.Version" class="@(cancelled ? "text-muted" : "")">
+                        <td>@line.LineNumber</td>
+                        <td>@line.Item?.ItemName</td>
+                        <td>@line.Description</td>
+                        <td><input value="@line.Qty" class="form-control form-control-sm line-qty" @(canEditLines && !cancelled ? "" : "disabled") /></td>
+                        <td><input value="@line.SalesPrice.ToString("0.####")" class="form-control form-control-sm line-price" @(canEditLines && !cancelled ? "" : "disabled") /></td>
+                        <td><input value="@line.DiscountPercentage.ToString("0.##")" class="form-control form-control-sm line-discount" @(canEditLines && !cancelled ? "" : "disabled") /></td>
+                        <td class="total-cell text-right">@line.TotalLineAmount?.ToString("N2")</td>
+                        <td>@(cancelled ? "Anulowana" : "Aktywna")</td>
+                        <td class="text-center">
+                            @if (canEditLines && !cancelled)
+                            {
+                                <button type="button" class="btn btn-sm btn-success btn-save-line" title="Zapisz"><i class="fas fa-check"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger btn-cancel-line" title="Anuluj pozycję"><i class="fas fa-ban"></i></button>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 @section Scripts {
     <script>
         $(function () {
-            $('.btn-save-line').on('click', function () {
-                const lineId = $(this).data('id');
-                const row = $(`tr[data-line-id="${lineId}"]`);
+            const orderId = @Model.RecId;
+            const items = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(items.Select(i => new { id = (long)i.RecId, text = (string)i.Text })));
+            const message = (text) => $('#orderLineMessage').text(text).toggleClass('d-none', !text);
+            const fail = (xhr) => message((xhr.responseJSON && xhr.responseJSON.error) || 'Nie udało się zapisać pozycji.');
 
-                const data = {
-                    RecId: lineId,
-                    Qty: row.find('.line-qty').val(),
-                    SalesPrice: row.find('.line-price').val(),
-                    DiscountPercentage: row.find('.line-discount').val()
-                };
-
-                $.post('/SalesOrders/UpdateLineInline', data)
-                    .done(function (result) {
-                        $(`#Total_${lineId}`).text(result.formattedTotal);
-                    })
-                    .fail(function () {
-                        alert('Błąd zapisu linii.');
-                    });
+            $('#orderLinesBody').on('click', '.btn-save-line', function () {
+                const row = $(this).closest('tr');
+                const id = row.data('line-id');
+                const price = parseFloat(String(row.find('.line-price').val()).replace(',', '.'));
+                const send = (confirmZero) => $.post('/SalesOrders/EditLine', {
+                    RecId: id, Version: row.data('version'),
+                    Qty: String(row.find('.line-qty').val()).replace(',', '.'),
+                    SalesPrice: String(row.find('.line-price').val()).replace(',', '.'),
+                    DiscountPercentage: String(row.find('.line-discount').val()).replace(',', '.'),
+                    ConfirmZeroPrice: confirmZero
+                }).done(function (r) { message(''); row.data('version', r.version); row.attr('data-version', r.version); row.find('.total-cell').text(r.formattedTotal); })
+                  .fail(fail);
+                if (price === 0 && !confirm('Cena pozycji wynosi 0. Potwierdzasz zapis?')) return;
+                send(price === 0);
             });
-        });
 
-
-
-                 let newLineCounter = -1;
+            $('#orderLinesBody').on('click', '.btn-cancel-line', function () {
+                const row = $(this).closest('tr');
+                if (!confirm('Anulować pozycję?')) return;
+                $.post('/SalesOrders/CancelLine', { id: row.data('line-id'), version: row.data('version') })
+                    .done(function () { location.reload(); }).fail(fail);
+            });
 
             $('#btnAddLine').on('click', function () {
-                const lineId = newLineCounter--;
-                const row = `
-        <tr data-line-id="${lineId}">
-            <td>•</td>
-            <td><input name="ItemName" class="form-control form-control-sm" /></td>
-            <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
-            <td><input type="number" name="Qty" class="form-control form-control-sm line-qty" value="1" /></td>
-            <td><input type="number" name="SalesPrice" class="form-control form-control-sm line-price" value="0.00" /></td>
-            <td><input type="number" name="DiscountPercentage" class="form-control form-control-sm line-discount" value="0" /></td>
-            <td class="total-cell text-right" id="Total_${lineId}">0,00 zł</td>
-            <td>Nowa</td>
-            <td class="text-center">
-                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="${lineId}">
-                    <i class="fas fa-check"></i>
-                </button>
-            </td>
-        </tr>`;
-                $('#orderLinesBody').append(row);
+                if ($('#newLineRow').length) return;
+                const options = items.map(i => `<option value="${i.id}">${$('<div>').text(i.text).html()}</option>`).join('');
+                $('#orderLinesBody').append(`
+                    <tr id="newLineRow">
+                        <td>•</td>
+                        <td><select class="form-control form-control-sm new-item"><option value="">Wybierz towar...</option>${options}</select></td>
+                        <td><input class="form-control form-control-sm new-desc" maxlength="250" /></td>
+                        <td><input class="form-control form-control-sm new-qty" value="1" /></td>
+                        <td><input class="form-control form-control-sm new-price" value="" placeholder="Cena" /></td>
+                        <td><input class="form-control form-control-sm new-discount" value="0" /></td>
+                        <td></td><td>Nowa</td>
+                        <td class="text-center"><button type="button" class="btn btn-sm btn-success" id="btnSaveNewLine"><i class="fas fa-check"></i></button></td>
+                    </tr>`);
             });
 
-
-
-             $('#orderLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
-        const row = $(this).closest('tr');
-        const lineId = row.data('line-id');
-
-        const qty = parseFloat(row.find('.line-qty').val()) || 0;
-        const price = parseFloat(row.find('.line-price').val()) || 0;
-        const discount = parseFloat(row.find('.line-discount').val()) || 0;
-
-        const total = qty * price * (1 - discount / 100);
-        $(`#Total_${lineId}`).text(total.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
-
-        updateOrderTotal();
-    });
-
-    function updateOrderTotal() {
-        let sum = 0;
-        $('.total-cell').each(function () {
-            const val = $(this).text().replace(/[^\d,]/g, '').replace(',', '.');
-            sum += parseFloat(val) || 0;
+            $('#orderLinesBody').on('click', '#btnSaveNewLine', function () {
+                const row = $('#newLineRow');
+                const priceText = String(row.find('.new-price').val()).trim().replace(',', '.');
+                const price = priceText === '' ? null : parseFloat(priceText);
+                const send = (confirmZero) => $.post('/SalesOrders/AddLine', {
+                    SalesOrderId: orderId, ItemId: row.find('.new-item').val(),
+                    Qty: String(row.find('.new-qty').val()).replace(',', '.'),
+                    SalesPrice: priceText, DiscountPercentage: String(row.find('.new-discount').val()).replace(',', '.'),
+                    Description: row.find('.new-desc').val(), ConfirmZeroPrice: confirmZero
+                }).done(function () { location.reload(); }).fail(fail);
+                if (price === 0 && !confirm('Cena pozycji wynosi 0. Potwierdzasz zapis?')) return;
+                send(price === 0);
+            });
         });
-        $('#TotalAmount').text(sum.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
-    }
-
-
-
     </script>
+}
+
+@if (ViewBag.History != null && ((IEnumerable<Gr8B.Models.SalesOrderStatusChange>)ViewBag.History).Any())
+{
+    <div class="card shadow-sm mt-3"><div class="card-body">
+        <h6>Historia stanów</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Czas (UTC)</th><th>Akcja</th><th>Kto</th><th>Powód / uwagi</th></tr></thead>
+            <tbody>
+            @foreach (var h in (IEnumerable<Gr8B.Models.SalesOrderStatusChange>)ViewBag.History)
+            {
+                <tr><td>@h.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@h.Action</td><td>@h.ActorAccount</td><td>@h.Reason</td></tr>
+            }
+            </tbody>
+        </table>
+    </div></div>
+}
+
+@if (ViewBag.Cancellations != null && ((IEnumerable<Gr8B.Models.SalesOrderRemainderCancellation>)ViewBag.Cancellations).Any())
+{
+    <div class="card shadow-sm mt-3"><div class="card-body">
+        <h6>Anulowane reszty</h6>
+        <table class="table table-sm">
+            <thead><tr><th>Czas (UTC)</th><th>Pozycja</th><th class="text-right">Ilość</th><th>Kto</th><th>Powód</th></tr></thead>
+            <tbody>
+            @foreach (var x in (IEnumerable<Gr8B.Models.SalesOrderRemainderCancellation>)ViewBag.Cancellations)
+            {
+                <tr><td>@x.CancelledDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@x.SalesOrderLineRecId</td><td class="text-right">@x.Qty.ToString("0.####")</td><td>@x.ActorAccount</td><td>@x.Reason</td></tr>
+            }
+            </tbody>
+        </table>
+    </div></div>
 }

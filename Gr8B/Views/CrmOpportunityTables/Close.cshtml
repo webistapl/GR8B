@@ -1,0 +1,43 @@
+@model Gr8B.ViewModels.OpportunityCloseVM
+
+@{
+    ViewData["Title"] = "Zamknięcie szansy";
+}
+
+<h1>Zamknięcie szansy</h1>
+<h5>@Model.Title</h5>
+<p class="text-muted">Wygrana wynika z potwierdzenia zamówienia z oferty szansy. Tutaj zamykasz szansę jako przegraną lub anulowaną; powód i data są wymagane.</p>
+<hr />
+<div class="row">
+    <div class="col-md-5">
+        <form asp-action="Close" asp-route-id="@Model.RecId">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <input type="hidden" asp-for="RecId" />
+            <input type="hidden" asp-for="Version" />
+            <div class="form-group">
+                <label asp-for="Outcome" class="control-label">Wynik</label>
+                <select asp-for="Outcome" class="form-control">
+                    <option value="@Gr8B.Models.OpportunityOutcome.Lost">Przegrana</option>
+                    <option value="@Gr8B.Models.OpportunityOutcome.Cancelled">Anulowana</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label asp-for="Reason" class="control-label">Powód</label>
+                <textarea asp-for="Reason" class="form-control" rows="3" maxlength="500"></textarea>
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ClosedDate" class="control-label">Data zamknięcia</label>
+                <input asp-for="ClosedDate" type="date" class="form-control" />
+                <span asp-validation-for="ClosedDate" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <input type="submit" value="Zamknij szansę" class="btn btn-danger" />
+            </div>
+        </form>
+    </div>
+</div>
+<div><a asp-action="Details" asp-route-id="@Model.RecId">Wróć do szansy</a></div>
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

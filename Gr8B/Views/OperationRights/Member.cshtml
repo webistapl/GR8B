@@ -1,0 +1,58 @@
+@model Gr8B.ViewModels.OperationRightMemberVM
+@{ ViewData["Title"] = "Prawa konta"; }
+
+<div class="container mt-5">
+    <h1 class="h3 mb-3">@Model.UserName w spółce @Model.Company.DataAreaId</h1>
+    @if (TempData["RightsMessage"] is string rightsMessage)
+    {
+        <div class="alert alert-info">@rightsMessage</div>
+    }
+    <table class="table table-striped">
+        <thead><tr><th>Prawo</th><th>Opis</th><th>Nadane</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rights)
+        {
+            <tr>
+                <td><code>@r.Code</code></td>
+                <td>@r.Name</td>
+                <td>@(r.Active ? "tak" : "nie")</td>
+                <td>
+                    @if (r.Active)
+                    {
+                        <form asp-action="Revoke" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
+                            <input type="hidden" name="userId" value="@Model.UserId" />
+                            <input type="hidden" name="right" value="@r.Code" />
+                            <input type="hidden" name="version" value="@r.Version" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Odbierz</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-action="Grant" asp-route-id="@Model.Company.RecId" method="post" class="d-inline">
+                            <input type="hidden" name="userId" value="@Model.UserId" />
+                            <input type="hidden" name="right" value="@r.Code" />
+                            @if (r.Version != null)
+                            {
+                                <input type="hidden" name="version" value="@r.Version" />
+                            }
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Nadaj</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.RoleTemplates.Count > 0)
+    {
+        <form asp-action="ApplyRole" asp-route-id="@Model.Company.RecId" method="post" class="form-inline mb-3">
+            <input type="hidden" name="userId" value="@Model.UserId" />
+            <label class="mr-2" for="role">Nadaj prawa wg szablonu roli:</label>
+            <select name="role" id="role" class="form-control mr-2">
+                @foreach (var role in Model.RoleTemplates) { <option value="@role">@role</option> }
+            </select>
+            <button type="submit" class="btn btn-outline-primary">Nadaj</button>
+        </form>
+    }
+    <a asp-action="Index" asp-route-id="@Model.Company.RecId" class="btn btn-link">Wróć</a>
+</div>

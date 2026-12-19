@@ -1,0 +1,16 @@
+@model Gr8B.ViewModels.ReverseFormVM
+@{ ViewData["Title"] = "Odwrócenie realizacji"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Odwrócenie realizacji zamówienia @Model.OrderNumber</h1>
+    <p>@Model.Description. Możliwe do odwrócenia: <strong>@Model.Reversible.ToString("0.####")</strong>.</p>
+    @foreach (var e in Model.Errors) { <div class="alert alert-danger">@e</div> }
+    <form method="post" asp-action="Reverse">
+        <input type="hidden" asp-for="Input.OrderId" />
+        <input type="hidden" asp-for="Input.FulfillmentLineId" />
+        <input type="hidden" asp-for="Input.RequestKey" />
+        <div class="mb-3"><label asp-for="Input.Qty" class="form-label">Ilość do odwrócenia</label><input asp-for="Input.Qty" class="form-control" /></div>
+        <div class="mb-3"><label asp-for="Input.Reason" class="form-label">Powód</label><textarea asp-for="Input.Reason" class="form-control" rows="3"></textarea></div>
+        <button class="btn btn-danger">Odwróć</button>
+        <a asp-action="Index" asp-route-orderId="@Model.Input.OrderId" class="btn btn-link">Anuluj</a>
+    </form>
+</div>

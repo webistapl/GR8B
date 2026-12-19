@@ -1,0 +1,20 @@
+@model Gr8B.ViewModels.OpportunityFormVM
+
+@{
+    ViewData["Title"] = "Edycja szansy";
+}
+
+<h1>Edycja szansy</h1>
+<p class="text-muted">Etap zmieniasz na karcie szansy, a szansę zamykasz osobną akcją.</p>
+<hr />
+<div class="row">
+    <div class="col-md-5">
+        <form asp-action="Edit" asp-route-id="@Model.RecId">
+            <partial name="_Form" model="Model" />
+        </form>
+    </div>
+</div>
+<div><a asp-action="Details" asp-route-id="@Model.RecId">Wróć do szansy</a></div>
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

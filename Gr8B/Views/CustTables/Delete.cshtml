@@ -69,6 +69,7 @@
 
             <form asp-action="Delete">
                 <input type="hidden" asp-for="RecId" />
+                <input type="hidden" name="version" value="@Model.Version" />
                 <div class="text-right">
                     <button type="submit" class="btn btn-danger">
                         <i class="fas fa-trash-alt"></i> Usuń

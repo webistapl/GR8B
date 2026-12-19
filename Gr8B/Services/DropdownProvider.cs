@@ -39,9 +39,13 @@ namespace Gr8B.Services
             new SelectList(await GetCachedAsync("currencies", () =>
                 _context.CurrencyTables.AsNoTracking().OrderBy(x => x.CurrencyName).ToListAsync()), "RecId", "CurrencyName", selected);
 
-        public async Task<SelectList> GetCustomerListAsync(long? selected = null) =>
-            new SelectList(await GetCachedAsync("customers", async () =>
-                await _context.CustTables.AsNoTracking().InCompany(await _company.CodeAsync()).OrderBy(x => x.CustAlias).ToListAsync()), "RecId", "CustAlias", selected);
+        /// <summary>Wycofany klient nie trafia do nowych wyborów; zostaje wyłącznie jako aktualnie wskazany w dokumencie.</summary>
+        public async Task<SelectList> GetCustomerListAsync(long? selected = null)
+        {
+            var all = await GetCachedAsync("customers", async () =>
+                await _context.CustTables.AsNoTracking().InCompany(await _company.CodeAsync()).OrderBy(x => x.CustAlias).ToListAsync());
+            return new SelectList(all.Where(x => x.IsActive || x.RecId == selected).ToList(), "RecId", "CustAlias", selected);
+        }
 
         public async Task<SelectList> GetPaymentTermsListAsync(long? selected = null) =>
             new SelectList(await GetCachedAsync("paymentTerms", () =>

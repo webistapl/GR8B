@@ -1,4 +1,4 @@
-﻿using Gr8B.Engine;
+using Gr8B.Engine;
 using Gr8B.Models;
 using System.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +18,12 @@ namespace Gr8B.Engine
     
     public class SalesInvoiceService : ISalesInvoiceService
     {
+        /// <summary>
+        /// Kod numeratora faktur w spółce (FUN-10). Faktury mają własny licznik i format, odrębny od zamówień ("SO"),
+        /// aby numer faktury nie zużywał numeracji zamówień i odwrotnie.
+        /// </summary>
+        public const string NumberSequenceCode = "SI";
+
         private readonly AppDbContext _context;
         private readonly ILogger<SalesInvoiceService> _logger;
         private readonly INumberSequenceService _numberSequenceService;
@@ -46,7 +52,7 @@ namespace Gr8B.Engine
                     .Include(so => so.SalesOrderLines)
                         .ThenInclude(line => line.Unit)
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(so => so.RecId == salesOrderId);
+                    .FirstOrDefaultAsync(so => so.RecId == salesOrderId && so.DataAreaId == dataAreaId);
 
                 if (salesOrder == null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Sales order not found");
@@ -54,9 +60,12 @@ namespace Gr8B.Engine
                 if (salesOrder.Cust == null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Customer data is missing");
 
+                if (salesOrder.ProjId == null)
+                    return ServiceResult<SalesInvoiceTable>.FailureResult(InvoiceSourceIntegrity.OrderWithoutProjectMessage);
+
                 // 2. Sprawdzenie czy faktura już istnieje
                 var existingInvoice = await _context.SalesInvoiceTables
-                    .FirstOrDefaultAsync(i => i.SalesOrderId == salesOrderId);
+                    .FirstOrDefaultAsync(i => i.DataAreaId == dataAreaId && i.SalesOrderId == salesOrderId);
 
                 if (existingInvoice != null)
                     return ServiceResult<SalesInvoiceTable>.FailureResult("Invoice already exists for this sales order");
@@ -64,7 +73,8 @@ namespace Gr8B.Engine
                 // 3. Tworzenie nagłówka faktury
                 var invoice = new SalesInvoiceTable
                 {
-                    InvoiceId = await _numberSequenceService.GetNextNumberAsync("SO", dataAreaId, userId),
+                    DataAreaId = dataAreaId,
+                    InvoiceId = await _numberSequenceService.GetNextNumberAsync(NumberSequenceCode, dataAreaId, userId),
                     InvoiceDate = DateOnly.FromDateTime(DateTime.Today),
                     DueDate = DateOnly.FromDateTime(DateTime.Today.AddDays(30)),
                     DocumentDate = DateOnly.FromDateTime(DateTime.Today),
@@ -72,6 +82,7 @@ namespace Gr8B.Engine
                     ExchangeRate = 1,
                     SalesOrderId = salesOrder.RecId,
                     CustId = (long)salesOrder.CustId,
+                    ProjectId = salesOrder.ProjId, // projekt faktury = projekt zamówienia (InvoiceSourceIntegrity)
                     NetAmount = 0,
                     TaxAmount = 0,
                     GrossAmount = 0,
@@ -92,6 +103,7 @@ namespace Gr8B.Engine
 
                     var invoiceLine = new SalesInvoiceLine
                     {
+                        DataAreaId = dataAreaId,
                         LineNumber = orderLine.LineNumber,
                         //LineTypeId = orderLine.Typ,
                         ItemId = orderLine.ItemId,
@@ -108,6 +120,7 @@ namespace Gr8B.Engine
                         GrossAmount = lineGrossAmount,
                         TaxGroupId = 1,//orderLine.TaxGroupId,
                         LineStatusId = (long)LineStatus.Open,
+                        SalesOrderId = salesOrder.RecId,
                         SalesOrderLineId = orderLine.RecId,
                         ProjectId = salesOrder.ProjId,
                         CreatedBy = userId,

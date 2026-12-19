@@ -70,6 +70,16 @@ builder.Services.AddRazorPages();
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("Bootstrap"));
 builder.Services.AddScoped<AdminAccessGuard>();
+builder.Services.AddSingleton<Gr8B.Engine.IFinanceProfileGate, Gr8B.Engine.ConfigurationFinanceProfileGate>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesOrderConfirmationService, Gr8B.Engine.SalesOrderConfirmationService>();
+builder.Services.AddScoped<Gr8B.Engine.SalesQuotationReleaseService>();
+builder.Services.AddScoped<Gr8B.Engine.IOrderExecutionReader, Gr8B.Engine.FulfillmentExecutionReader>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesFulfillmentService, Gr8B.Engine.SalesFulfillmentService>();
+builder.Services.AddSingleton<Gr8B.Engine.IFulfillmentAllocationReader, Gr8B.Engine.NoAllocationReader>();
+builder.Services.AddScoped<Gr8B.Engine.IFulfillmentReversalService, Gr8B.Engine.FulfillmentReversalService>();
+builder.Services.AddScoped<Gr8B.Engine.ISettlementDraftService, Gr8B.Engine.SettlementDraftService>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesOrderRevisionService, Gr8B.Engine.SalesOrderRevisionService>();
+builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyContext, Gr8B.Companies.HttpCompanyContext>();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyCache, Gr8B.Companies.CompanyCache>();
@@ -80,6 +90,8 @@ builder.Services.AddScoped<NumberSequenceService>();
 builder.Services.AddScoped<INumberSequenceService, NumberSequenceService>();
 
 builder.Services.AddScoped<ISalesInvoiceService, SalesInvoiceService>();
+builder.Services.AddScoped<ICrmOpportunityService, CrmOpportunityService>();
+builder.Services.AddScoped<ICrmActivityService, CrmActivityService>();
 builder.Host.UseSerilog((ctx, lc) =>
 {
     lc.ReadFrom.Configuration(ctx.Configuration);
