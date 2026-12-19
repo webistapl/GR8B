@@ -76,7 +76,7 @@ public sealed class SalesQuotationConversionService
         if (version.Lines.Count == 0)
             errors.Add("Wersja oferty nie ma pozycji.");
         var itemIds = version.Lines.Select(l => l.ItemId).Distinct().ToList();
-        var activeItems = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => i.RecId).ToListAsync(ct);
+        var activeItems = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => i.RecId).ToListAsync(ct);
         foreach (var l in version.Lines.OrderBy(l => l.LineNum))
         {
             var label = $"Pozycja {l.LineNum}: ";

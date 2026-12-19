@@ -100,7 +100,7 @@ public sealed class SalesQuotationReleaseService
             var lines = await _db.SalesQuotationLines.AsNoTracking().InCompany(cmd.DataAreaId)
                 .Where(l => l.QuotationId == quotation.RecId).OrderBy(l => l.LineNum).ToListAsync(ct);
             var itemIds = lines.Select(l => l.ItemId).Distinct().ToList();
-            var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId))
+            var items = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => itemIds.Contains(i.RecId))
                 .Select(i => new { i.RecId, i.ItemId, i.ItemName, i.IsActive }).ToDictionaryAsync(i => i.RecId, ct);
             var unitIds = lines.Select(l => l.UnitId).Distinct().ToList();
             var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, ct);

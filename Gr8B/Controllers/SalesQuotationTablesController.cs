@@ -122,7 +122,7 @@ namespace Gr8B.Controllers
                     .Select(q => new SelectListItem(q.QuotationId, q.RecId.ToString())).ToListAsync(),
                 OrderTypes = await _context.OrderTypeTables.AsNoTracking().OrderBy(t => t.TypeName)
                     .Select(t => new SelectListItem(t.TypeName, t.RecId.ToString())).ToListAsync(),
-                Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive)
+                Items = await _context.InventTables.AsNoTracking().InCompany(quotation.DataAreaId).Where(i => i.IsActive)
                     .OrderBy(i => i.ItemId)
                     .Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString()))
                     .ToListAsync()

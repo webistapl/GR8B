@@ -1,0 +1,18 @@
+@model IReadOnlyList<Gr8B.ViewModels.ProductionOrderRowVM>
+@{ ViewData["Title"] = "Zlecenia produkcyjne"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Zlecenia produkcyjne</h1>
+    <table class="table table-sm">
+        <thead><tr><th>Numer</th><th>Wyrób</th><th class="text-right">Ilość</th><th>Projekt</th><th>Termin</th><th>Stan</th></tr></thead>
+        <tbody>
+        @foreach (var o in Model)
+        {
+            <tr><td><a asp-action="Details" asp-route-id="@o.Id">@o.No</a></td><td>@o.Item</td><td class="text-right">@o.Qty.ToString("0.####")</td><td>@o.Project</td>
+                <td>@o.PlannedStart.ToString("yyyy-MM-dd") &ndash; @o.PlannedEnd.ToString("yyyy-MM-dd")</td><td>@o.Status</td></tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.Count == 0) { <p class="text-muted">Brak zleceń produkcyjnych.</p> }
+    <a asp-action="Create" class="btn btn-primary">Nowe zlecenie</a>
+    <a asp-controller="ProductionTemplates" asp-action="Index" class="btn btn-link">Wzorce BOM/marszruty</a>
+</div>

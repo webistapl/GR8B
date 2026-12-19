@@ -167,7 +167,7 @@ namespace Gr8B.Controllers
                 .OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).Take(50).ToListAsync();
             ViewBag.Cancellations = await _context.SalesOrderRemainderCancellations.AsNoTracking().Where(c => c.SalesOrderRecId == id)
                 .OrderByDescending(c => c.CancelledDateTime).Take(50).ToListAsync();
-            ViewBag.Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemName)
+            ViewBag.Items = await _context.InventTables.AsNoTracking().InCompany(header.DataAreaId).Where(i => i.IsActive).OrderBy(i => i.ItemName)
                 .Select(i => new { i.RecId, Text = i.ItemId + " - " + i.ItemName }).ToListAsync();
 
             return View(vm);
@@ -752,7 +752,8 @@ namespace Gr8B.Controllers
             if (header == null) return NotFound();
             if (!await IsEditableAsync(header))
                 return Conflict(new { error = "Pozycje można dodawać tylko do zamówienia roboczego." });
-            var item = await _context.InventTables.AsNoTracking().Where(i => i.RecId == input.ItemId && i.IsActive)
+            // Tylko kartoteka spółki zamówienia (decyzja 4.1); trigger TR_SalesOrderLine_ItemCompany pilnuje tego w bazie.
+            var item = await _context.InventTables.AsNoTracking().InCompany(header.DataAreaId).Where(i => i.RecId == input.ItemId && i.IsActive)
                 .Select(i => new { i.RecId, i.UnitId }).FirstOrDefaultAsync();
             if (item == null)
                 return BadRequest(new { error = "Wybrany towar nie istnieje lub jest nieaktywny." });

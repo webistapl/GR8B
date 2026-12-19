@@ -87,7 +87,7 @@ public sealed class SalesQuotationCopyService
         if (version.ProjectRecId != null && !await _db.ProjTables.InCompany(cmd.DataAreaId).AnyAsync(p => p.RecId == version.ProjectRecId && p.IsActive, ct))
             errors.Add("Projekt wersji nie jest aktywny; utwórz ofertę ręcznie z innym projektem.");
         var itemIds = version.Lines.Select(l => l.ItemId).Distinct().ToList();
-        var activeItems = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => i.RecId).ToListAsync(ct);
+        var activeItems = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => i.RecId).ToListAsync(ct);
         foreach (var line in version.Lines.Where(l => !activeItems.Contains(l.ItemId)).OrderBy(l => l.LineNum))
             errors.Add($"Pozycja {line.LineNum}: towar {line.ItemCode} jest wycofany.");
         var draft = await _db.SalesQuotationStatuses.AsNoTracking().Where(s => s.IsActive && s.IsDefault && s.StatusCode == QuotationStatusCodes.Draft)
