@@ -26,6 +26,7 @@ public sealed class SettlementDraftConfiguration : IEntityTypeConfiguration<Sett
         entity.HasIndex(e => new { e.DataAreaId, e.DraftNumber }, "UQ_SettlementDraft_Company_Number").IsUnique();
         entity.HasIndex(e => new { e.SalesOrderRecId, e.RequestKey }, "UQ_SettlementDraft_Order_RequestKey").IsUnique();
         entity.HasIndex(e => e.SalesOrderRecId, "IX_SettlementDraft_Order");
+        entity.HasAlternateKey(e => new { e.RecId, e.SalesOrderRecId }).HasName("AK_SettlementDraft_RecId_Order");
         entity.HasOne<SalesOrder>().WithMany()
             .HasForeignKey(e => new { e.DataAreaId, e.SalesOrderRecId })
             .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })
@@ -49,11 +50,19 @@ public sealed class SettlementDraftLineConfiguration : IEntityTypeConfiguration<
         entity.Property(e => e.NetAmount).HasColumnType("numeric(18, 2)");
         entity.HasIndex(e => new { e.DraftRecId, e.FulfillmentLineRecId }, "UQ_SettlementDraftLine_Draft_Fulfillment").IsUnique();
         entity.HasIndex(e => e.FulfillmentLineRecId, "IX_SettlementDraftLine_Fulfillment");
-        entity.HasOne(e => e.Draft).WithMany(d => d.Lines).HasForeignKey(e => e.DraftRecId)
+        // TSK-034: baza nie przyjmie pozycji z innego zamówienia niż szkic ani realizacji innej pozycji niż wskazana
+        // (podmiana źródła, mieszanie zamówień), także przy zapisie z pominięciem serwisu.
+        entity.HasOne(e => e.Draft).WithMany(d => d.Lines)
+            .HasForeignKey(e => new { e.DraftRecId, e.SalesOrderRecId })
+            .HasPrincipalKey(d => new { d.RecId, d.SalesOrderRecId })
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SettlementDraftLine_Draft");
-        entity.HasOne<SalesOrderLine>().WithMany().HasForeignKey(e => e.SalesOrderLineRecId)
+        entity.HasOne<SalesOrderLine>().WithMany()
+            .HasForeignKey(e => new { e.SalesOrderLineRecId, e.SalesOrderRecId })
+            .HasPrincipalKey(l => new { l.RecId, l.SalesOrderId })
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SettlementDraftLine_OrderLine");
-        entity.HasOne<SalesFulfillmentLine>().WithMany().HasForeignKey(e => e.FulfillmentLineRecId)
+        entity.HasOne<SalesFulfillmentLine>().WithMany()
+            .HasForeignKey(e => new { e.FulfillmentLineRecId, e.SalesOrderLineRecId })
+            .HasPrincipalKey(l => new { l.RecId, l.SalesOrderLineRecId })
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SettlementDraftLine_FulfillmentLine");
     }
 }

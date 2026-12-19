@@ -48,6 +48,9 @@ public partial class SettlementDraftLine
 {
     public long RecId { get; set; }
     public long DraftRecId { get; set; }
+
+    /// <summary>Zamówienie szkicu powtórzone na pozycji: złożone FK wiążą pozycję, pozycję zamówienia i realizację z tym samym zamówieniem (TSK-034).</summary>
+    public long SalesOrderRecId { get; set; }
     public long SalesOrderLineRecId { get; set; }
 
     /// <summary>Wpis dziennika realizacji, z którego pochodzi ilość.</summary>
