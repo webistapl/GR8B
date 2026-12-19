@@ -10,6 +10,14 @@ namespace Gr8B.Data.Migrations.App
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // PurchaseOrders used temporary DEFAULT 0 while converting nullable references to required ones.
+            migrationBuilder.Sql("""
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "CurrencyCode" DROP DEFAULT;
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "ProjId" DROP DEFAULT;
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "VendId" DROP DEFAULT;
+                ALTER TABLE erp."PurchOrderLine" ALTER COLUMN "Unit" DROP DEFAULT;
+                """);
+
             migrationBuilder.DropForeignKey(
                 name: "FK_ProductionOrder_Item",
                 schema: "erp",
@@ -60,6 +68,13 @@ namespace Gr8B.Data.Migrations.App
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "CurrencyCode" SET DEFAULT 0;
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "ProjId" SET DEFAULT 0;
+                ALTER TABLE erp."PurchOrder" ALTER COLUMN "VendId" SET DEFAULT 0;
+                ALTER TABLE erp."PurchOrderLine" ALTER COLUMN "Unit" SET DEFAULT 0;
+                """);
+
             migrationBuilder.DropForeignKey(
                 name: "FK_ProductionOrder_Item",
                 schema: "erp",
