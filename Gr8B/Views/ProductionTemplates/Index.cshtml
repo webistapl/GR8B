@@ -1,0 +1,18 @@
+@model IReadOnlyList<Gr8B.ViewModels.ProductionTemplateRowVM>
+@{ ViewData["Title"] = "Wzorce BOM/marszruty"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Wzorce BOM/marszruty</h1>
+    <p class="text-muted">Wersje są niezmienne. Zlecenie kopiuje plan w chwili utworzenia — późniejsze wersje go nie zmieniają.</p>
+    <table class="table table-sm">
+        <thead><tr><th>Wyrób</th><th>Wersja</th><th>Nazwa</th><th class="text-right">Ilość bazowa</th><th>Operacje</th><th>Komponenty</th><th>Aktualna</th></tr></thead>
+        <tbody>
+        @foreach (var t in Model)
+        {
+            <tr><td>@t.Item</td><td>v@t.VersionNo</td><td>@t.Name</td><td class="text-right">@t.BaseQty.ToString("0.####")</td><td>@t.Operations</td><td>@t.Components</td><td>@(t.IsActive ? "tak" : "nie")</td></tr>
+        }
+        </tbody>
+    </table>
+    @if (Model.Count == 0) { <p class="text-muted">Brak wzorców.</p> }
+    <a asp-action="Create" class="btn btn-primary">Nowy wzorzec</a>
+    <a asp-controller="ProductionOrders" asp-action="Index" class="btn btn-link">Zlecenia produkcyjne</a>
+</div>

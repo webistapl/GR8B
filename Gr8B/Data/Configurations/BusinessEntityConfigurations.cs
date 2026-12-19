@@ -826,7 +826,32 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         .HasName("PK_ProductTable")
         ;
 
-        entity.ToTable("InventTable");
+        entity.ToTable("InventTable", tb =>
+        {
+            // TSK-015: rodzaj (towar/usługa) i sposób realizacji (zakup/produkcja/praca własna) to dwa niezależne kody.
+            tb.HasCheckConstraint("CK_InventTable_ItemKind", "\"ItemKind\" IN ('GOODS', 'SERVICE')");
+            tb.HasCheckConstraint("CK_InventTable_FulfillmentMethod", "\"FulfillmentMethod\" IN ('PURCHASE', 'PRODUCTION', 'OWN_WORK')");
+            tb.HasCheckConstraint("CK_InventTable_ItemId", "length(btrim(\"ItemId\")) > 0");
+        });
+        entity.Property(e => e.ItemKind).HasMaxLength(16).IsUnicode(false).IsRequired();
+        entity.Property(e => e.FulfillmentMethod).HasMaxLength(16).IsUnicode(false).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+
+        // Kartoteka spółki (decyzja 4.1): pozycje dokumentów wskazują ją złożonym kluczem (DataAreaId, RecId).
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_InventTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Company");
+
+        // TSK-015: słowniki kartoteki są wskazywane kluczem obcym; bez domyślnych RecId (np. waluta 11, typ 1).
+        entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.UnitId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Unit");
+        entity.HasOne<CurrencyTable>().WithMany().HasForeignKey(e => e.CurrencyId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Currency");
+        entity.HasOne<InventGroupTable>().WithMany().HasForeignKey(e => e.InventGroupId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_InventGroup");
+        entity.HasOne<VendTable>().WithMany().HasForeignKey(e => e.VendorId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Vendor");
 
         entity.HasIndex(e => e.CurrencyId, "IDX_InventTable_Currency");
 
@@ -842,16 +867,15 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         .IsUnique()
         ;
 
-        entity.HasIndex(e => e.ItemId, "UQ_ItemId").IsUnique();
+        // Ten sam kod może istnieć w każdej spółce; w jednej spółce jest unikalny.
+        entity.HasIndex(e => new { e.DataAreaId, e.ItemId }, "UQ_InventTable_Company_ItemId").IsUnique();
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
         .HasColumnType("timestamp with time zone");
-        entity.Property(e => e.CurrencyId).HasDefaultValue(11L);
         entity.Property(e => e.Ean)
         .HasMaxLength(50)
         .HasColumnName("EAN");
-        entity.Property(e => e.InventTypeId).HasDefaultValue(1L);
         entity.Property(e => e.IsActive).HasDefaultValue(true);
         entity.Property(e => e.ItemId).HasMaxLength(50);
         entity.Property(e => e.ItemName).HasMaxLength(255);
@@ -1694,13 +1718,35 @@ internal sealed class PurchOrderConfiguration : IEntityTypeConfiguration<PurchOr
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("PurchOrder");
+        entity.ToTable("PurchOrder", t =>
+        {
+            t.HasCheckConstraint("CK_PurchOrder_Status", "\"PurchOrderStatus\" IN (0,1,2,3)");
+            t.HasCheckConstraint("CK_PurchOrder_Number", "COALESCE(length(btrim(\"PurchOrderId\")),0) > 0");
+        });
 
         entity.Property(e => e.ConfirmedDeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.CreatedDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.Description).HasMaxLength(50);
         entity.Property(e => e.PurchOrderId).HasMaxLength(20);
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.Property(e => e.CreatedByAccount).HasMaxLength(450);
+        entity.Property(e => e.VendId).IsRequired();
+        entity.Property(e => e.ProjId).IsRequired();
+        entity.Property(e => e.CurrencyCode).IsRequired();
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_PurchOrder_DataAreaId_RecId");
+        entity.HasIndex(e => new { e.DataAreaId, e.PurchOrderId }, "UQ_PurchOrder_Company_Number").IsUnique();
+        entity.HasIndex(e => new { e.DataAreaId, e.RequestKey }, "UQ_PurchOrder_Company_RequestKey").IsUnique();
+        entity.HasIndex(e => e.ProjId, "IX_PurchOrder_Project");
+        entity.HasOne<VendTable>().WithMany().HasForeignKey(e => e.VendId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Vendor");
+        entity.HasOne<ProjTable>().WithMany()
+            .HasForeignKey(e => new { e.DataAreaId, e.ProjId })
+            .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Project");
+        entity.HasOne<CurrencyTable>().WithMany().HasForeignKey(e => e.CurrencyCode)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrder_Currency");
     }
 }
 
@@ -1710,14 +1756,33 @@ internal sealed class PurchOrderLineConfiguration : IEntityTypeConfiguration<Pur
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("PurchOrderLine");
+        entity.ToTable("PurchOrderLine", t =>
+        {
+            t.HasCheckConstraint("CK_PurchOrderLine_Qty", "\"QtyOrdered\" > 0");
+            t.HasCheckConstraint("CK_PurchOrderLine_Price", "\"Price\" >= 0 AND \"DiscountAmount\" >= 0 AND \"DiscountPercentage\" BETWEEN 0 AND 100 AND \"TotalAmount\" >= 0");
+            t.HasCheckConstraint("CK_PurchOrderLine_Executed", "\"QtyCancelled\" >= 0 AND COALESCE(\"QtyRecieved\",0) >= 0 AND \"QtyCancelled\" + COALESCE(\"QtyRecieved\",0) <= \"QtyOrdered\"");
+            t.HasCheckConstraint("CK_PurchOrderLine_Number", "\"LineNumber\" >= 1");
+        });
 
         entity.Property(e => e.ConfirmDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DeliveryDate).HasColumnType("timestamp with time zone");
         entity.Property(e => e.DiscountAmount).HasColumnType("numeric(19, 4)");
         entity.Property(e => e.DiscountPercentage).HasColumnType("numeric(5, 2)");
-        entity.Property(e => e.Price).HasColumnType("numeric(19, 4)");
+        entity.Property(e => e.Price).HasColumnType("numeric(19, 4)").IsRequired();
         entity.Property(e => e.TotalAmount).HasColumnType("numeric(19, 4)");
+        entity.Property(e => e.QtyOrdered).IsRequired();
+        entity.Property(e => e.Unit).IsRequired();
+        entity.Property(e => e.QtyCancelled).HasColumnType("numeric(18, 4)").HasDefaultValue(0m);
+        entity.HasIndex(e => new { e.PurchOrderId, e.LineNumber }, "UQ_PurchOrderLine_Order_Number").IsUnique();
+        entity.HasIndex(e => e.RefSalesOrderLine, "IX_PurchOrderLine_Source");
+        entity.HasOne(e => e.PurchOrder).WithMany(o => o.Lines).HasForeignKey(e => e.PurchOrderId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Order");
+        entity.HasOne<InventTable>().WithMany().HasForeignKey(e => e.ItemId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Item");
+        entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.Unit)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_Unit");
+        entity.HasOne<SalesOrderLine>().WithMany().HasForeignKey(e => e.RefSalesOrderLine)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_PurchOrderLine_SourceSalesLine");
     }
 }
 
@@ -2010,7 +2075,8 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         .HasConstraintName("FK_SalesInvoiceLine_SalesInvoice");
 
         entity.HasOne(d => d.Item).WithMany(p => p.SalesInvoiceLines)
-        .HasForeignKey(d => d.ItemId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ItemId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesInvoiceLine_InventTable");
 
         entity.HasOne(d => d.LineStatus).WithMany(p => p.SalesInvoiceLines)
@@ -2399,7 +2465,8 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
         entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.SalesQuotationLineCreatedByNavigations).HasForeignKey(d => d.CreatedBy);
 
         entity.HasOne(d => d.Item).WithMany(p => p.SalesQuotationLines)
-        .HasForeignKey(d => d.ItemId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ItemId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.ClientSetNull)
         .HasConstraintName("FK_SalesQuotationLine_InventTable");
 

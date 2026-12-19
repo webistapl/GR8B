@@ -1,0 +1,38 @@
+@model Gr8B.ViewModels.WorkOrderDetailsVM
+@{ ViewData["Title"] = "Zlecenie pracy " + Model.No; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Zlecenie pracy @Model.No &mdash; @Model.Name</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <dl class="row">
+        <dt class="col-sm-3">Stan</dt><dd class="col-sm-9">@Model.Status @(string.IsNullOrEmpty(Model.StatusReason) ? "" : "(" + Model.StatusReason + ")")</dd>
+        <dt class="col-sm-3">Projekt</dt><dd class="col-sm-9">@Model.Project</dd>
+        <dt class="col-sm-3">Źródło sprzedaży</dt><dd class="col-sm-9">@Model.Source</dd>
+        <dt class="col-sm-3">Odpowiedzialny</dt><dd class="col-sm-9">@Model.Responsible</dd>
+        <dt class="col-sm-3">Termin</dt><dd class="col-sm-9">@Model.PlannedStart.ToString("yyyy-MM-dd") &ndash; @Model.PlannedEnd.ToString("yyyy-MM-dd")</dd>
+        <dt class="col-sm-3">Plan czasu</dt><dd class="col-sm-9">@(Model.PlannedHours?.ToString("0.##") ?? "brak") h</dd>
+        <dt class="col-sm-3">Zakres</dt><dd class="col-sm-9">@Model.Scope</dd>
+        <dt class="col-sm-3">Nowe wykonanie</dt><dd class="col-sm-9">@(Model.CanExecute ? "dozwolone" : "zablokowane w tym stanie")</dd>
+    </dl>
+    <p class="text-muted">Zlecenie pracy nie jest dostawą ani wykonaniem sprzedaży klientowi.</p>
+    <div class="mb-3">
+    @if (Model.Status == "Draft") { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Edytuj</a> }
+    @foreach (var (action, label, needsReason, from) in new[] {
+        ("Release", "Zwolnij", false, "Draft"), ("Hold", "Wstrzymaj", true, "Released"), ("Resume", "Wznów", false, "OnHold"),
+        ("Close", "Zamknij", false, "Released,OnHold"), ("Cancel", "Anuluj", true, "Draft,Released,OnHold") })
+    {
+        if (!from.Split(',').Contains(Model.Status)) { continue; }
+        <form method="post" asp-action="Transition" class="d-inline-block mr-2">
+            <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="version" value="@Model.Version" /><input type="hidden" name="action" value="@action" />
+            @if (needsReason) { <input name="reason" class="form-control form-control-sm d-inline-block" style="width:14rem" placeholder="Powód" maxlength="500" /> }
+            <button class="btn btn-sm @(action == "Cancel" ? "btn-danger" : "btn-outline-secondary")">@label</button>
+        </form>
+    }
+    </div>
+    <h2 class="h5">Historia</h2>
+    <ul>@foreach (var h in Model.History) { <li>@h</li> }</ul>
+    <a asp-controller="WorkExecutions" asp-action="Index" asp-route-workOrderId="@Model.Id" class="btn btn-outline-primary">Karty wykonania</a>
+    <a asp-action="Index" class="btn btn-link">Lista zleceń</a>
+</div>
