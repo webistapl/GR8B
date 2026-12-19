@@ -28,8 +28,20 @@ public class PostgreSqlQuotationHeaderTests
     internal static async Task SetDefaultDraftAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         await using var app = db.NewApp();
-        var status = await app.SalesQuotationStatuses.SingleAsync(s => s.RecId == db.QuotationStatus);
-        status.StatusCode = SalesQuotationLinesController.EditableStatusCode;
+        // ROB pochodzi z migracji QuotationDraftStatus; fixture przełącza na niego swoje oferty.
+        var status = await app.SalesQuotationStatuses.SingleAsync(s => s.StatusCode == SalesQuotationLinesController.EditableStatusCode);
+        status.IsDefault = true;
+        status.IsActive = true;
+        await app.SaveChangesAsync();
+        db.UseQuotationStatus(status.RecId);
+    }
+
+    /// <summary>Słownik bez domyślnego stanu ROB: tworzenie oferty ma zakończyć się kontrolowanym komunikatem.</summary>
+    internal static async Task ClearDefaultDraftAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
+    {
+        await using var app = db.NewApp();
+        var status = await app.SalesQuotationStatuses.SingleAsync(s => s.StatusCode == SalesQuotationLinesController.EditableStatusCode);
+        status.IsDefault = false;
         await app.SaveChangesAsync();
     }
 
@@ -175,6 +187,7 @@ public class PostgreSqlQuotationHeaderTests
             ["QuotationId"] = "FORGED-1", ["SalesQuotationStatus"] = "999999", ["SalesOrderId"] = "1", ["CreatedBy"] = "999999",
             ["__RequestVerificationToken"] = FormToken(page)
         };
+        await ClearDefaultDraftAsync(db);
         using var rejected = await client.PostAsync("/SalesQuotationTables/Create?company=DEV1", new FormUrlEncodedContent(fields));
         Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
         Assert.Contains("o kodzie ROB", await rejected.Content.ReadAsStringAsync());

@@ -16,7 +16,7 @@ namespace Gr8B.Controllers
     [Route("SalesQuotationLines")]
     public class SalesQuotationLinesController : Controller
     {
-        public const string EditableStatusCode = "ROB";
+        public const string EditableStatusCode = QuotationStatusCodes.Draft;
 
         private readonly AppDbContext _context;
         private readonly ICompanyContext _company;
@@ -34,7 +34,7 @@ namespace Gr8B.Controllers
         {
             var (header, error) = await LoadEditableHeaderAsync(quotationId);
             if (error != null) return error;
-            var (item, invalid) = await ValidateAsync(input);
+            var (item, invalid) = await ValidateAsync(header!.DataAreaId, input);
             if (invalid != null) return invalid;
 
             var employee = await _userContext.RequireEmployeeRecIdAsync();
@@ -71,7 +71,7 @@ namespace Gr8B.Controllers
             var line = await _context.SalesQuotationLines.InCompany(header!.DataAreaId)
                 .FirstOrDefaultAsync(l => l.RecId == lineId && l.QuotationId == quotationId);
             if (line == null) return NotFound();
-            var (item, invalid) = await ValidateAsync(input, line.ItemId);
+            var (item, invalid) = await ValidateAsync(header.DataAreaId, input, line.ItemId);
             if (invalid != null) return invalid;
             var employee = await _userContext.RequireEmployeeRecIdAsync();
             _context.Entry(line).Property(l => l.Version).OriginalValue = input.Version.Value;
@@ -136,7 +136,7 @@ namespace Gr8B.Controllers
             return (header, null);
         }
 
-        private async Task<(InventTable? Item, IActionResult? Error)> ValidateAsync(SalesQuotationLineInput? input, long? existingItemId = null)
+        private async Task<(InventTable? Item, IActionResult? Error)> ValidateAsync(string dataAreaId, SalesQuotationLineInput? input, long? existingItemId = null)
         {
             if (input == null) return (null, BadRequest(new { message = "Niepoprawne dane." }));
             if (input.Qty <= 0) return (null, BadRequest(new { message = "Ilość musi być większa niż 0." }));
@@ -159,7 +159,9 @@ namespace Gr8B.Controllers
                 return (null, BadRequest(new { message = "Kwota pozycji przekracza zakres numeric(18,6)." }));
             if (input.Description?.Trim().Length > 100)
                 return (null, BadRequest(new { message = "Opis może mieć najwyżej 100 znaków." }));
-            var item = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == input.ItemId && (i.IsActive || i.RecId == existingItemId));
+            // Tylko kartoteka spółki oferty (decyzja 4.1); obca kartoteka jest odrzucana jak nieistniejąca.
+            var item = await _context.InventTables.AsNoTracking().InCompany(dataAreaId)
+                .FirstOrDefaultAsync(i => i.RecId == input.ItemId && (i.IsActive || i.RecId == existingItemId));
             if (item == null) return (null, BadRequest(new { message = "Wybierz towar z kartoteki." }));
             return (item, null);
         }

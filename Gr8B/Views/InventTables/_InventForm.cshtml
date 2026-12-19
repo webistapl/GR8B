@@ -1,9 +1,16 @@
-﻿@model Gr8B.ViewModels.InventCreateVM
+@model Gr8B.ViewModels.InventCreateVM
 
+@if (Model.MissingDictionaries.Count > 0)
+{
+    <div class="alert alert-warning" data-missing-dictionaries="@string.Join(",", Model.MissingDictionaries)">
+        Brak aktywnych pozycji słowników: @string.Join(", ", Model.MissingDictionaries). Uzupełnij je przed dodaniem kartoteki.
+    </div>
+}
 <form asp-action="@ViewData["FormAction"]" method="post" class="modern-form">
     @if (Model.Invent.RecId != 0)
     {
         <input type="hidden" asp-for="Invent.RecId" />
+        <input type="hidden" asp-for="Invent.Version" />
     }
 
     <ul class="nav nav-tabs mb-3" id="inventTabs" role="tablist">
@@ -33,6 +40,17 @@
                 <div class="form-group col-md-6">
                     <label asp-for="Invent.Ean">EAN</label>
                     <input asp-for="Invent.Ean" class="form-control" />
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.ItemKind"></label>
+                    <select asp-for="Invent.ItemKind" class="form-control" asp-items="Model.KindList"><option value="">-- Wybierz --</option></select>
+                    <span asp-validation-for="Invent.ItemKind" class="text-danger"></span>
+                </div>
+                <div class="form-group col-md-6">
+                    <label asp-for="Invent.FulfillmentMethod"></label>
+                    <select asp-for="Invent.FulfillmentMethod" class="form-control" asp-items="Model.FulfillmentList"><option value="">-- Wybierz --</option></select>
+                    <small class="form-text text-muted">Wyrób na zamówienie to towar realizowany przez produkcję.</small>
+                    <span asp-validation-for="Invent.FulfillmentMethod" class="text-danger"></span>
                 </div>
                 <div class="form-group col-md-6">
                     <label asp-for="Invent.IsActive">Aktywny?</label>
@@ -76,7 +94,8 @@
                 </div>
                 <div class="form-group col-md-3">
                     <label asp-for="Invent.CurrencyId">Waluta</label>
-                    <select asp-for="Invent.CurrencyId" class="form-control" asp-items="Model.CurrencyList"></select>
+                    <select asp-for="Invent.CurrencyId" class="form-control" asp-items="Model.CurrencyList"><option value="">-- Wybierz --</option></select>
+                    <span asp-validation-for="Invent.CurrencyId" class="text-danger"></span>
                 </div>
             </div>
         </div>
@@ -84,20 +103,23 @@
         <div class="tab-pane fade" id="other" role="tabpanel">
             <div class="form-row">
                 <div class="form-group col-md-4">
-                    <label asp-for="Invent.VendorId">Dostawca</label>
-                    <select asp-for="Invent.VendorId" class="form-control" asp-items="Model.VendorList"></select>
+                    <label asp-for="Invent.VendorId"></label>
+                    <select asp-for="Invent.VendorId" class="form-control" asp-items="Model.VendorList"><option value="">-- Brak --</option></select>
                 </div>
                 <div class="form-group col-md-4">
                     <label asp-for="Invent.InventGroupId">Grupa</label>
-                    <select asp-for="Invent.InventGroupId" class="form-control" asp-items="Model.GroupList"></select>
+                    <select asp-for="Invent.InventGroupId" class="form-control" asp-items="Model.GroupList"><option value="">-- Wybierz --</option></select>
+                    <span asp-validation-for="Invent.InventGroupId" class="text-danger"></span>
                 </div>
                 <div class="form-group col-md-4">
                     <label asp-for="Invent.InventTypeId">Typ produktu</label>
-                    <select asp-for="Invent.InventTypeId" class="form-control" asp-items="Model.TypeList"></select>
+                    <select asp-for="Invent.InventTypeId" class="form-control" asp-items="Model.TypeList"><option value="">-- Wybierz --</option></select>
+                    <span asp-validation-for="Invent.InventTypeId" class="text-danger"></span>
                 </div>
                 <div class="form-group col-md-4">
                     <label asp-for="Invent.UnitId">Jednostka</label>
-                    <select asp-for="Invent.UnitId" class="form-control" asp-items="Model.UnitList"></select>
+                    <select asp-for="Invent.UnitId" class="form-control" asp-items="Model.UnitList"><option value="">-- Wybierz --</option></select>
+                    <span asp-validation-for="Invent.UnitId" class="text-danger"></span>
                 </div>
             </div>
         </div>

@@ -163,7 +163,7 @@ namespace Gr8B.Controllers
                 .OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).Take(50).ToListAsync();
             ViewBag.Cancellations = await _context.SalesOrderRemainderCancellations.AsNoTracking().Where(c => c.SalesOrderRecId == id)
                 .OrderByDescending(c => c.CancelledDateTime).Take(50).ToListAsync();
-            ViewBag.Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemName)
+            ViewBag.Items = await _context.InventTables.AsNoTracking().InCompany(header.DataAreaId).Where(i => i.IsActive).OrderBy(i => i.ItemName)
                 .Select(i => new { i.RecId, Text = i.ItemId + " - " + i.ItemName }).ToListAsync();
 
             return View(vm);
@@ -328,6 +328,9 @@ namespace Gr8B.Controllers
             if (!await IsEditableAsync(entity)) return Conflict(LockedMessage);
 
             await ValidateInputAsync(input, entity.DataAreaId, id);
+            // Faktury robocze zamówienia muszą zachować jego klienta i projekt (InvoiceSourceIntegrity, egzekwuje też baza).
+            var invoiceError = await InvoiceSourceIntegrity.OrderChangeErrorAsync(_context, entity.DataAreaId, id, input.CustId, input.ProjId);
+            if (invoiceError != null) ModelState.AddModelError(string.Empty, invoiceError);
             if (!ModelState.IsValid)
                 return await FormViewAsync(input, entity);
 
@@ -364,6 +367,16 @@ namespace Gr8B.Controllers
                 ModelState.AddModelError(string.Empty, "Zamówienie zostało zmienione przez inną osobę. Poniżej są aktualne dane; sprawdź je i ponów edycję.");
                 await LoadSelectListsAsync(currentVm);
                 return View(currentVm);
+            }
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            {
+                // Faktura powstała równolegle po sprawdzeniu: baza odmawia zmiany klienta lub projektu.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, await InvoiceSourceIntegrity.OrderChangeErrorAsync(_context, entity.DataAreaId, id, input.CustId, input.ProjId)
+                    ?? InvoiceSourceIntegrity.ChangedSourceMessage);
+                var current = await (await OwnAsync()).FirstOrDefaultAsync(o => o.RecId == id);
+                if (current == null) return NotFound();
+                return await FormViewAsync(input, current);
             }
 
             return RedirectToAction(nameof(Index));
@@ -735,7 +748,8 @@ namespace Gr8B.Controllers
             if (header == null) return NotFound();
             if (!await IsEditableAsync(header))
                 return Conflict(new { error = "Pozycje można dodawać tylko do zamówienia roboczego." });
-            var item = await _context.InventTables.AsNoTracking().Where(i => i.RecId == input.ItemId && i.IsActive)
+            // Tylko kartoteka spółki zamówienia (decyzja 4.1); trigger TR_SalesOrderLine_ItemCompany pilnuje tego w bazie.
+            var item = await _context.InventTables.AsNoTracking().InCompany(header.DataAreaId).Where(i => i.RecId == input.ItemId && i.IsActive)
                 .Select(i => new { i.RecId, i.UnitId }).FirstOrDefaultAsync();
             if (item == null)
                 return BadRequest(new { error = "Wybrany towar nie istnieje lub jest nieaktywny." });
@@ -909,6 +923,10 @@ namespace Gr8B.Controllers
                 .FirstOrDefaultAsync(o => o.RecId == salesOrderId);
 
             if (order == null || order.SalesOrderStatus == 7)//(long)SalesOrderStatus.Cancelled)
+                return false;
+
+            // Faktura do zamówienia wymaga projektu zamówienia (InvoiceSourceIntegrity.OrderRequiresProjectCheck).
+            if (order.ProjId == null)
                 return false;
 
             // Sprawdź czy istnieją nieanulowane pozycje
