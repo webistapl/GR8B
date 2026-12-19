@@ -345,6 +345,62 @@ public partial class PostgreSqlProductionTests
 
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
+    [InlineData("GR8B_POSTGRES_TEST_B")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Retry_with_the_same_key_succeeds_only_for_the_same_report_of_the_same_person(string variable)
+    {
+        // Review P1 (425a071): ten sam klucz z inną treścią albo od innej osoby zwracał sukces, choć nowych danych nie zapisano.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var p = await SetupProdAsync(db);
+        var (order, op1, op2) = await ReleasedAsync(p, 10m);
+        async Task<ProductionResult> OutAs(decimal good, Guid key, string account = "wykonawca", decimal scrap = 0m, string? reason = null, string? notes = null)
+        {
+            await using var app = db.NewApp();
+            return await new ProductionExecutionService(app).ReportOutputAsync(new ReportOutputCommand("DEV1", order, Today, good, scrap, reason, notes, key, p.S.C.Employee, account));
+        }
+        async Task<ProductionResult> OpAs(long op, decimal hours, Guid key, bool final = false, string account = "wykonawca")
+        {
+            await using var app = db.NewApp();
+            return await new ProductionExecutionService(app).ReportOperationAsync(new ReportOperationCommand("DEV1", order, op, Today, hours, final, null, key, p.S.C.Employee, account));
+        }
+        void Conflict(ProductionResult r) => Assert.Equal((WorkOrderOutcome.Conflict, ProductionExecutionService.DifferentRepeatMessage), (r.Outcome, Assert.Single(r.Errors)));
+
+        var outKey = Guid.NewGuid();
+        Assert.Equal(WorkOrderOutcome.Ok, (await OutAs(4m, outKey)).Outcome);
+        Conflict(await OutAs(9m, outKey));                                          // inna ilość dobra
+        Conflict(await OutAs(4m, outKey, scrap: 1m, reason: "pęknięcie"));        // dodane braki
+        Conflict(await OutAs(4m, outKey, notes: "inna uwaga"));
+        Conflict(await OutAs(4m, outKey, account: "ktoś inny"));                  // inna osoba
+        Assert.Equal(WorkOrderOutcome.Repeated, (await OutAs(4m, outKey)).Outcome);  // identyczne ponowienie
+
+        var opKey = Guid.NewGuid();
+        Assert.Equal(WorkOrderOutcome.Ok, (await OpAs(op1, 2m, opKey)).Outcome);
+        Conflict(await OpAs(op1, 3m, opKey));                                       // inne godziny
+        Conflict(await OpAs(op2, 2m, opKey));                                       // inna operacja
+        Conflict(await OpAs(op1, 2m, opKey, final: true));                          // zakończenie operacji
+        Conflict(await OpAs(op1, 2m, opKey, account: "ktoś inny"));
+        Assert.Equal(WorkOrderOutcome.Repeated, (await OpAs(op1, 2m, opKey)).Outcome);
+
+        // Równolegle: identyczne ponowienia dają jeden wpis i same sukcesy; różne treści z jednym kluczem — jeden zapis, reszta konflikt.
+        var same = Guid.NewGuid();
+        var identical = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => OutAs(1m, same)));
+        Assert.Equal((1, 4), (identical.Count(x => x.Outcome == WorkOrderOutcome.Ok), identical.Count(x => x.Outcome == WorkOrderOutcome.Repeated)));
+        var mixed = Guid.NewGuid();
+        var quantities = new[] { 1m, 2m, 3m, 5m };
+        var results = await Task.WhenAll(quantities.Select(q => OutAs(q, mixed)));
+        Assert.Equal(1, results.Count(x => x.Outcome == WorkOrderOutcome.Ok));
+        Assert.Equal(3, results.Count(x => x.Outcome == WorkOrderOutcome.Conflict));
+        var winner = quantities[Array.FindIndex(results, x => x.Outcome == WorkOrderOutcome.Ok)];
+
+        await using var read = db.NewApp();
+        Assert.Equal(new[] { 4m }, await read.ProductionOutputReports.Where(x => x.RequestKey == outKey).Select(x => x.GoodQty).ToListAsync());
+        Assert.Equal(new[] { 2m }, await read.ProductionOperationReports.Where(x => x.RequestKey == opKey).Select(x => x.Hours).ToListAsync());
+        Assert.Equal(new[] { winner }, await read.ProductionOutputReports.Where(x => x.RequestKey == mixed).Select(x => x.GoodQty).ToListAsync());
+        Assert.Equal(4m + 1m + winner, (await SummaryOf(p, order)).PendingGood);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
     public async Task Http_report_approve_reverse_and_surplus_use_separate_rights(string variable)
     {
@@ -389,8 +445,15 @@ public partial class PostgreSqlProductionTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7")))).StatusCode);
         await Grant(OperationRights.ProductionReport);
         Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOperation", Form(("operationId", op1.ToString()), ("hours", "1,5"), ("isFinal", "true")))).StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7")))).StatusCode);
+        var outKey = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7"), ("requestKey", outKey)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "7"), ("requestKey", outKey)))).StatusCode);   // identyczne ponowienie
+        var changed = await Post("/ProductionOrders/ReportOutput", Form(("goodQty", "9"), ("requestKey", outKey)));                                   // ten sam klucz, inna ilość
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        Assert.Contains("nowych danych nie zapisano", WebUtility.HtmlDecode(await changed.Content.ReadAsStringAsync()));
         var report = await OutputIdAsync(p);
+        await using (var read = db.NewApp())
+            Assert.Equal(7m, (await read.ProductionOutputReports.AsNoTracking().SingleAsync()).GoodQty);
         var decide = Form(("reportId", report.ToString()), ("approve", "true"), ("acceptSurplus", "true"));
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/DecideOutput", decide)).StatusCode);   // zatwierdzanie to osobne prawo
         await Grant(OperationRights.ProductionApprove);

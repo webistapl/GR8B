@@ -84,10 +84,11 @@ public sealed class ProductionExecutionService : IProductionExecutionService
         {
             ProductionOrder? order = null;
             var denied = await LockAndCheckAsync(cmd.DataAreaId, cmd.OrderId, false, o => order = o, ct);
-            if (await _db.ProductionOperationReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == cmd.OrderId && r.RequestKey == cmd.RequestKey, ct))
+            var stored = await StoredOperationAsync(cmd, ct);
+            if (stored != null)
             {
                 await tx.RollbackAsync(CancellationToken.None);
-                return new(WorkOrderOutcome.Repeated, cmd.OrderId, order!.OrderNo, Array.Empty<string>());
+                return RepeatOrConflict(SameOperation(stored, cmd, notes), cmd.OrderId, order!.OrderNo);
             }
             if (!ProductionRules.AcceptsExecution(order!.Status))
                 denied = Fail(WorkOrderOutcome.Invalid, $"Wykonanie jest możliwe tylko dla zlecenia zwolnionego lub rozpoczętego (obecny stan: {ProductionStatuses.Label(order.Status)}).");
@@ -107,11 +108,13 @@ public sealed class ProductionExecutionService : IProductionExecutionService
             await tx.CommitAsync(ct);
             return new(WorkOrderOutcome.Ok, cmd.OrderId, order.OrderNo, Array.Empty<string>());
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: OperationKeyConstraint })
         {
+            // Wpis z tym kluczem zapisano równolegle: sukces tylko, jeśli to ta sama operacja tej samej osoby.
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            return new(WorkOrderOutcome.Repeated, cmd.OrderId, null, Array.Empty<string>());
+            var stored = await StoredOperationAsync(cmd, CancellationToken.None);
+            return RepeatOrConflict(stored != null && SameOperation(stored, cmd, notes), cmd.OrderId, null);
         }
     }
 
@@ -135,10 +138,11 @@ public sealed class ProductionExecutionService : IProductionExecutionService
         {
             ProductionOrder? order = null;
             await LockAndCheckAsync(cmd.DataAreaId, cmd.OrderId, false, o => order = o, ct);
-            if (await _db.ProductionOutputReports.AsNoTracking().AnyAsync(r => r.ProductionOrderRecId == cmd.OrderId && r.RequestKey == cmd.RequestKey, ct))
+            var stored = await StoredOutputAsync(cmd, ct);
+            if (stored != null)
             {
                 await tx.RollbackAsync(CancellationToken.None);
-                return new(WorkOrderOutcome.Repeated, cmd.OrderId, order!.OrderNo, Array.Empty<string>());
+                return RepeatOrConflict(SameOutput(stored, cmd, scrapReason, notes), cmd.OrderId, order!.OrderNo);
             }
             if (!ProductionRules.AcceptsExecution(order!.Status))
             {
@@ -156,13 +160,40 @@ public sealed class ProductionExecutionService : IProductionExecutionService
             await tx.CommitAsync(ct);
             return new(WorkOrderOutcome.Ok, cmd.OrderId, order.OrderNo, Array.Empty<string>());
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505" })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: "23505", ConstraintName: OutputKeyConstraint })
         {
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            return new(WorkOrderOutcome.Repeated, cmd.OrderId, null, Array.Empty<string>());
+            var stored = await StoredOutputAsync(cmd, CancellationToken.None);
+            return RepeatOrConflict(stored != null && SameOutput(stored, cmd, scrapReason, notes), cmd.OrderId, null);
         }
     }
+
+    private const string OperationKeyConstraint = "UQ_ProductionOperationReport_Order_RequestKey";
+    private const string OutputKeyConstraint = "UQ_ProductionOutputReport_Order_RequestKey";
+
+    /// <summary>Komunikat, gdy klucz formularza jest już zapisany z inną treścią lub przez inną osobę.</summary>
+    public const string DifferentRepeatMessage = "Ten formularz został już zapisany z inną treścią albo przez inną osobę; nowych danych nie zapisano. Odśwież stronę i zgłoś je ponownie.";
+
+    private static ProductionResult RepeatOrConflict(bool same, long orderId, string? orderNo) => same
+        ? new(WorkOrderOutcome.Repeated, orderId, orderNo, Array.Empty<string>())
+        : Fail(WorkOrderOutcome.Conflict, DifferentRepeatMessage);
+
+    private Task<ProductionOperationReport?> StoredOperationAsync(ReportOperationCommand cmd, CancellationToken ct)
+        => _db.ProductionOperationReports.AsNoTracking().FirstOrDefaultAsync(r => r.ProductionOrderRecId == cmd.OrderId && r.RequestKey == cmd.RequestKey, ct);
+
+    private Task<ProductionOutputReport?> StoredOutputAsync(ReportOutputCommand cmd, CancellationToken ct)
+        => _db.ProductionOutputReports.AsNoTracking().FirstOrDefaultAsync(r => r.ProductionOrderRecId == cmd.OrderId && r.RequestKey == cmd.RequestKey, ct);
+
+    /// <summary>Ponowienie to ta sama operacja: ta sama operacja zlecenia, data, godziny, zakończenie, uwagi i zgłaszający.</summary>
+    private static bool SameOperation(ProductionOperationReport r, ReportOperationCommand cmd, string? notes)
+        => r.OperationRecId == cmd.OperationId && r.ReportDate == cmd.ReportDate && r.Hours == cmd.Hours && r.IsFinal == cmd.IsFinal
+           && r.Notes == notes && r.ReportedByEmployeeId == cmd.EmployeeId && r.ReportedByAccount == cmd.Account;
+
+    /// <summary>Ponowienie to ten sam wynik: data, ilość dobra, braki z przyczyną, uwagi i zgłaszający.</summary>
+    private static bool SameOutput(ProductionOutputReport r, ReportOutputCommand cmd, string? scrapReason, string? notes)
+        => r.ReportDate == cmd.ReportDate && r.GoodQty == cmd.GoodQty && r.ScrapQty == cmd.ScrapQty && r.ScrapReason == scrapReason
+           && r.Notes == notes && r.ReportedByEmployeeId == cmd.EmployeeId && r.ReportedByAccount == cmd.Account;
 
     public async Task<ProductionResult> DecideOutputAsync(DecideOutputCommand cmd, CancellationToken ct = default)
     {
