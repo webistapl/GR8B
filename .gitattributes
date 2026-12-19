@@ -2,6 +2,8 @@
 # Set default behavior to automatically normalize line endings.
 ###############################################################################
 * text=auto
+/tools/backup-envelope.sh text eol=lf
+/tools/tests/backup-envelope-tests.sh text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.
@@ -61,3 +63,8 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Skrypt inicjalizacji PostgreSQL jest uruchamiany przez kontener Linux.
+/deploy/staging/init-db.sh text eol=lf
+/tools/staging-monitor.sh text eol=lf
+/tools/tests/staging-monitor-tests.sh text eol=lf
