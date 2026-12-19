@@ -349,6 +349,41 @@ public partial class PostgreSqlPurchaseOrderTests
 
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
+    [InlineData("GR8B_POSTGRES_TEST_B")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Revision_cancels_only_the_open_part_of_the_last_confirmed_terms(string variable)
+    {
+        // Przeniesione z #182 (review Codexa 98e84d9): w rewizji anulowanie reszty ogranicza obowiązujący, ostatnio potwierdzony
+        // zakres, a nie roboczą, jeszcze niepotwierdzoną ilość; nowa pozycja rewizji nie ma czego anulować.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        var saved = await Save(s, Header(s), new[] { Line(s, 10m) });
+        Assert.True(saved.Success, string.Join(";", saved.Errors));
+        var order = saved.OrderId!.Value;
+        var line = await FirstLineAsync(s, order);
+        Assert.True((await Confirm(s, order)).Success);
+        Assert.True((await Receive(s, order, line, 4m)).Success);
+        Assert.True((await Act(s, order, "Reopen", "nowe warunki")).Success);
+        // Rewizja zwiększa ilość do 20 i dodaje pozycję, ale obowiązuje nadal potwierdzone 10 (przyjęto 4, otwarte 6).
+        var changed = await Save(s, Header(s), new[] { Line(s, 20m, lineId: line, price: 8m), Line(s, 3m) }, orderId: order, version: await VersionOf(s, order));
+        Assert.True(changed.Success, string.Join(";", changed.Errors));
+
+        Assert.Equal(WorkOrderOutcome.Invalid, (await Act(s, order, "CancelRemainder", "za dużo", line, 7m)).Outcome);
+        long newLine;
+        await using (var read = db.NewApp())
+            newLine = await read.PurchOrderLines.Where(l => l.PurchOrderId == order && l.RecId != line).Select(l => l.RecId).SingleAsync();
+        var unconfirmed = await Act(s, order, "CancelRemainder", "nowa pozycja", newLine, 1m);
+        Assert.Equal(WorkOrderOutcome.Invalid, unconfirmed.Outcome);
+        Assert.Contains("nie została jeszcze potwierdzona", Assert.Single(unconfirmed.Errors));
+        Assert.True((await Act(s, order, "CancelRemainder", "zmniejszenie", line, 6m)).Success);   // dokładnie otwarta reszta potwierdzenia
+
+        await using var verify = db.NewApp();
+        var lines = await verify.PurchOrderLines.AsNoTracking().Where(l => l.PurchOrderId == order).ToDictionaryAsync(l => l.RecId, l => l.QtyCancelled);
+        Assert.Equal((6m, 0m), (lines[line], lines[newLine]));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
     [Trait("Category", "PostgreSQL")]
     public async Task Project_measures_do_not_add_quantities_of_distinct_items_and_units(string variable)
     {
@@ -375,6 +410,42 @@ public partial class PostgreSqlPurchaseOrderTests
         Assert.Equal((10m, 20m), (first.OrderedQty, second.OrderedQty));
         Assert.Equal((50m, 100m), (first.OrderedCommitment, second.OrderedCommitment));
         Assert.Equal(first.Currency, second.Currency);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Project_measures_keep_the_unit_recorded_by_each_confirmation(string variable)
+    {
+        // Review #181 (Codex): ten sam towar potwierdzony w dwóch utrwalonych jednostkach to dwa wiersze miar,
+        // a nie suma; późniejsza zmiana jednostki na kartotece nie przepisuje jednostki historycznego potwierdzenia.
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var s = await SetupAsync2(db);
+        await SecondItemAsync(s); // słownik z jednostką "kg"
+        string code, firstUnit; long kg;
+        await using (var read = db.NewApp())
+        {
+            var item = await read.InventTables.AsNoTracking().SingleAsync(i => i.RecId == s.C.Item);
+            code = item.ItemId;
+            firstUnit = (await read.UnitTables.SingleAsync(u => u.RecId == item.UnitId)).UnitId;
+            kg = await read.UnitTables.Where(u => u.UnitId == "kg").Select(u => u.RecId).SingleAsync();
+        }
+        Assert.NotEqual("kg", firstUnit);
+
+        var before = await Save(s, Header(s), new[] { Line(s, 10m) });
+        Assert.True(before.Success && (await Confirm(s, before.OrderId!.Value)).Success);
+        await using (var sql = new NpgsqlConnection(db.ConnectionString))
+        {
+            await sql.OpenAsync();
+            await new NpgsqlCommand($"""UPDATE erp."InventTable" SET "UnitId" = {kg} WHERE "RecId" = {s.C.Item}""", sql).ExecuteNonQueryAsync();
+        }
+        var after = await Save(s, Header(s), new[] { Line(s, 4m) });
+        Assert.True(after.Success && (await Confirm(s, after.OrderId!.Value)).Success);
+
+        var rows = (await MeasuresOf(s, s.Project)).Where(r => r.Item == code).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(10m, Assert.Single(rows, r => r.Unit == firstUnit).OrderedQty);
+        Assert.Equal(4m, Assert.Single(rows, r => r.Unit == "kg").OrderedQty);
     }
 
     [PostgreSqlTheory]
