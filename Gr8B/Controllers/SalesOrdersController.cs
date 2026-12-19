@@ -152,6 +152,10 @@ namespace Gr8B.Controllers
             ViewBag.IsConfirmed = await IsStatusAsync(header, OrderStatusCodes.Confirmed);
             ViewBag.IsRevision = await IsStatusAsync(header, OrderStatusCodes.Revision);
             ViewBag.OrderVersion = header.Version;
+            // TSK-024: odnośnik do oferty i wydanej wersji źródłowej.
+            ViewBag.SourceQuotation = header.SourceQuotationVersionRecId == null ? null : await _context.SalesQuotationVersions.AsNoTracking()
+                .Where(v => v.RecId == header.SourceQuotationVersionRecId && v.DataAreaId == header.DataAreaId)
+                .Select(v => new { v.QuotationRecId, v.QuotationNumber, v.VersionNo }).FirstOrDefaultAsync();
             var lineIds = lines.Select(l => l.RecId).ToList();
             var accepted = await _execution.AcceptedQtyAsync(lineIds, HttpContext.RequestAborted);
             ViewBag.RemainderLines = await _context.SalesOrderLines.AsNoTracking()

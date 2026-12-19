@@ -278,6 +278,7 @@ namespace Gr8B.Controllers
                 return await CompletedCreateAsync(completed, requestHash, model);
 
             await CustomerBelongsToCompanyAsync(model);
+            await ParentBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
@@ -394,6 +395,16 @@ namespace Gr8B.Controllers
             return false;
         }
 
+        /// <summary>US-006: projekt nadrzędny istnieje w bieżącej spółce i nie jest samym projektem (baza egzekwuje spółkę złożonym FK).</summary>
+        private async Task ParentBelongsToCompanyAsync(ProjTableVM model, long? selfId = null)
+        {
+            if (!model.ParentProjId.HasValue) return;
+            if (model.ParentProjId == selfId)
+                ModelState.AddModelError(nameof(ProjTableVM.ParentProjId), "Projekt nie może być swoim projektem nadrzędnym.");
+            else if (!await (await OwnAsync()).AnyAsync(p => p.RecId == model.ParentProjId))
+                ModelState.AddModelError(nameof(ProjTableVM.ParentProjId), "Projekt nadrzędny nie istnieje w tej spółce.");
+        }
+
         private async Task PrepareDropdownsAsync(ProjTableVM vm)
         {
             var selectedCustomer = vm.CustId;
@@ -467,6 +478,7 @@ namespace Gr8B.Controllers
 
             var storedCustId = await (await OwnAsync()).Where(x => x.RecId == id).Select(x => x.CustId).FirstOrDefaultAsync();
             await CustomerBelongsToCompanyAsync(model, storedCustId);
+            await ParentBelongsToCompanyAsync(model, id);
             var dataAreaId = await _company.CodeAsync();
             // Faktury robocze projektu muszą zachować klienta projektu (InvoiceSourceIntegrity, egzekwuje też baza).
             var invoiceError = await InvoiceSourceIntegrity.ProjectCustomerChangeErrorAsync(_context, dataAreaId, id, model.CustId);
@@ -487,10 +499,21 @@ namespace Gr8B.Controllers
             _mapper.Map(model, entity);
             entity.ModifiedDate = DateTime.UtcNow;
             entity.ModifiedBy = modifiedBy;
+            // US-006: zapis tylko na wersji z formularza; równoległa zmiana daje konflikt zamiast cichego nadpisania.
+            _context.Entry(entity).Property(p => p.Version).OriginalValue = model.Version;
 
             try
             {
                 await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, "Projekt został zmieniony przez inną osobę po otwarciu formularza. Odśwież stronę i wprowadź zmiany ponownie.");
+                await PrepareDropdownsAsync(model);
+                var conflict = View(model);
+                conflict.StatusCode = StatusCodes.Status409Conflict;
+                return conflict;
             }
             catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
             {
