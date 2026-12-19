@@ -150,6 +150,7 @@ namespace Gr8B.Controllers
                 DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders,
                 Measures = await measures.ForProjectAsync(entity.DataAreaId, entity.RecId),
                 PhaseCode = entity.PhaseCode,
+                ProjectVersion = entity.Version,
                 AllowedPhases = ProjectPhaseCodes.AllowedTargets(entity.PhaseCode, entity.PhaseBeforeHold),
                 PhaseHistory = history.Select(c => new ProjectPhaseHistoryRow(c.ChangedDateTime, ProjectPhaseCodes.NameOf(c.FromPhase),
                     ProjectPhaseCodes.NameOf(c.ToPhase), c.Reason, c.IsException, c.OpenIssues, c.ChangedByAccount)).ToList(),
@@ -164,14 +165,20 @@ namespace Gr8B.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Gr8B.Security.RequireOperationRight(Gr8B.Security.OperationRights.ProjectMaintain)]
-        public async Task<IActionResult> ChangePhase(long id, string expectedPhase, string targetPhase, string? reason, Guid requestKey,
+        public async Task<IActionResult> ChangePhase(long id, string expectedPhase, string targetPhase, string? reason, Guid requestKey, uint? expectedVersion,
             [FromServices] IProjectPhaseService phases, [FromServices] Gr8B.Security.IOperationRightService rights)
         {
             var code = await _company.CodeAsync();
+            if (expectedVersion == null || requestKey == Guid.Empty)
+            {
+                // Formularz bez wersji projektu i klucza żądania nie może bezpiecznie zmienić fazy.
+                TempData["PhaseErrors"] = "Formularz zmiany fazy jest niekompletny lub nieaktualny. Odśwież kartę.";
+                return RedirectToAction(nameof(Details), new { id, company = code });
+            }
             var account = _userContextService.RequireActor().AccountId;
             var exceptionRight = await rights.HasAsync(account, code, Gr8B.Security.OperationRights.ProjectCloseWithException, HttpContext.RequestAborted);
             var result = await phases.ChangeAsync(new ChangeProjectPhaseCommand(code, id, expectedPhase ?? "", targetPhase ?? "", reason,
-                requestKey == Guid.Empty ? Guid.NewGuid() : requestKey, account, exceptionRight), HttpContext.RequestAborted);
+                requestKey, account, exceptionRight, expectedVersion), HttpContext.RequestAborted);
             if (result.Outcome == PhaseChangeOutcome.NotFound)
                 return NotFound();
             if (!result.Success)
@@ -590,6 +597,12 @@ namespace Gr8B.Controllers
             if (project.SalesOrders.Any())
             {
                 TempData["DeleteError"] = "Nie można usunąć projektu, ponieważ powiązane są z nim zamówienia sprzedaży.";
+                return RedirectToAction(nameof(Delete), new { id });
+            }
+            // Dziennik zmian faz jest utrwaloną historią (TSK-029): projektu z historią nie usuwa się ani nie kasuje dziennika.
+            if (await _context.ProjectPhaseChanges.AnyAsync(c => c.DataAreaId == project.DataAreaId && c.ProjectRecId == project.RecId))
+            {
+                TempData["DeleteError"] = "Nie można usunąć projektu, ponieważ ma historię zmian faz. Anuluj lub zamknij projekt zamiast go usuwać.";
                 return RedirectToAction(nameof(Delete), new { id });
             }
             /*

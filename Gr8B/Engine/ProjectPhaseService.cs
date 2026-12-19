@@ -46,8 +46,14 @@ public static class ProjectPhaseCodes
     };
 }
 
+/// <summary>
+/// Zmiana fazy. <paramref name="ExpectedVersion"/> to wersja wiersza projektu z formularza (xmin): po każdej zmianie projektu,
+/// także po cyklu wstrzymanie/wznowienie wracającym do tej samej fazy, stary formularz jest odrzucany jako konflikt.
+/// Klucz żądania jest powiązany z treścią (faza docelowa i powód): ten sam klucz z inną treścią jest konfliktem.
+/// </summary>
 public sealed record ChangeProjectPhaseCommand(
-    string DataAreaId, long ProjectId, string ExpectedPhase, string TargetPhase, string? Reason, Guid RequestKey, string Account, bool HasExceptionRight);
+    string DataAreaId, long ProjectId, string ExpectedPhase, string TargetPhase, string? Reason, Guid RequestKey, string Account, bool HasExceptionRight,
+    uint? ExpectedVersion = null);
 
 public enum PhaseChangeOutcome { Changed, Repeated, Invalid, Conflict, NotFound }
 
@@ -85,8 +91,6 @@ public sealed class ProjectPhaseService : IProjectPhaseService
     {
         if (!await _db.ProjTables.InCompany(cmd.DataAreaId).AnyAsync(p => p.RecId == cmd.ProjectId, ct))
             return Fail(PhaseChangeOutcome.NotFound, "Projekt nie istnieje w tej spółce.");
-        if (await RepeatedAsync(cmd, ct))
-            return new(PhaseChangeOutcome.Repeated, Array.Empty<string>());
         var reason = string.IsNullOrWhiteSpace(cmd.Reason) ? null : cmd.Reason.Trim();
         if (reason?.Length > MaxReasonLength)
             return Fail(PhaseChangeOutcome.Invalid, $"Powód może mieć najwyżej {MaxReasonLength} znaków.");
@@ -96,6 +100,17 @@ public sealed class ProjectPhaseService : IProjectPhaseService
         {
             await LockAsync<ProjTable>("FOR UPDATE", new[] { cmd.ProjectId }, ct);
             var project = await _db.ProjTables.InCompany(cmd.DataAreaId).SingleAsync(p => p.RecId == cmd.ProjectId, ct);
+            // Ponowienie rozpoznawane pod blokadą: równoległe identyczne żądanie czeka na pierwsze i widzi jego wpis w dzienniku.
+            var repeat = await RepeatOutcomeAsync(cmd, reason, ct);
+            if (repeat != null)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                _db.ChangeTracker.Clear();
+                return repeat;
+            }
+            if (cmd.ExpectedVersion != null && project.Version != cmd.ExpectedVersion)
+                return await RollbackAsync(tx, PhaseChangeOutcome.Conflict,
+                    "Projekt został zmieniony od otwarcia formularza (np. wstrzymany i wznowiony). Odśwież kartę i ponów zmianę fazy.");
             if (project.PhaseCode != cmd.ExpectedPhase)
                 return await RollbackAsync(tx, PhaseChangeOutcome.Conflict,
                     $"Faza projektu została zmieniona przez inną osobę na „{ProjectPhaseCodes.NameOf(project.PhaseCode)}”. Odśwież kartę.");
@@ -149,9 +164,9 @@ public sealed class ProjectPhaseService : IProjectPhaseService
         {
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            return await RepeatedAsync(cmd, ct)
-                ? new(PhaseChangeOutcome.Repeated, Array.Empty<string>())
-                : Fail(PhaseChangeOutcome.Conflict, "Faza projektu została zmieniona równolegle. Odśwież kartę.");
+            var reason2 = string.IsNullOrWhiteSpace(cmd.Reason) ? null : cmd.Reason.Trim();
+            return await RepeatOutcomeAsync(cmd, reason2, ct)
+                ?? Fail(PhaseChangeOutcome.Conflict, "Faza projektu została zmieniona równolegle. Odśwież kartę.");
         }
     }
 
@@ -172,9 +187,20 @@ public sealed class ProjectPhaseService : IProjectPhaseService
             $"SELECT 1 FROM {table} WHERE \"RecId\" = ANY({{0}}) ORDER BY \"RecId\" {mode}", new object[] { ids.ToArray() }, ct);
     }
 
-    private Task<bool> RepeatedAsync(ChangeProjectPhaseCommand cmd, CancellationToken ct)
-        => _db.ProjectPhaseChanges.AsNoTracking().AnyAsync(c => c.ProjectRecId == cmd.ProjectId && c.RequestKey == cmd.RequestKey
-            && c.DataAreaId == cmd.DataAreaId && c.ToPhase == cmd.TargetPhase, ct);
+    /// <summary>
+    /// Wpis dziennika z tym samym kluczem: ta sama treść (faza docelowa, powód) to bezpieczne ponowienie, inna treść to konflikt
+    /// (klucz nie może zatwierdzić innej zmiany). Brak wpisu: null.
+    /// </summary>
+    private async Task<PhaseChangeResult?> RepeatOutcomeAsync(ChangeProjectPhaseCommand cmd, string? reason, CancellationToken ct)
+    {
+        var prior = await _db.ProjectPhaseChanges.AsNoTracking()
+            .Where(c => c.ProjectRecId == cmd.ProjectId && c.RequestKey == cmd.RequestKey && c.DataAreaId == cmd.DataAreaId)
+            .Select(c => new { c.ToPhase, c.Reason }).FirstOrDefaultAsync(ct);
+        if (prior == null) return null;
+        return prior.ToPhase == cmd.TargetPhase && prior.Reason == reason
+            ? new(PhaseChangeOutcome.Repeated, Array.Empty<string>())
+            : Fail(PhaseChangeOutcome.Conflict, "Ten formularz zmiany fazy został już użyty z inną treścią. Odśwież kartę.");
+    }
 
     private async Task<PhaseChangeResult> RollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, PhaseChangeOutcome outcome, string error)
     {

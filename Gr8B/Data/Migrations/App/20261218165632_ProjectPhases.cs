@@ -72,7 +72,7 @@ WHERE EXISTS (SELECT 1 FROM erp.""SalesOrderConfirmation"" c WHERE c.""ProjectRe
                 name: "CK_ProjTable_PhaseBeforeHold",
                 schema: "erp",
                 table: "ProjTable",
-                sql: "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
+                sql: "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IS NOT NULL AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_ProjTable_PhaseCode",

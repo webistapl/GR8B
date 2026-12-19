@@ -25,6 +25,9 @@ public class ProjectCardVM
 
     public IReadOnlyList<string> AllowedPhases { get; set; } = Array.Empty<string>();
 
+    /// <summary>Wersja wiersza projektu (xmin) dla formularza zmiany fazy: stary formularz jest odrzucany.</summary>
+    public uint ProjectVersion { get; set; }
+
     public List<ProjectPhaseHistoryRow> PhaseHistory { get; set; } = new();
 
     /// <summary>Błędy ostatniej próby zmiany fazy (po przekierowaniu).</summary>

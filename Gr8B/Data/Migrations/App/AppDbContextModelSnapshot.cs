@@ -4215,7 +4215,7 @@ namespace Gr8B.Data.Migrations.App
                         {
                             t.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach");
 
-                            t.HasCheckConstraint("CK_ProjTable_PhaseBeforeHold", "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
+                            t.HasCheckConstraint("CK_ProjTable_PhaseBeforeHold", "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IS NOT NULL AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
 
                             t.HasCheckConstraint("CK_ProjTable_PhaseCode", "\"PhaseCode\" IN ('CREATED','IN_PROGRESS','EXECUTED','CLOSED','ON_HOLD','CANCELLED')");
                         });

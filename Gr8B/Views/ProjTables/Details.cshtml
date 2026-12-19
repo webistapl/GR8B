@@ -109,6 +109,7 @@
         <div class="card-body">
             <form asp-action="ChangePhase" asp-route-id="@Model.Project.RecId" method="post" class="form-inline flex-wrap">
                 <input type="hidden" name="expectedPhase" value="@Model.PhaseCode" />
+                <input type="hidden" name="expectedVersion" value="@Model.ProjectVersion" />
                 <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
                 <label class="mr-2" for="targetPhase">Nowa faza</label>
                 <select name="targetPhase" id="targetPhase" class="form-control mr-2 mb-2">
