@@ -110,13 +110,15 @@ public static partial class CustomerDuplicateFinder
             foreach (var c in byNip) Check(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive);
         }
 
-        // 2. Nazwa: zawężenie nadmiarowe, więc kandydaci są czytani stronami po RecId aż do końca; żadna strona nie ucina wyniku.
+        // 2. Nazwa: dołącz wszystkie zapisy spoza ASCII, ponieważ normalizacja Unicode usuwa również znaki łączące poza blokiem U+0300–U+036F.
+        // Kandydaci są czytani stronami po RecId aż do końca; dokładne porównanie wykonuje NormalizeName.
         if (probe != null)
         {
             long after = 0;
             while (true)
             {
-                var page = await Own().Where(c => c.RecId > after && Regex.IsMatch(c.CustName, probe, RegexOptions.IgnoreCase))
+                var page = await Own().Where(c => c.RecId > after && (Regex.IsMatch(c.CustName, probe, RegexOptions.IgnoreCase)
+                    || Regex.IsMatch(c.CustName, @"[^\x00-\x7F]")))
                     .OrderBy(c => c.RecId).Take(CandidatePage)
                     .Select(c => new { c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive }).ToListAsync(ct);
                 foreach (var c in page) Check(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive);

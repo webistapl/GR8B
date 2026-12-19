@@ -122,10 +122,11 @@ public class PostgreSqlCustomerDuplicateTests
         var dotted = await CustomerAsync(db, "DEV1", "DOT", "A.B.C.D.E.F Serwis", null);
         var polish = await CustomerAsync(db, "DEV1", "PL", "Żółćkowski Łącznik S.A.", null);
         var decomposed = await CustomerAsync(db, "DEV1", "NFD", "Zo\u0301ltkowa Spo\u0301ldzielnia", null);
+        var extendedMark = await CustomerAsync(db, "DEV1", "NFD-EXT", "ABC\u1AB0DEF Serwis", null);
         await using var app = db.NewApp();
 
-        Assert.Equal(dotted, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "ABCDEF Serwis", null)).RecId);
-        Assert.Equal(dotted, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "abc.def serwis sp. z o.o.", null)).RecId);
+        Assert.Equal(new[] { dotted, extendedMark }.Order(), (await CustomerDuplicateFinder.FindAsync(app, "DEV1", "ABCDEF Serwis", null)).Select(d => d.RecId).Order());
+        Assert.Equal(new[] { dotted, extendedMark }.Order(), (await CustomerDuplicateFinder.FindAsync(app, "DEV1", "abc.def serwis sp. z o.o.", null)).Select(d => d.RecId).Order());
         Assert.Equal(polish, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "zolckowski lacznik", null)).RecId);
         Assert.Equal(polish, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "ŻÓŁĆKOWSKI ŁĄCZNIK", null)).RecId);
         Assert.Equal(decomposed, Assert.Single(await CustomerDuplicateFinder.FindAsync(app, "DEV1", "Zółtkowa Spółdzielnia", null)).RecId);
