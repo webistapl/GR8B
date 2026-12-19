@@ -17,6 +17,26 @@
         <div class="card-body">
             <form asp-action="Edit">
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+                @if (Model.Duplicates.Count > 0)
+                {
+                    <div class="alert alert-warning" id="customerDuplicates">
+                        <p class="mb-2"><strong>W tej spółce istnieją podobne kartoteki klienta.</strong> Otwórz istniejącą kartotekę zamiast zakładać duplikat albo potwierdź zapis.</p>
+                        <ul class="mb-2">
+                            @foreach (var d in Model.Duplicates)
+                            {
+                                <li>
+                                    <a asp-action="Details" asp-route-id="@d.RecId" target="_blank">@d.CustAlias – @d.CustName</a>
+                                    @if (!string.IsNullOrWhiteSpace(d.Nip)) { <span>, NIP @d.Nip</span> }
+                                    <span class="text-muted">(@d.Reason@(d.IsActive ? "" : ", wycofany"))</span>
+                                </li>
+                            }
+                        </ul>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="ConfirmDuplicate" value="true" id="ConfirmDuplicate" />
+                            <label class="form-check-label" for="ConfirmDuplicate">To inny klient – zapisz mimo podobieństwa</label>
+                        </div>
+                    </div>
+                }
                 <input type="hidden" asp-for="RecId" />
 
                 <div class="row">

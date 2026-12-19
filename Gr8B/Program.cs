@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using System.Net;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Gr8B.Models;
@@ -25,6 +28,26 @@ if (bootstrapRequested && effectiveArgs.Any(a => a.Contains("AdminPassword", Str
 }
 
 var builder = WebApplication.CreateBuilder(effectiveArgs);
+
+var protectionKeyPath = builder.Configuration["DataProtection:KeyPath"];
+if (!string.IsNullOrWhiteSpace(protectionKeyPath))
+    builder.Services.AddDataProtection().SetApplicationName("Gr8B")
+        .PersistKeysToFileSystem(new DirectoryInfo(protectionKeyPath));
+
+var knownProxy = builder.Configuration["ReverseProxy:KnownProxy"];
+if (!string.IsNullOrWhiteSpace(knownProxy))
+{
+    var proxyAddress = IPAddress.Parse(knownProxy);
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.KnownProxies.Add(proxyAddress);
+    });
+}
+
+builder.Services.AddHealthChecks().AddCheck<Gr8B.Infrastructure.DatabaseReadinessCheck>("database");
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -125,6 +148,8 @@ if (bootstrapRequested)
 }
 
 // === Middleware pipeline ===
+if (!string.IsNullOrWhiteSpace(knownProxy))
+    app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -145,6 +170,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseAjaxRequestMarker();
+
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",

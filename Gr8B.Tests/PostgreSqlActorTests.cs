@@ -131,6 +131,7 @@ public class PostgreSqlActorTests
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
         var createdAt = new DateTime(2024, 3, 1, 8, 0, 0, DateTimeKind.Utc);
         long recId, priorityId;
+        uint version;
         await using (var seed = db.NewApp())
         {
             var priority = new ProjectPrioryty { Code = "ED", Name = "Edit test", IsActive = true };
@@ -142,6 +143,7 @@ public class PostgreSqlActorTests
             seed.ProjTables.Add(project);
             await seed.SaveChangesAsync();
             recId = project.RecId;
+            version = project.Version; // formularz edycji odsyła wersję otwartego projektu (US-006)
         }
 
         await using (var app = db.NewApp(userContext))
@@ -150,7 +152,7 @@ public class PostgreSqlActorTests
             var controller = new Gr8B.Controllers.ProjTablesController(app, null!, mapper, userContext, new FixedCompanyContext("DEV1"));
             var result = await controller.Edit(recId, new Gr8B.ViewModels.ProjTableVM
             {
-                RecId = recId, ProjId = "ED-1", ProjName = "Renamed", ProjPriority = priorityId,
+                RecId = recId, Version = version, ProjId = "ED-1", ProjName = "Renamed", ProjPriority = priorityId,
                 CreatedBy = "forged-author", CreatedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 ModifiedBy = "forged-editor", ModifiedDate = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
