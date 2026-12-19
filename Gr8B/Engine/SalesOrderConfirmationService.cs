@@ -79,10 +79,7 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         foreach (var id in ids)
         {
             // Blokada wiersza szansy: równoległe zamknięcie ręczne lub druga wygrana czekają i widzą wynik końcowy.
-            var entity = _db.Model.FindEntityType(typeof(CrmOpportunityTable))!;
-            await _db.Database.ExecuteSqlRawAsync(
-                $"SELECT 1 FROM \"{entity.GetSchema()}\".\"{entity.GetTableName()}\" WHERE \"RecId\" = {{0}} AND \"DataAreaId\" = {{1}} FOR UPDATE",
-                new object[] { id, cmd.DataAreaId }, ct);
+            await OpportunityLocks.LockAsync(_db, cmd.DataAreaId, id, ct);
             var opportunity = await _db.CrmOpportunityTables.InCompany(cmd.DataAreaId).SingleAsync(o => o.RecId == id, ct);
             await _db.Entry(opportunity).ReloadAsync(ct);
             if (opportunity.Outcome != OpportunityOutcome.Open) continue;

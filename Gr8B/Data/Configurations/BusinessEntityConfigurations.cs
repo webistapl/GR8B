@@ -400,6 +400,9 @@ internal sealed class CrmOpportunityTableConfiguration : IEntityTypeConfiguratio
 
         entity.HasIndex(e => new { e.DataAreaId, e.Outcome, e.ResponsibleId }, "IX_CrmOpportunity_Company_Outcome_Responsible");
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_CrmOpportunity_DataAreaId_RecId");
+        // Cel klucza FK_SalesQuotationTable_OpportunityCustomer (oferta wskazuje szansę razem z klientem; review P1 TSK-017).
+        // Indeks, a nie klucz alternatywny EF: klient szansy bez ofert pozostaje zmienny.
+        entity.HasIndex(e => new { e.DataAreaId, e.RecId, e.CustId }, "UQ_CrmOpportunity_Company_RecId_Cust").IsUnique();
         entity.HasOne<SalesOrder>().WithMany()
             .HasForeignKey(e => new { e.DataAreaId, e.WonSalesOrderRecId })
             .HasPrincipalKey(o => new { o.DataAreaId, o.RecId })

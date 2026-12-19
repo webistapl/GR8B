@@ -243,6 +243,17 @@ namespace Gr8B.Controllers
                     return View(input);
                 }
 
+                // Szansa: blokada wiersza i ponowne sprawdzenie w transakcji zapisu (review P1). Równoległe zamknięcie szansy
+                // albo zmiana jej klienta czeka na tę transakcję albo jest widoczna tutaj — numer nie jest wtedy rezerwowany.
+                var lockedError = await LockedOpportunityErrorAsync(dataAreaId, input.OpportunityId, input.CustId, null);
+                if (lockedError != null)
+                {
+                    await transaction.RollbackAsync();
+                    ModelState.AddModelError(nameof(QuotationFormVM.OpportunityId), lockedError);
+                    await PrepareDropdownsAsync(input);
+                    return View(input);
+                }
+
                 // Numer nadaje serwer w numeracji spółki; użytkownik go nie podaje i nie edytuje.
                 var quotationId = await _numberSequenceService.GetNextNumberAsync("SQ", dataAreaId, employeeRecId);
                 var now = DateTime.UtcNow;
@@ -282,7 +293,8 @@ namespace Gr8B.Controllers
             var quotation = completed.DocumentRecId == null ? null
                 : await (await OwnAsync()).AsNoTracking().Where(q => q.RecId == completed.DocumentRecId)
                     .Select(q => new { q.RecId, q.QuotationId }).FirstOrDefaultAsync();
-            if (quotation != null && string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal))
+            if (quotation != null && (string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal)
+                                      || string.Equals(completed.RequestHash, LegacyRequestHash(input), StringComparison.Ordinal)))
                 return RedirectToAction(nameof(Details), new { id = quotation.RecId });
 
             ModelState.AddModelError(string.Empty, quotation == null
@@ -298,6 +310,22 @@ namespace Gr8B.Controllers
         private static string CreateRequestHash(QuotationFormVM input) => DocumentCreateOperations.Hash(
             "v2", input.QuotationDate?.Date, input.ValidUntilDate?.Date, input.CustId, input.ProjectId, input.CurrencyCode,
             input.PaymentTerms, input.DeliveryTermsId, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim(), input.OpportunityId);
+
+        /// <summary>
+        /// Skrót v1 (sprzed pola szansy) dla operacji zapisanych przed wdrożeniem TSK-017 (review P2): ponowienie tej samej treści
+        /// bez szansy nadal zwraca tę samą ofertę. Żądanie ze wskazaną szansą nie ma odpowiednika v1, więc daje konflikt.
+        /// </summary>
+        private static string? LegacyRequestHash(QuotationFormVM input) => input.OpportunityId != null ? null : DocumentCreateOperations.Hash(
+            "v1", input.QuotationDate?.Date, input.ValidUntilDate?.Date, input.CustId, input.ProjectId, input.CurrencyCode,
+            input.PaymentTerms, input.DeliveryTermsId, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim());
+
+        /// <summary>Blokuje wiersz wskazanej szansy i sprawdza ją ponownie na świeżym odczycie (w otwartej transakcji).</summary>
+        private async Task<string?> LockedOpportunityErrorAsync(string dataAreaId, long? opportunityId, long custId, long? unchangedOpportunityId)
+        {
+            if (opportunityId == null) return null;
+            await OpportunityLocks.LockAsync(_context, dataAreaId, opportunityId.Value, HttpContext?.RequestAborted ?? default);
+            return await OpportunityErrorAsync(_context, dataAreaId, opportunityId, custId, unchangedOpportunityId);
+        }
 
         /// <summary>Status roboczy ustawia serwer: jedyny aktywny status domyślny; w przeciwnym razie błąd modelu.</summary>
         private async Task<long?> ResolveDraftStatusAsync()
@@ -361,6 +389,9 @@ namespace Gr8B.Controllers
         /// TSK-017: oferta może wskazać otwartą szansę tej samej spółki i tego samego klienta. Już powiązana szansa może być
         /// zamknięta (oferty nie są przepinane), ale klient oferty musi nadal być klientem szansy.
         /// </summary>
+        /// <summary>Klucz obcy oferty do szansy razem z klientem (migracja QuotationOpportunityCustomer).</summary>
+        public const string OpportunityCustomerConstraint = "FK_SalesQuotationTable_OpportunityCustomer";
+
         public static async Task<string?> OpportunityErrorAsync(AppDbContext db, string dataAreaId, long? opportunityId, long custId, long? unchangedOpportunityId)
         {
             if (opportunityId == null) return null;
@@ -419,6 +450,16 @@ namespace Gr8B.Controllers
             }
 
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            // Szansa jest sprawdzana ponownie pod blokadą wiersza, w transakcji zapisu (review P1).
+            var lockedError = await LockedOpportunityErrorAsync(entity.DataAreaId, input.OpportunityId, input.CustId, entity.OpportunityId);
+            if (lockedError != null)
+            {
+                await transaction.RollbackAsync();
+                ModelState.AddModelError(nameof(QuotationFormVM.OpportunityId), lockedError);
+                await PrepareDropdownsAsync(input);
+                return View(input);
+            }
             // Wersja z formularza jest wartością oryginalną: zapis zmienionego w międzyczasie dokumentu kończy się konfliktem.
             _context.Entry(entity).Property(e => e.Version).OriginalValue = input.Version;
             Apply(entity, input);
@@ -427,9 +468,20 @@ namespace Gr8B.Controllers
             try
             {
                 await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException
+                && ex.InnerException is Npgsql.PostgresException { ConstraintName: OpportunityCustomerConstraint })
+            {
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(nameof(QuotationFormVM.OpportunityId), "Szansa należy do innego klienta niż oferta.");
+                await PrepareDropdownsAsync(input);
+                return View(input);
             }
             catch (DbUpdateConcurrencyException)
             {
+                await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
                 var current = await (await OwnAsync()).AsNoTracking().Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
                 if (current == null)

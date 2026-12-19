@@ -1091,6 +1091,9 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex(new[] { "DataAreaId", "Outcome", "ResponsibleId" }, "IX_CrmOpportunity_Company_Outcome_Responsible");
 
+                    b.HasIndex(new[] { "DataAreaId", "RecId", "CustId" }, "UQ_CrmOpportunity_Company_RecId_Cust")
+                        .IsUnique();
+
                     b.ToTable("CrmOpportunityTable", "erp", t =>
                         {
                             t.HasCheckConstraint("CK_CrmOpportunity_AmountCurrency", "\"EstRevenue\" IS NULL OR (\"EstRevenue\" >= 0 AND \"CurrencyId\" IS NOT NULL)");
