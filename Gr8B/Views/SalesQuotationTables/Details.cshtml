@@ -1,4 +1,4 @@
-@model Gr8B.ViewModels.SalesQuotationTableVM
+﻿@model Gr8B.ViewModels.SalesQuotationTableVM
 
 @{
     ViewBag.Title = $"Oferta: {Model.Quotation.QuotationId}";
@@ -79,13 +79,62 @@
             </form>
             <span class="text-muted small">Wydanie utrwala treść i kwoty; edycja wydanej wersji nie jest możliwa.</span>
         }
-        @if (Model.IsReleased)
+        @if (Model.Order != null)
+        {
+            <span id="quotationOrder">Zamówienie: <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.Order.Value.RecId">@Model.Order.Value.Number</a></span>
+        }
+        @if (Model.IsReleased && Model.Order == null && Model.Versions.Any())
+        {
+            <form asp-action="Convert" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="versionId" value="@Model.Versions.First().RecId" />
+                <select name="orderTypeId" class="form-select form-select-sm" required>
+                    <option value="">- typ zamówienia -</option>
+                    @foreach (var t in Model.OrderTypes)
+                    {
+                        <option value="@t.Value">@t.Text</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-sm btn-success text-nowrap"><i class="fas fa-file-signature"></i> Utwórz zamówienie z wersji @Model.Versions.First().VersionNo</button>
+            </form>
+        }
+        @if (Model.IsReleased && Model.Order == null)
         {
             <form asp-action="NewRevision" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
                 <input type="hidden" name="version" value="@Model.Quotation.Version" />
                 <input type="text" name="reason" maxlength="500" class="form-control form-control-sm" placeholder="Powód zmiany (opcjonalnie)" />
                 <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><i class="fas fa-code-branch"></i> Nowa wersja</button>
             </form>
+        }
+        @if (Model.IsReleased && Model.Order == null)
+        {
+            <form asp-action="MarkLost" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="text" name="reason" maxlength="500" required class="form-control form-control-sm" placeholder="Powód utraty" />
+                <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap"><i class="fas fa-times-circle"></i> Oznacz utratę</button>
+            </form>
+        }
+        @if (Model.CanCopy)
+        {
+            <form asp-action="CopyToNew" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="token" value="@Guid.NewGuid()" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap"><i class="fas fa-copy"></i> Kopiuj do nowej oferty</button>
+            </form>
+        }
+        @if (Model.StatusCode == Gr8B.Engine.QuotationStatusCodes.Lost)
+        {
+            <span id="quotationLost" class="text-danger">Oferta utracona: konwersja i nowe wersje są niedostępne. Dalsza sprzedaż – przez kopię do nowej oferty.</span>
+        }
+        @if (Model.IsReleased && Model.Order == null && Model.Versions.Any() && DateOnly.FromDateTime(Model.Quotation.ValidUntilDate) < DateOnly.FromDateTime(DateTime.UtcNow))
+        {
+            <span id="quotationExpired" class="text-warning">Termin ważności minął: przed konwersją otwórz nową wersję z przedłużoną ważnością albo skopiuj ofertę.</span>
+        }
+        @if (Model.CopiedFrom != null)
+        {
+            <span id="quotationCopiedFrom">Kopia oferty: <a asp-action="Details" asp-route-id="@Model.Quotation.CopiedFromQuotationRecId">@Model.CopiedFrom</a></span>
+        }
+        @foreach (var c in Model.CopiedTo)
+        {
+            <span class="quotationCopiedTo">Skopiowana do: <a asp-action="Details" asp-route-id="@c.Value">@c.Text</a></span>
         }
     </div>
 </div>
@@ -144,7 +193,7 @@
                     {
                         <tr>
                             <td>@c.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td>
-                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", _ => c.Action })</td>
+                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", "Convert" => "Konwersja do zamówienia", "MarkLost" => "Utrata oferty", _ => c.Action })</td>
                             <td>@c.VersionNo</td>
                             <td>@c.ActorAccount</td>
                             <td>@c.Reason</td>

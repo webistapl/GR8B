@@ -55,6 +55,13 @@ namespace Gr8B.Controllers
             var opportunity = await LoadDetailsAsync(id.Value);
             if (opportunity == null) return NotFound();
             await FillStagesAsync(opportunity.StageId);
+            // TSK-017: oferty szansy (także alternatywne) i zamówienie, które przyniosło wygraną.
+            ViewBag.Quotations = await _context.SalesQuotationTables.AsNoTracking().InCompany(opportunity.DataAreaId)
+                .Where(q => q.OpportunityId == opportunity.RecId).OrderBy(q => q.QuotationId)
+                .Select(q => new OpportunityQuotationRow(q.RecId, q.QuotationId, q.QuotationDate, q.SalesQuotationStatusNavigation!.StatusName,
+                    q.SalesOrderId, q.SalesOrder!.SalesOrderId)).ToListAsync();
+            ViewBag.WonOrderNumber = opportunity.WonSalesOrderRecId == null ? null : await _context.SalesOrders.AsNoTracking()
+                .InCompany(opportunity.DataAreaId).Where(o => o.RecId == opportunity.WonSalesOrderRecId).Select(o => o.SalesOrderId).FirstOrDefaultAsync();
             return View(opportunity);
         }
 

@@ -36,6 +36,9 @@ public class QuotationFormVM
     [Display(Name = "Projekt")]
     public long? ProjectId { get; set; }
 
+    [Display(Name = "Szansa sprzedaży")]
+    public long? OpportunityId { get; set; }
+
     [Display(Name = "Waluta")]
     public long CurrencyCode { get; set; }
 

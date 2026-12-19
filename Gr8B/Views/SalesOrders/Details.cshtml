@@ -12,6 +12,14 @@
 }
 
 <div class="mt-4">
+    @if (ViewBag.SourceQuotation != null)
+    {
+        <div class="alert alert-light border py-2" id="sourceQuotation">
+            Źródło: oferta
+            <a asp-controller="SalesQuotationTables" asp-action="Details" asp-route-id="@ViewBag.SourceQuotation.QuotationRecId">@ViewBag.SourceQuotation.QuotationNumber</a>,
+            <a asp-controller="SalesQuotationTables" asp-action="QuotationVersion" asp-route-id="@ViewBag.SourceQuotation.QuotationRecId" asp-route-versionNo="@ViewBag.SourceQuotation.VersionNo">wersja @ViewBag.SourceQuotation.VersionNo</a>
+        </div>
+    }
     @if (ViewBag.CanEditLines == true && ViewBag.IsRevision == true)
     {
         <div class="alert alert-warning">Zamówienie jest otwarte do zmiany warunków. Poprzednie potwierdzenie pozostaje w mocy do czasu potwierdzenia nowej wersji.</div>

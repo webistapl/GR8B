@@ -67,6 +67,32 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         return winner != null ? new(ConfirmOutcome.Repeated, winner.RecId, winner.ProjectRecId, Array.Empty<string>()) : result;
     }
 
+    /// <summary>
+    /// TSK-017 (proces 5.2): pierwsze skuteczne potwierdzenie zamówienia pochodzącego z oferty szansy zamyka otwartą szansę
+    /// jako wygraną, w tej samej transakcji. Kolejne zamówienia i ponowne potwierdzenia nie zmieniają wyniku; szansa
+    /// zamknięta wcześniej jako przegrana lub anulowana nie jest otwierana ponownie.
+    /// </summary>
+    private async Task MarkOpportunitiesWonAsync(ConfirmOrderCommand cmd, long orderRecId, DateTime now, CancellationToken ct)
+    {
+        var ids = await _db.SalesQuotationTables.InCompany(cmd.DataAreaId)
+            .Where(q => q.SalesOrderId == orderRecId && q.OpportunityId != null)
+            .Select(q => q.OpportunityId!.Value).Distinct().OrderBy(id => id).ToListAsync(ct);
+        foreach (var id in ids)
+        {
+            // Blokada wiersza szansy: równoległe zamknięcie ręczne lub druga wygrana czekają i widzą wynik końcowy.
+            await OpportunityLocks.LockAsync(_db, cmd.DataAreaId, id, ct);
+            var opportunity = await _db.CrmOpportunityTables.InCompany(cmd.DataAreaId).SingleAsync(o => o.RecId == id, ct);
+            await _db.Entry(opportunity).ReloadAsync(ct);
+            if (opportunity.Outcome != OpportunityOutcome.Open) continue;
+            opportunity.Outcome = OpportunityOutcome.Won;
+            opportunity.ClosedDate = cmd.ConfirmationDate;
+            opportunity.ClosedBy = cmd.EmployeeId;
+            opportunity.WonSalesOrderRecId = orderRecId;
+            opportunity.ModifiedDateTime = now;
+            opportunity.ModifiedBy = cmd.EmployeeId;
+        }
+    }
+
     private async Task<ConfirmOrderResult> ConfirmCoreAsync(ConfirmOrderCommand cmd, CancellationToken ct)
     {
         var order = await _db.SalesOrders.InCompany(cmd.DataAreaId).SingleOrDefaultAsync(o => o.RecId == cmd.OrderId, ct);
@@ -207,6 +233,8 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             order.ProjId = projectId;
             order.SalesOrderStatus = confirmed.Value;
             order.TotalAmount = total;
+            if (!isRevision)
+                await MarkOpportunitiesWonAsync(cmd, order.RecId, now, ct);
             order.ModifiedDateTime = now;
             order.ModifiedBy = cmd.EmployeeId;
             await _db.SaveChangesAsync(ct);
