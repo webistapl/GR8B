@@ -1,0 +1,31 @@
+@model Gr8B.ViewModels.OperationRightMatrixVM
+@using Gr8B.Security
+@{ ViewData["Title"] = "Macierz rola–prawo"; }
+
+<div class="container mt-5">
+    <h1 class="h3 mb-3">Macierz rola&ndash;prawo</h1>
+    <p class="text-muted">Szablon podpowiadający, jakie prawa nadać kontu z daną rolą. Sam nie daje dostępu: prawo działa dopiero po nadaniu go kontu w konkretnej spółce. Przydziały produkcyjne wymagają uzgodnienia z właścicielem procesu.</p>
+    <table class="table table-bordered table-sm">
+        <thead>
+            <tr><th>Prawo</th>@foreach (var role in Model.Roles) { <th>@role</th> }</tr>
+        </thead>
+        <tbody>
+        @foreach (var r in OperationRights.All)
+        {
+            <tr>
+                <td><code>@r.Code</code><br /><small>@r.Name</small></td>
+                @foreach (var role in Model.Roles)
+                {
+                    <td>
+                        <form asp-action="@(Model.Cells.Contains((role, r.Code)) ? "MatrixRemove" : "MatrixAdd")" method="post">
+                            <input type="hidden" name="role" value="@role" />
+                            <input type="hidden" name="right" value="@r.Code" />
+                            <button type="submit" class="btn btn-sm @(Model.Cells.Contains((role, r.Code)) ? "btn-success" : "btn-outline-secondary")">@(Model.Cells.Contains((role, r.Code)) ? "tak" : "nie")</button>
+                        </form>
+                    </td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

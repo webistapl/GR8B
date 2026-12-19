@@ -1,0 +1,23 @@
+@model Gr8B.ViewModels.OperationRightsIndexVM
+@{ ViewData["Title"] = "Prawa operacji"; }
+
+<div class="container mt-5">
+    <h1 class="h3 mb-3">Prawa operacji: @Model.Company.DataAreaId &mdash; @Model.Company.CompanyName</h1>
+    <p class="text-muted">Prawo przysługuje wyłącznie aktywnemu członkowi tej spółki i tylko w niej. Rola Admin nie nadaje praw operacji.</p>
+    <table class="table table-striped">
+        <thead><tr><th>Konto</th><th>Aktywne prawa</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var m in Model.Members)
+        {
+            <tr>
+                <td>@m.UserName</td>
+                <td>@m.ActiveRights</td>
+                <td><a asp-action="Member" asp-route-id="@Model.Company.RecId" asp-route-userId="@m.UserId" class="btn btn-sm btn-outline-primary">Prawa</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <a asp-action="History" asp-route-id="@Model.Company.RecId" class="btn btn-link">Historia zmian</a>
+    <a asp-action="Matrix" class="btn btn-link">Macierz rola&ndash;prawo</a>
+    <a asp-controller="Companies" asp-action="Index" class="btn btn-link">Wróć do spółek</a>
+</div>

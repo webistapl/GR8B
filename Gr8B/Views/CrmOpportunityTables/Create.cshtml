@@ -1,0 +1,19 @@
+@model Gr8B.ViewModels.OpportunityFormVM
+
+@{
+    ViewData["Title"] = "Nowa szansa";
+}
+
+<h1>Nowa szansa</h1>
+<hr />
+<div class="row">
+    <div class="col-md-5">
+        <form asp-action="Create">
+            <partial name="_Form" model="Model" />
+        </form>
+    </div>
+</div>
+<div><a asp-action="Index">Wróć do listy</a></div>
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

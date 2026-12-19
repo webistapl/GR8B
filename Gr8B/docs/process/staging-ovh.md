@@ -37,7 +37,7 @@ docker compose -p gr8b-staging -f deploy/staging/compose.yml exec -T db psql -X 
 docker compose -p gr8b-staging -f deploy/staging/compose.yml up -d --wait
 ```
 
-Rolę aplikacji tworzy inicjalizacja **nowego** wolumenu. Rola może wykonywać operacje na danych, a DDL i historia migracji pozostają po stronie kontrolowanego etapu operatora. Aplikacja nie uruchamia migracji. Endpoint gotowości sprawdza dostęp do podstawowych tabel obu schematów. Operator potwierdza pełną wersję migracji przed startem.
+Rolę aplikacji tworzy inicjalizacja **nowego** wolumenu. Rola może wykonywać operacje na danych, a DDL i historia migracji pozostają po stronie kontrolowanego etapu operatora. Aplikacja nie uruchamia migracji. Endpoint `/health/ready` zwraca 200 dopiero wtedy, gdy historia migracji w schematach `auth` i `erp` jest dokładnie zgodna z migracjami wbudowanymi w obraz, a rola aplikacji ma dostęp do podstawowych tabel obu schematów. Brak migracji obrazu w bazie (stara lub częściowo zaktualizowana baza) oraz migracja nieznana obrazowi (baza nowsza niż obraz, np. po powrocie do starszego obrazu) dają odpowiedź 503. Kontrola tylko odczytuje historię, bez DDL. Kontener aplikacji nie przechodzi wtedy w stan healthy, więc Compose nie uruchamia proxy. Przyczyna jest w logu aplikacji. Naprawa polega na zastosowaniu skryptów z tego samego SHA co obraz albo na powrocie do obrazu zgodnego ze schematem.
 
 Pierwszego administratora twórz jawną komendą z [instrukcji PostgreSQL](postgresql.md). W Compose użyj `run --rm -e Bootstrap__Enabled -e Bootstrap__AdminUserName -e Bootstrap__AdminEmail -e Bootstrap__AdminPassword app --bootstrap-admin`. Eksportuj te zmienne tylko na czas komendy, bez wartości w argumentach i bez ich zapisywania w stałej konfiguracji. Dane dwóch demonstracyjnych spółek można dodać jawnie przez `tools/dev-seed-companies.sql`.
 
@@ -70,3 +70,12 @@ Przed poleceniem `pg_restore --clean` potwierdź, że cel to świeża jednorazow
 - PostgreSQL nie miał opublikowanego portu. Rola aplikacji nie miała uprawnień superuser, tworzenia baz, ról ani obiektów w schemacie ERP; nie mogła zmieniać historii migracji.
 - Odtworzenie kontenerów zachowało dane oraz sumę kontrolną pliku kluczy. Drugi projekt odtworzył tę samą kopię bazy i kluczy, jedną migrację auth, dziewięć ERP, jedno konto testowe i spółki DEV1 oraz DEV2.
 - Od początku lokalnego dumpa do zaliczonej próby HTTP w drugim projekcie minęło 18 sekund. Pomiar dotyczy małej bazy syntetycznej na tym samym hoście. Nie stanowi RTO dla OVH ani dowodu kopii poza VPS. Alerty operacyjne pozostają do sprawdzenia w środowisku docelowym.
+
+### Próba gotowości ze starą bazą
+
+19 grudnia 2026, macOS Apple Silicon, obraz zbudowany lokalnie z gałęzi po dołączeniu aktualnego mastera (1 migracja auth, 31 ERP). Jednorazowy projekt Compose, dane syntetyczne.
+
+- Baza po skryptach auth i ERP bez ostatniej migracji: `/health/ready` zwracało 503, kontener aplikacji pozostawał w stanie `starting`, a proxy nie wystartowało. Log aplikacji wskazywał brakującą migrację.
+- Po wykonaniu przez operatora brakującego skryptu ERP: 200, wszystkie usługi healthy, przez proxy 401 bez autoryzacji i 200 z autoryzacją.
+- Wpis w historii ERP nieznany obrazowi: 503 z odpowiednim komunikatem w logu, a po jego usunięciu ponownie 200.
+- Rola `gr8b_runtime` nie mogła zmienić historii migracji (`permission denied`).
