@@ -13,6 +13,12 @@ public static class QuotationStatusCodes
 
     /// <summary>Wydana / Sent: istnieje niezmienna wersja przeznaczona do przekazania klientowi.</summary>
     public const string Released = "WYD";
+
+    /// <summary>Potwierdzona / Confirmed: wersja została przekonwertowana do zamówienia; treść i wersje są tylko do odczytu.</summary>
+    public const string Confirmed = "POT";
+
+    /// <summary>Utracona / Lost: klient nie przyjął oferty; bez konwersji i nowych wersji, tylko historia i kopia do nowej oferty.</summary>
+    public const string Lost = "UTR";
 }
 
 public sealed record QuotationActor(long EmployeeId, string Account);
@@ -36,6 +42,8 @@ public sealed class SalesQuotationReleaseService
     public const string ActionRelease = "Release";
     public const string ActionNewRevision = "NewRevision";
     public const string ActionHandover = "Handover";
+    public const string ActionConvert = "Convert";
+    public const string ActionMarkLost = "MarkLost";
 
     private readonly AppDbContext _db;
     private readonly IFinanceProfileGate _gate;
@@ -201,6 +209,59 @@ public sealed class SalesQuotationReleaseService
             _db.SalesQuotationStatusChanges.Add(Log(quotation, ActionNewRevision, last.Value, released, draft, reason, actor, now));
             _db.Entry(quotation).Property(q => q.Version).OriginalValue = version;
             quotation.SalesQuotationStatus = draft;
+            quotation.ModifiedBy = actor.EmployeeId;
+            quotation.ModifiedDateTime = now;
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new(QuotationOutcome.Done, null, Array.Empty<string>());
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            _db.ChangeTracker.Clear();
+            return Fail(QuotationOutcome.Conflict, "Oferta została zmieniona przez inną osobę. Odśwież stronę.");
+        }
+    }
+
+    /// <summary>
+    /// US-012: „Oznacz utratę” wydanej oferty bez zamówienia. Wymaga powodu; stan UTR wyklucza konwersję i nowe wersje,
+    /// a wydane wersje i dziennik pozostają bez zmian. Dalsza sprzedaż wymaga kopii do nowej oferty.
+    /// </summary>
+    public async Task<QuotationActionResult> MarkLostAsync(string dataAreaId, long quotationId, uint version, string? reason, QuotationActor actor, CancellationToken ct = default)
+    {
+        var (_, released, statusError) = await StatusesAsync(ct);
+        if (statusError != null)
+            return Fail(QuotationOutcome.Invalid, statusError);
+        var lost = await _db.SalesQuotationStatuses.AsNoTracking().Where(s => s.IsActive && s.StatusCode == QuotationStatusCodes.Lost)
+            .Select(s => s.RecId).Take(2).ToListAsync(ct);
+        if (lost.Count != 1)
+            return Fail(QuotationOutcome.Invalid, $"Słownik statusów ofert wymaga dokładnie jednego aktywnego stanu {QuotationStatusCodes.Lost}.");
+        var trimmed = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return Fail(QuotationOutcome.Invalid, "Podaj powód utraty oferty.");
+        if (trimmed.Length > 500)
+            return Fail(QuotationOutcome.Invalid, "Powód może mieć najwyżej 500 znaków.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var quotation = await _db.SalesQuotationTables.InCompany(dataAreaId).SingleOrDefaultAsync(q => q.RecId == quotationId, ct);
+            if (quotation == null)
+                return await RollbackAsync(tx, Fail(QuotationOutcome.NotFound, "Oferta nie istnieje w tej spółce."));
+            await LockAsync(quotationId, ct);
+            await _db.Entry(quotation).ReloadAsync(ct);
+            if (quotation.SalesQuotationStatus != released || quotation.SalesOrderId != null)
+                return await RollbackAsync(tx, Fail(QuotationOutcome.Conflict, "Utratę można oznaczyć tylko dla wydanej oferty bez zamówienia."));
+            if (quotation.Version != version)
+                return await RollbackAsync(tx, Fail(QuotationOutcome.Conflict, "Oferta została zmieniona po otwarciu strony. Odśwież ją."));
+            var last = await _db.SalesQuotationVersions.AsNoTracking().Where(v => v.QuotationRecId == quotationId).MaxAsync(v => (int?)v.VersionNo, ct);
+            if (last == null)
+                return await RollbackAsync(tx, Fail(QuotationOutcome.Invalid, "Stan oferty jest niespójny z dziennikiem wersji."));
+
+            var now = DateTime.UtcNow;
+            _db.SalesQuotationStatusChanges.Add(Log(quotation, ActionMarkLost, last.Value, released, lost[0], trimmed, actor, now));
+            _db.Entry(quotation).Property(q => q.Version).OriginalValue = version;
+            quotation.SalesQuotationStatus = lost[0];
             quotation.ModifiedBy = actor.EmployeeId;
             quotation.ModifiedDateTime = now;
             await _db.SaveChangesAsync(ct);

@@ -88,10 +88,13 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
     public async Task<OpportunityResult> UpdateAsync(long id, uint version, OpportunityInput input, CancellationToken ct = default)
     {
         var company = await _company.CodeAsync(ct);
-        var opportunity = await Own(company).FirstOrDefaultAsync(o => o.RecId == id, ct);
-        if (opportunity == null) return NotFound();
-        if (!opportunity.IsOpen) return ClosedFailure();
+        if (!await Own(company).AnyAsync(o => o.RecId == id, ct)) return NotFound();
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        // Review P1: zmiana klienta sprawdza oferty szansy pod blokadą jej wiersza, wspólną z powiązaniem oferty.
+        await OpportunityLocks.LockAsync(_db, company, id, ct);
+        var opportunity = await Own(company).SingleAsync(o => o.RecId == id, ct);
+        if (!opportunity.IsOpen) return ClosedFailure();
         var errors = await ValidateAsync(company, input, opportunity, ct);
         if (errors.Count > 0) return OpportunityResult.Invalid(errors);
 
@@ -99,7 +102,7 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         Apply(opportunity, input);
         opportunity.ModifiedDateTime = DateTime.UtcNow;
         opportunity.ModifiedBy = employee;
-        return await SaveAsync(opportunity.RecId, ct);
+        return await SaveAsync(opportunity.RecId, ct, tx);
     }
 
     public async Task<OpportunityResult> ChangeStageAsync(long id, uint version, long toStageId, CancellationToken ct = default)
@@ -141,10 +144,13 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         if (errors.Count > 0) return OpportunityResult.Invalid(errors);
 
         var company = await _company.CodeAsync(ct);
-        var opportunity = await Own(company).FirstOrDefaultAsync(o => o.RecId == id, ct);
-        if (opportunity == null) return NotFound();
-        if (!opportunity.IsOpen) return ClosedFailure();
+        if (!await Own(company).AnyAsync(o => o.RecId == id, ct)) return NotFound();
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        // Review P1: zamknięcie i powiązanie nowej oferty serializują się na wierszu szansy.
+        await OpportunityLocks.LockAsync(_db, company, id, ct);
+        var opportunity = await Own(company).SingleAsync(o => o.RecId == id, ct);
+        if (!opportunity.IsOpen) return ClosedFailure();
 
         _db.Entry(opportunity).Property(o => o.Version).OriginalValue = version;
         opportunity.Outcome = outcome;
@@ -153,7 +159,7 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         opportunity.ClosedBy = employee;
         opportunity.ModifiedDateTime = DateTime.UtcNow;
         opportunity.ModifiedBy = employee;
-        return await SaveAsync(opportunity.RecId, ct);
+        return await SaveAsync(opportunity.RecId, ct, tx);
     }
 
     private IQueryable<CrmOpportunityTable> Own(string company) => _db.CrmOpportunityTables.InCompany(company);
@@ -167,17 +173,24 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
     private static OpportunityResult ClosedFailure()
         => OpportunityResult.Fail(OpportunityFailure.Closed, string.Empty, "Szansa jest zamknięta i nie można jej zmieniać.");
 
-    private async Task<OpportunityResult> SaveAsync(long id, CancellationToken ct)
+    private async Task<OpportunityResult> SaveAsync(long id, CancellationToken ct, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx = null)
     {
         try
         {
             await _db.SaveChangesAsync(ct);
+            if (tx != null) await tx.CommitAsync(ct);
             return OpportunityResult.Ok(id);
         }
         catch (DbUpdateConcurrencyException)
         {
             _db.ChangeTracker.Clear();
             return OpportunityResult.Fail(OpportunityFailure.Conflict, string.Empty, ConflictMessage);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { ConstraintName: "FK_SalesQuotationTable_OpportunityCustomer" })
+        {
+            // Oferta szansy zapisana z pominięciem blokady: baza nie pozwala zmienić klienta szansy.
+            _db.ChangeTracker.Clear();
+            return OpportunityResult.Fail(OpportunityFailure.Invalid, nameof(OpportunityInput.CustId), "Szansa ma oferty, więc nie można zmienić jej klienta.");
         }
     }
 
@@ -205,6 +218,10 @@ public sealed class CrmOpportunityService : ICrmOpportunityService
         var customerOk = input.CustId > 0 && await _db.CustTables.InCompany(company)
             .AnyAsync(c => c.RecId == input.CustId && (c.IsActive || (existing != null && existing.CustId == c.RecId)), ct);
         if (!customerOk) errors[nameof(OpportunityInput.CustId)] = "Wybierz klienta lub potencjalnego klienta bieżącej spółki.";
+        // TSK-017: oferty szansy dotyczą jej klienta, więc klienta szansy z ofertami nie można zmienić.
+        else if (existing != null && existing.CustId != input.CustId
+            && await _db.SalesQuotationTables.InCompany(company).AnyAsync(q => q.OpportunityId == existing.RecId, ct))
+            errors[nameof(OpportunityInput.CustId)] = "Szansa ma oferty, więc nie można zmienić jej klienta.";
 
         if (input.ContactPersonRecId != null)
         {
