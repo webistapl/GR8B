@@ -51,11 +51,11 @@ public partial class PostgreSqlProductionTests
     }
 
     private static async Task<ProductionResult> Create(Prod p, decimal qty = 2m, long? source = null, long? template = null, Guid? key = null, string company = "DEV1",
-        long? project = null, TemplateOperationInput[]? ops = null, TemplateComponentInput[]? comps = null, long? item = null, DateOnly? end = null)
+        long? project = null, TemplateOperationInput[]? ops = null, TemplateComponentInput[]? comps = null, long? item = null, DateOnly? end = null, string account = "planista")
     {
         await using var app = p.S.C.Db.NewApp();
         return await new ProductionService(app, new NumberSequenceService(app)).CreateAsync(new CreateProductionCommand(company, key ?? Guid.NewGuid(), project ?? p.S.Project, item ?? p.S.C.Item, qty, source, template,
-            Today, end ?? Today.AddDays(7), p.S.C.Employee, ops ?? Array.Empty<TemplateOperationInput>(), comps ?? Array.Empty<TemplateComponentInput>(), p.S.C.Employee, "planista"));
+            Today, end ?? Today.AddDays(7), p.S.C.Employee, ops ?? Array.Empty<TemplateOperationInput>(), comps ?? Array.Empty<TemplateComponentInput>(), p.S.C.Employee, account));
     }
 
     private static async Task<uint> VersionOf(Prod p, long id)
@@ -186,7 +186,11 @@ public partial class PostgreSqlProductionTests
         var key = Guid.NewGuid();
         var manual = await Create(p, key: key, ops: Ops, comps: new[] { new TemplateComponentInput(p.Comp1, 4m) });
         Assert.True(manual.Success, string.Join(";", manual.Errors));
-        Assert.Equal(WorkOrderOutcome.Repeated, (await Create(p, key: key, ops: Ops)).Outcome);
+        var components = new[] { new TemplateComponentInput(p.Comp1, 4m) };
+        Assert.Equal(WorkOrderOutcome.Repeated, (await Create(p, key: key, ops: Ops, comps: components)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Create(p, key: key, ops: Ops)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Create(p, key: key, ops: Ops, comps: components, qty: 9m)).Outcome);
+        Assert.Equal(WorkOrderOutcome.Conflict, (await Create(p, key: key, ops: Ops, comps: components, account: "inny-planista")).Outcome);
         Assert.Equal(1, await r.ProductionOrders.CountAsync());
     }
 
@@ -304,6 +308,35 @@ public partial class PostgreSqlProductionTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/ProductionOrders/Create?company=DEV1")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/Plan", await Act())).StatusCode);
         await Grant(OperationRights.ProductionPlan);
+        var form = new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token, ["RequestKey"] = Guid.NewGuid().ToString(),
+            ["ProjectId"] = p.S.Project.ToString(), ["ItemId"] = c.Item.ToString(), ["Qty"] = "2",
+            ["PlannedStart"] = Today.ToString("yyyy-MM-dd"), ["PlannedEnd"] = Today.AddDays(1).ToString("yyyy-MM-dd"),
+            ["ResponsibleEmployeeId"] = c.Employee.ToString(),
+            ["Operations[0].OperationNo"] = "10", ["Operations[0].Name"] = "Plan", ["Operations[0].PlannedHours"] = "1"
+        };
+        var created = await Post("/ProductionOrders/Create", form);
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        Assert.Equal(created.Headers.Location, (await Post("/ProductionOrders/Create", form)).Headers.Location);
+        form["Qty"] = "9";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post("/ProductionOrders/Create", form)).StatusCode);
+
+        var otherEmployee = await db.AddEmployeeAsync();
+        string otherUser;
+        await using (var read = db.NewApp())
+            otherUser = (await read.Employees.SingleAsync(e => e.RecId == otherEmployee)).Email!.Split('@')[0];
+        var otherAccount = await factory.SeedUserAsync(otherUser, Pwd, "Produkcja");
+        await factory.SetMembershipAsync(otherAccount, dev1, true);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Equal(RightChangeResult.Changed, await scope.ServiceProvider.GetRequiredService<IOperationRightService>()
+                .GrantAsync(dev1, otherAccount, OperationRights.ProductionPlan, "adm", null));
+        var otherClient = NewClient(factory);
+        Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(otherClient, otherUser, Pwd)).StatusCode);
+        form["Qty"] = "2";
+        form["__RequestVerificationToken"] = FormToken(await otherClient.GetStringAsync("/Company/Select"));
+        Assert.Equal(HttpStatusCode.Conflict, (await otherClient.PostAsync("/ProductionOrders/Create?company=DEV1", new FormUrlEncodedContent(form))).StatusCode);
+
         Assert.Equal(HttpStatusCode.Redirect, (await Post("/ProductionOrders/Plan", await Act())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post("/ProductionOrders/Release", await Act())).StatusCode);   // zwolnienie to osobne prawo
         await Grant(OperationRights.ProductionRelease);

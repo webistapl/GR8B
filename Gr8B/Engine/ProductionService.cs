@@ -145,8 +145,16 @@ public sealed class ProductionService : IProductionService
 
     public async Task<ProductionResult> CreateAsync(CreateProductionCommand cmd, CancellationToken ct = default)
     {
-        var again = await _db.ProductionOrders.AsNoTracking().InCompany(cmd.DataAreaId).FirstOrDefaultAsync(o => o.RequestKey == cmd.RequestKey, ct);
-        if (again != null) return new(WorkOrderOutcome.Repeated, again.RecId, again.OrderNo, Array.Empty<string>());
+        if (cmd.RequestKey == Guid.Empty)
+            return Fail(WorkOrderOutcome.Invalid, "Brak klucza operacji.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        // Ustal wynik dla klucza przed walidacją i pobraniem numeru, także przy równoległych ponowieniach.
+        var requestLock = $"ProductionOrder/Create/{cmd.DataAreaId}/{cmd.RequestKey:D}";
+        await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({requestLock}, 0))", ct);
+        var again = await FindCreatedAsync(cmd, ct);
+        if (again != null)
+            return CheckRepeat(again, cmd);
 
         var errors = new List<string>();
         var project = await _db.ProjTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(p => p.RecId == cmd.ProjectId).Select(p => new { p.IsActive }).FirstOrDefaultAsync(ct);
@@ -197,7 +205,6 @@ public sealed class ProductionService : IProductionService
         }
         if (errors.Count > 0) return new(WorkOrderOutcome.Invalid, null, null, errors.Distinct().ToList());
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
         try
         {
             if (cmd.SalesOrderLineId != null)
@@ -241,10 +248,36 @@ public sealed class ProductionService : IProductionService
         {
             await tx.RollbackAsync(CancellationToken.None);
             _db.ChangeTracker.Clear();
-            var winner = await _db.ProductionOrders.AsNoTracking().InCompany(cmd.DataAreaId).FirstOrDefaultAsync(o => o.RequestKey == cmd.RequestKey, ct);
-            return winner != null ? new(WorkOrderOutcome.Repeated, winner.RecId, winner.OrderNo, Array.Empty<string>())
+            var winner = await FindCreatedAsync(cmd, ct);
+            return winner != null ? CheckRepeat(winner, cmd)
                 : Fail(WorkOrderOutcome.Conflict, "Zlecenie zostało zapisane równolegle. Ponów operację.");
         }
+    }
+
+    private Task<ProductionOrder?> FindCreatedAsync(CreateProductionCommand cmd, CancellationToken ct)
+        => _db.ProductionOrders.AsNoTracking().InCompany(cmd.DataAreaId)
+            .Include(o => o.Operations).Include(o => o.Components)
+            .FirstOrDefaultAsync(o => o.RequestKey == cmd.RequestKey, ct);
+
+    private static ProductionResult CheckRepeat(ProductionOrder order, CreateProductionCommand cmd)
+    {
+        var sameHeader = order.ProjectRecId == cmd.ProjectId && order.ItemId == cmd.ItemId && order.Qty == cmd.Qty
+            && order.SalesOrderLineRecId == cmd.SalesOrderLineId && order.TemplateRecId == cmd.TemplateId
+            && order.PlannedStart == cmd.PlannedStart && order.PlannedEnd == cmd.PlannedEnd
+            && order.ResponsibleEmployeeId == cmd.ResponsibleEmployeeId
+            && order.CreatedByEmployeeId == cmd.EmployeeId && order.CreatedByAccount == cmd.Account;
+
+        // Plan jest nieedytowalną kopią. Dla wzorca wejściem jest jego identyfikator, a nie wygenerowane pozycje.
+        var samePlan = cmd.TemplateId.HasValue
+            ? cmd.ManualOperations.Count == 0 && cmd.ManualComponents.Count == 0
+            : order.Operations.OrderBy(o => o.OperationNo).Select(o => (o.OperationNo, o.Name, o.PlannedHours))
+                .SequenceEqual(cmd.ManualOperations.OrderBy(o => o.OperationNo).Select(o => (o.OperationNo, o.Name?.Trim(), o.PlannedHours)))
+                && order.Components.OrderBy(c => c.LineNo).Select(c => (c.ItemId, c.QtyRequired))
+                    .SequenceEqual(cmd.ManualComponents.Select(c => (c.ItemId, c.Qty)));
+
+        return sameHeader && samePlan
+            ? new(WorkOrderOutcome.Repeated, order.RecId, order.OrderNo, Array.Empty<string>())
+            : Fail(WorkOrderOutcome.Conflict, "Ten formularz został już zapisany z innymi danymi lub przez inną osobę.");
     }
 
     private async Task<List<string>> ValidateSourceAsync(CreateProductionCommand cmd, CancellationToken ct)
