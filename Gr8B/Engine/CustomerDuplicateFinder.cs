@@ -118,7 +118,7 @@ public static partial class CustomerDuplicateFinder
             while (true)
             {
                 var page = await Own().Where(c => c.RecId > after && (Regex.IsMatch(c.CustName, probe, RegexOptions.IgnoreCase)
-                    || Regex.IsMatch(c.CustName, @"[^\x00-\x7F]")))
+                    || Regex.IsMatch(c.CustName, "[^ -~]")))
                     .OrderBy(c => c.RecId).Take(CandidatePage)
                     .Select(c => new { c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive }).ToListAsync(ct);
                 foreach (var c in page) Check(c.RecId, c.CustAlias, c.CustName, c.Nip, c.IsActive);
