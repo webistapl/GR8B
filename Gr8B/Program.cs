@@ -51,6 +51,7 @@ builder.Services.AddSingleton<Gr8B.Engine.IFinanceProfileGate, Gr8B.Engine.Confi
 builder.Services.AddScoped<Gr8B.Engine.ISalesOrderConfirmationService, Gr8B.Engine.SalesOrderConfirmationService>();
 builder.Services.AddScoped<Gr8B.Engine.SalesQuotationReleaseService>();
 builder.Services.AddScoped<Gr8B.Engine.SalesQuotationConversionService>();
+builder.Services.AddScoped<Gr8B.Engine.SalesQuotationCopyService>();
 builder.Services.AddScoped<Gr8B.Engine.IOrderExecutionReader, Gr8B.Engine.FulfillmentExecutionReader>();
 builder.Services.AddScoped<Gr8B.Engine.ISalesFulfillmentService, Gr8B.Engine.SalesFulfillmentService>();
 builder.Services.AddSingleton<Gr8B.Engine.IFulfillmentAllocationReader, Gr8B.Engine.NoAllocationReader>();

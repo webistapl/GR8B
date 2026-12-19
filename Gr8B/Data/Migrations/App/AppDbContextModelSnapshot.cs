@@ -5748,7 +5748,7 @@ namespace Gr8B.Data.Migrations.App
 
                     b.ToTable("SalesQuotationStatusChange", "erp", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover','Convert')");
+                            t.HasCheckConstraint("CK_SalesQuotationStatusChange_Action", "\"Action\" IN ('Release','NewRevision','Handover','Convert','MarkLost')");
 
                             t.HasCheckConstraint("CK_SalesQuotationStatusChange_Version", "\"VersionNo\" >= 1");
                         });
@@ -5761,6 +5761,9 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnType("bigint");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<long?>("CopiedFromQuotationRecId")
+                        .HasColumnType("bigint");
 
                     b.Property<long?>("CreatedBy")
                         .HasColumnType("bigint");
@@ -5848,6 +5851,8 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex("DataAreaId", "CustId");
 
                     b.HasIndex("DataAreaId", "ProjectId");
+
+                    b.HasIndex(new[] { "DataAreaId", "CopiedFromQuotationRecId" }, "IX_SalesQuotationTable_CopiedFrom");
 
                     b.ToTable("SalesQuotationTable", "erp");
                 });
@@ -8262,6 +8267,13 @@ namespace Gr8B.Data.Migrations.App
                         .HasForeignKey("SalesQuotationStatus")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationTable_SalesQuotationStatus");
+
+                    b.HasOne("Gr8B.Models.SalesQuotationTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "CopiedFromQuotationRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesQuotationTable_CopiedFrom");
 
                     b.HasOne("Gr8B.Models.CustTable", "Cust")
                         .WithMany("SalesQuotationTables")
