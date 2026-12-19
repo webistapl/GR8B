@@ -1,0 +1,11 @@
+**
+!global.json
+!Gr8B/
+!Gr8B/**
+Gr8B/bin/
+Gr8B/obj/
+Gr8B/.config/
+Gr8B/Migrations/
+Gr8B/docs/
+Gr8B/**/.env
+Gr8B/appsettings.*.local.json
