@@ -59,6 +59,13 @@ namespace Gr8B.ViewModels
         /// <summary>Komunikaty o brakujących słownikach (nowa spółka/baza); formularz nie podstawia domyślnego RecId.</summary>
         public List<string> DictionaryWarnings { get; set; } = new();
 
+        /// <summary>Podobne kartoteki tej spółki (TSK-015): ostrzeżenie z wyborem istniejącej kartoteki zamiast cichego duplikatu.</summary>
+        [ValidateNever]
+        public List<Gr8B.Engine.CustomerDuplicate> Duplicates { get; set; } = new();
+
+        /// <summary>Jawne potwierdzenie zapisu mimo wskazanych podobnych kartotek.</summary>
+        public bool ConfirmDuplicate { get; set; }
+
         public virtual ICollection<SalesContact> SalesContacts { get; set; } = new List<SalesContact>();
 
         public virtual ICollection<SalesInteraction> SalesInteractions { get; set; } = new List<SalesInteraction>();
