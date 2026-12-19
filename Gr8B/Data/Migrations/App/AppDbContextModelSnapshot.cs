@@ -4121,6 +4121,19 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long?>("ParentProjId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("PhaseBeforeHold")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("PhaseCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("CREATED");
+
                     b.Property<long?>("PhaseId")
                         .HasColumnType("bigint");
 
@@ -4201,6 +4214,10 @@ namespace Gr8B.Data.Migrations.App
                     b.ToTable("ProjTable", "erp", t =>
                         {
                             t.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach");
+
+                            t.HasCheckConstraint("CK_ProjTable_PhaseBeforeHold", "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IS NOT NULL AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ProjTable_PhaseCode", "\"PhaseCode\" IN ('CREATED','IN_PROGRESS','EXECUTED','CLOSED','ON_HOLD','CANCELLED')");
                         });
                 });
 
@@ -4380,6 +4397,74 @@ namespace Gr8B.Data.Migrations.App
                         .HasName("PK__ProjectP__360414DFE2AAF2EF");
 
                     b.ToTable("ProjectPhase", "erp");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProjectPhaseChange", b =>
+                {
+                    b.Property<long>("RecId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("RecId"));
+
+                    b.Property<string>("ChangedByAccount")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<DateTime>("ChangedDateTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("FromPhase")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsException")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("OpenIssues")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<long>("ProjectRecId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToPhase")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "ProjectRecId");
+
+                    b.HasIndex(new[] { "ProjectRecId", "RequestKey" }, "UQ_ProjectPhaseChange_Project_RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("ProjectPhaseChange", "erp", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProjectPhaseChange_Exception", "NOT \"IsException\" OR (\"ToPhase\" = 'CLOSED' AND \"Reason\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ProjectPhaseChange_FromPhase", "\"FromPhase\" IN ('CREATED','IN_PROGRESS','EXECUTED','CLOSED','ON_HOLD','CANCELLED')");
+
+                            t.HasCheckConstraint("CK_ProjectPhaseChange_ToPhase", "\"ToPhase\" IN ('CREATED','IN_PROGRESS','EXECUTED','CLOSED','ON_HOLD','CANCELLED')");
+                        });
                 });
 
             modelBuilder.Entity("Gr8B.Models.ProjectPrioryty", b =>
@@ -9220,6 +9305,17 @@ namespace Gr8B.Data.Migrations.App
                     b.Navigation("DocumentTypeNavigation");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Gr8B.Models.ProjectPhaseChange", b =>
+                {
+                    b.HasOne("Gr8B.Models.ProjTable", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId", "ProjectRecId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProjectPhaseChange_Project");
                 });
 
             modelBuilder.Entity("Gr8B.Models.ProjectTagLink", b =>

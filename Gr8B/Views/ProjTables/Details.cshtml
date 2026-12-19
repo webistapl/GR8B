@@ -46,6 +46,10 @@
                 <div class="form-control-plaintext">@Model.Project.ManagerName</div>
             </div>
 
+            <div class="col-md-6 mb-3" id="project-phase">
+                <label class="text-muted">Faza</label>
+                <div class="form-control-plaintext"><span class="badge badge-info" data-phase="@Model.PhaseCode">@Gr8B.Engine.ProjectPhaseCodes.NameOf(Model.PhaseCode)</span></div>
+            </div>
             <div class="col-md-6 mb-3">
                 <label class="text-muted">Status</label>
                 <div class="form-control-plaintext">@Model.Project.ProjStatusNavigation?.Name ?? "-"</div>
@@ -88,6 +92,39 @@
         }
     </div>
 </div>
+
+@if (Model.PhaseErrors.Any())
+{
+    <div class="alert alert-danger" id="phase-errors">
+        @foreach (var e in Model.PhaseErrors) { <div>@e</div> }
+    </div>
+}
+
+@if (Model.AllowedPhases.Any())
+{
+    <div class="card shadow-sm mb-4" id="project-phase-change">
+        <div class="card-header bg-light font-weight-bold">
+            <i class="fas fa-random text-secondary"></i> Zmień fazę
+        </div>
+        <div class="card-body">
+            <form asp-action="ChangePhase" asp-route-id="@Model.Project.RecId" method="post" class="form-inline flex-wrap">
+                <input type="hidden" name="expectedPhase" value="@Model.PhaseCode" />
+                <input type="hidden" name="expectedVersion" value="@Model.ProjectVersion" />
+                <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+                <label class="mr-2" for="targetPhase">Nowa faza</label>
+                <select name="targetPhase" id="targetPhase" class="form-control mr-2 mb-2">
+                    @foreach (var p in Model.AllowedPhases)
+                    {
+                        <option value="@p">@Gr8B.Engine.ProjectPhaseCodes.NameOf(p)</option>
+                    }
+                </select>
+                <input type="text" name="reason" maxlength="500" class="form-control mr-2 mb-2" style="min-width:24rem" placeholder="Powód (wymagany przy anulowaniu i zamknięciu z wyjątkiem)" />
+                <button type="submit" class="btn btn-primary mb-2">Zmień fazę</button>
+            </form>
+            <small class="text-muted">Faza nie zmienia statusów dokumentów. Zamknięcie i anulowanie sprawdzają otwarte części projektu.</small>
+        </div>
+    </div>
+}
 
 @if (Model.Measures != null)
 {
@@ -229,6 +266,29 @@
             </div>
 
             <div class="tab-pane fade" id="history" role="tabpanel">
+                <h6 class="text-muted">Zmiany fazy</h6>
+                @if (Model.PhaseHistory.Any())
+                {
+                    <table class="table table-sm mb-3" id="phase-history">
+                        <thead><tr><th>Data</th><th>Z fazy</th><th>Do fazy</th><th>Powód</th><th>Kto</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in Model.PhaseHistory)
+                            {
+                                <tr>
+                                    <td>@h.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>@h.From</td>
+                                    <td>@h.To @if (h.IsException) { <span class="badge badge-warning ml-1">wyjątek</span> }</td>
+                                    <td>@h.Reason @if (h.OpenIssues != null) { <div><small class="text-muted" style="white-space:pre-line">@h.OpenIssues</small></div> }</td>
+                                    <td>@h.By</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <div class="text-muted mb-3">Brak zmian fazy.</div>
+                }
                 <dl class="row mb-0">
                     <dt class="col-sm-3">Utworzono</dt>
                     <dd class="col-sm-9">@Model.Project.CreatedDate.ToString("yyyy-MM-dd HH:mm") @Model.Project.CreatedBy</dd>

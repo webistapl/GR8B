@@ -58,6 +58,8 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
     public virtual DbSet<SalesFulfillmentReversal> SalesFulfillmentReversals { get; set; }
     public virtual DbSet<SettlementDraft> SettlementDrafts { get; set; }
 
+    public virtual DbSet<ProjectPhaseChange> ProjectPhaseChanges { get; set; }
+
     public virtual DbSet<SettlementDraftLine> SettlementDraftLines { get; set; }
 
     public virtual DbSet<WorkOrder> WorkOrders { get; set; }

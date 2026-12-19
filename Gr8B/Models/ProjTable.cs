@@ -63,6 +63,12 @@ public partial class ProjTable
 
     public long? PhaseId { get; set; }
 
+    /// <summary>Faza procesu projektu (stabilny kod z <see cref="Gr8B.Engine.ProjectPhaseCodes"/>); zmieniana wyłącznie operacją zmiany fazy.</summary>
+    public string PhaseCode { get; set; } = Gr8B.Engine.ProjectPhaseCodes.Created;
+
+    /// <summary>Faza sprzed wstrzymania; wznowienie wraca do niej. Puste poza fazą wstrzymania.</summary>
+    public string? PhaseBeforeHold { get; set; }
+
     /// <summary>
     /// Identyfikator poziomu ryzyka projektu - powiązany z tabelą RiskLevel
     /// </summary>

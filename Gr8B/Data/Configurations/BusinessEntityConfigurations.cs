@@ -1478,7 +1478,16 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
     {
         entity.HasKey(e => e.RecId);
 
-        entity.ToTable("ProjTable", tb => tb.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach"));
+        entity.ToTable("ProjTable", tb =>
+        {
+            tb.HasComment("Tabela główna projektów - zawiera wszystkie podstawowe informacje o projektach");
+            // Fazy projektu mają stabilne kody (TSK-029); faza sprzed wstrzymania istnieje tylko we wstrzymaniu.
+            tb.HasCheckConstraint("CK_ProjTable_PhaseCode", "\"PhaseCode\" IN ('CREATED','IN_PROGRESS','EXECUTED','CLOSED','ON_HOLD','CANCELLED')");
+            tb.HasCheckConstraint("CK_ProjTable_PhaseBeforeHold",
+                "(\"PhaseCode\" = 'ON_HOLD' AND \"PhaseBeforeHold\" IS NOT NULL AND \"PhaseBeforeHold\" IN ('CREATED','IN_PROGRESS','EXECUTED')) OR (\"PhaseCode\" <> 'ON_HOLD' AND \"PhaseBeforeHold\" IS NULL)");
+        });
+        entity.Property(e => e.PhaseCode).HasMaxLength(20).IsUnicode(false).IsRequired().HasDefaultValue(Gr8B.Engine.ProjectPhaseCodes.Created);
+        entity.Property(e => e.PhaseBeforeHold).HasMaxLength(20).IsUnicode(false);
 
         entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
         entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_ProjTable_DataAreaId_RecId");

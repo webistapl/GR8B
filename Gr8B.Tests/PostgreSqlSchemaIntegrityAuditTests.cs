@@ -30,7 +30,7 @@ public class PostgreSqlSchemaIntegrityAuditTests
         nameof(SalesFulfillmentLine), nameof(SettlementDraftLine), nameof(SalesInvoiceLine), nameof(SalesQuotationLine),
         nameof(DocumentCreateOperation), nameof(CrmOpportunityStageTable),
         nameof(SalesQuotationStatusChange), nameof(SalesQuotationVersion), nameof(SalesQuotationVersionLine),
-        nameof(ProductionOperationReport), nameof(ProductionReportReversal)
+        nameof(ProductionOperationReport), nameof(ProductionReportReversal), nameof(ProjectPhaseChange)
     ];
 
     // Wzorce są wersjonowane, unikalny klucz wersji i transakcja chronią wyłączenie poprzedniego wzorca.
