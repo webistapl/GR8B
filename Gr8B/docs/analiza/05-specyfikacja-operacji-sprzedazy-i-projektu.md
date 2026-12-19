@@ -224,6 +224,7 @@ Nazwy to prawa do operacji, nie gotowe techniczne role Identity. Prawa obowiązu
 | SalesOrder.Maintain | Edycja roboczego zamówienia | Handlowiec |
 | SalesOrder.Confirm | Potwierdzenie warunków i projektu | Uprawniony handlowiec / kierownik |
 | Project.Maintain | Utrzymanie kartoteki i faz projektu | Kierownik projektu |
+| Project.CloseWithException | Zamknięcie projektu mimo otwartych części (z obowiązkowym powodem); osobne od Project.Maintain — decyzja właściciela procesu, TSK-030 | Kierownik / właściciel procesu |
 | SalesFulfillment.Confirm | Potwierdzenie dostawy/wykonania | Kierownik / operator realizacji |
 | SalesFulfillment.Reverse | Odwrócenie błędnego wykonania | Kierownik |
 | SalesProposal.Prepare | Szkic dokumentu roboczego | Osoba rozliczająca |
