@@ -13,7 +13,8 @@ public sealed record WorkOrderResult(WorkOrderOutcome Outcome, long? WorkOrderId
 }
 
 public sealed record WorkOrderDraft(
-    long ProjectId, string? Name, string? Scope, long ResponsibleEmployeeId, DateOnly PlannedStart, DateOnly PlannedEnd, decimal? PlannedHours, long? SalesOrderLineId);
+    long ProjectId, string? Name, string? Scope, long ResponsibleEmployeeId, DateOnly PlannedStart, DateOnly PlannedEnd, decimal? PlannedHours, long? SalesOrderLineId,
+    long? ProductionOperationId = null);
 
 public sealed record CreateWorkOrderCommand(string DataAreaId, Guid RequestKey, WorkOrderDraft Data, long EmployeeId, string Account);
 
@@ -80,7 +81,7 @@ public sealed class WorkOrderService : IWorkOrderService
         if (again != null)
             return new(WorkOrderOutcome.Repeated, again.RecId, again.WorkOrderNo, Array.Empty<string>());
 
-        var errors = await ValidateAsync(cmd.DataAreaId, cmd.Data, ct);
+        var (errors, productionOrderId) = await ValidateAsync(cmd.DataAreaId, cmd.Data, ct);
         if (errors.Count > 0)
             return new(WorkOrderOutcome.Invalid, null, null, errors);
 
@@ -98,7 +99,8 @@ public sealed class WorkOrderService : IWorkOrderService
             var entity = new WorkOrder
             {
                 DataAreaId = cmd.DataAreaId, WorkOrderNo = number, RequestKey = cmd.RequestKey, ProjectRecId = d.ProjectId,
-                Name = d.Name!.Trim(), Scope = d.Scope!.Trim(), SalesOrderLineRecId = d.SalesOrderLineId, ResponsibleEmployeeId = d.ResponsibleEmployeeId,
+                Name = d.Name!.Trim(), Scope = d.Scope!.Trim(), SalesOrderLineRecId = d.SalesOrderLineId,
+                ProductionOrderRecId = productionOrderId, ProductionOperationRecId = d.ProductionOperationId, ResponsibleEmployeeId = d.ResponsibleEmployeeId,
                 PlannedStart = d.PlannedStart, PlannedEnd = d.PlannedEnd, PlannedHours = d.PlannedHours, Status = WorkOrderStatuses.Draft,
                 CreatedDateTime = DateTime.UtcNow, CreatedByEmployeeId = cmd.EmployeeId, CreatedByAccount = cmd.Account
             };
@@ -127,13 +129,14 @@ public sealed class WorkOrderService : IWorkOrderService
             return Fail(WorkOrderOutcome.NotFound, "Zlecenie pracy nie istnieje w tej spółce.");
         if (!WorkOrderRules.IsEditable(entity.Status))
             return Fail(WorkOrderOutcome.Invalid, "Treść zlecenia można zmieniać tylko w stanie roboczym; po zwolnieniu zmiany idą przez wstrzymanie, anulowanie lub nowe zlecenie.");
-        var errors = await ValidateAsync(cmd.DataAreaId, cmd.Data, ct);
+        var (errors, productionOrderId) = await ValidateAsync(cmd.DataAreaId, cmd.Data, ct);
         if (errors.Count > 0)
             return new(WorkOrderOutcome.Invalid, null, null, errors);
 
         var d = cmd.Data;
         _db.Entry(entity).Property(e => e.Version).OriginalValue = cmd.Version;
         entity.ProjectRecId = d.ProjectId; entity.Name = d.Name!.Trim(); entity.Scope = d.Scope!.Trim(); entity.SalesOrderLineRecId = d.SalesOrderLineId;
+        entity.ProductionOrderRecId = productionOrderId; entity.ProductionOperationRecId = d.ProductionOperationId;
         entity.ResponsibleEmployeeId = d.ResponsibleEmployeeId; entity.PlannedStart = d.PlannedStart; entity.PlannedEnd = d.PlannedEnd; entity.PlannedHours = d.PlannedHours;
         return await SaveAsync(entity, ct);
     }
@@ -168,8 +171,8 @@ public sealed class WorkOrderService : IWorkOrderService
 
         if (cmd.Action == WorkOrderAction.Release)
         {
-            var errors = await ValidateAsync(cmd.DataAreaId, new WorkOrderDraft(entity.ProjectRecId, entity.Name, entity.Scope, entity.ResponsibleEmployeeId,
-                entity.PlannedStart, entity.PlannedEnd, entity.PlannedHours, entity.SalesOrderLineRecId), ct);
+            var (errors, _) = await ValidateAsync(cmd.DataAreaId, new WorkOrderDraft(entity.ProjectRecId, entity.Name, entity.Scope, entity.ResponsibleEmployeeId,
+                entity.PlannedStart, entity.PlannedEnd, entity.PlannedHours, entity.SalesOrderLineRecId, entity.ProductionOperationRecId), ct);
             if (errors.Count > 0)
                 return new(WorkOrderOutcome.Invalid, null, null, errors);
         }
@@ -212,8 +215,10 @@ public sealed class WorkOrderService : IWorkOrderService
         }
     }
 
-    private async Task<List<string>> ValidateAsync(string dataAreaId, WorkOrderDraft d, CancellationToken ct)
+    /// <summary>Walidacja treści; zwraca także zlecenie produkcyjne wskazanej operacji (OP11-B).</summary>
+    private async Task<(List<string> Errors, long? ProductionOrderId)> ValidateAsync(string dataAreaId, WorkOrderDraft d, CancellationToken ct)
     {
+        long? productionOrderId = null;
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(d.Name)) errors.Add("Podaj nazwę zadania.");
         if (string.IsNullOrWhiteSpace(d.Scope)) errors.Add("Podaj zakres zadania.");
@@ -238,6 +243,23 @@ public sealed class WorkOrderService : IWorkOrderService
             else if (source.ProjId != d.ProjectId)
                 errors.Add("Pozycja sprzedaży należy do innego projektu.");
         }
-        return errors;
+
+        if (d.ProductionOperationId != null)
+        {
+            if (d.SalesOrderLineId != null)
+                errors.Add("Zlecenie pracy ma jedno źródło: pozycję sprzedaży albo operację produkcji.");
+            var op = await _db.ProductionOrderOperations.AsNoTracking().Where(o => o.RecId == d.ProductionOperationId)
+                .Join(_db.ProductionOrders.AsNoTracking(), o => o.ProductionOrderRecId, p => p.RecId, (o, p) => new { p.RecId, p.DataAreaId, p.ProjectRecId, p.Status })
+                .FirstOrDefaultAsync(ct);
+            if (op == null || op.DataAreaId != dataAreaId)
+                errors.Add("Operacja produkcji nie istnieje w tej spółce.");
+            else if (op.ProjectRecId != d.ProjectId)
+                errors.Add("Operacja produkcji należy do zlecenia produkcyjnego innego projektu.");
+            else if (op.Status is ProductionStatuses.Cancelled or ProductionStatuses.Closed)
+                errors.Add("Zlecenie produkcyjne tej operacji jest anulowane lub zamknięte.");
+            else
+                productionOrderId = op.RecId;
+        }
+        return (errors, productionOrderId);
     }
 }

@@ -24,7 +24,8 @@ Testy: `PostgreSqlWorkOrderTests`.
 - Numeracja kart i decyzje serializują się blokadą wiersza zlecenia; zmiany kontroluje token wersji karty.
 - Prawa: edycja i przekazanie — `WorkExecution.Submit`; akceptacja, odrzucenie, odwrócenie — `WorkExecution.Approve` (to samo konto może mieć oba).
 - Akceptacja karty nie tworzy wykonania sprzedaży (`SalesFulfillment`), dokumentu roboczego rozliczenia ani faktury (OP11-E).
-- Poza zakresem: powiązanie karty z operacją produkcji (OP11-B) — wymaga modelu produkcji z US-024; koszt i stawki.
+- **OP11-B — źródło produkcyjne:** zlecenie pracy może wskazać operację zlecenia produkcyjnego (zamiast pozycji sprzedaży; jedno źródło). Złożone FK wymuszają tę samą spółkę i ten sam projekt oraz przynależność operacji do zlecenia; zlecenie produkcyjne anulowane lub zamknięte nie jest źródłem. Nowa karta takiego zlecenia wymaga zlecenia produkcyjnego zwolnionego lub rozpoczętego (pod blokadą zlecenia produkcyjnego, więc równoległe anulowanie jest widoczne). Zaakceptowane karty (po odwróceniach) są liczone raz — jako praca tej operacji w podsumowaniu produkcji — i nie tworzą zgłoszenia operacji, wykonania sprzedaży ani dokumentu roboczego. Karta niewycofana i nieodwrócona blokuje anulowanie zlecenia produkcyjnego.
+- Poza zakresem: koszt i stawki (P08); sumowanie godzin z kart i ze zgłoszeń operacji w jedną liczbę (oba źródła są pokazywane osobno, bez założenia, że opisują inną pracę).
 
 Testy: `PostgreSqlWorkExecutionTests`.
 

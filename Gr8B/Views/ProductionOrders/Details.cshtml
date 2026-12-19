@@ -29,11 +29,11 @@
         </div>
         <h2 class="h5">Wykonanie operacji</h2>
         <table class="table table-sm">
-            <thead><tr><th>Nr</th><th>Operacja</th><th class="text-right">Plan (godz.)</th><th class="text-right">Zgłoszono (godz.)</th><th>Zakończona</th><th></th></tr></thead>
+            <thead><tr><th>Nr</th><th>Operacja</th><th class="text-right">Plan (godz.)</th><th class="text-right">Zgłoszono (godz.)</th><th class="text-right" title="Zaakceptowane karty zleceń pracy powiązanych z operacją (OP11-B), każda liczona raz">Praca z kart (godz.)</th><th>Zakończona</th><th></th></tr></thead>
             <tbody>
             @foreach (var o in Model.Summary.Operations)
             {
-                <tr><td>@o.No</td><td>@o.Name</td><td class="text-right">@o.PlannedHours.ToString("0.##")</td><td class="text-right">@o.ReportedHours.ToString("0.##")</td><td>@(o.Done ? "tak" : "nie")</td>
+                <tr><td>@o.No</td><td>@o.Name</td><td class="text-right">@o.PlannedHours.ToString("0.##")</td><td class="text-right">@o.ReportedHours.ToString("0.##")</td><td class="text-right">@o.WorkCardHours.ToString("0.##")</td><td>@(o.Done ? "tak" : "nie")</td>
                     <td>
                     @if (Model.StatusCode is "Released" or "Started")
                     {

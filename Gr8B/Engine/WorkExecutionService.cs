@@ -102,9 +102,19 @@ public sealed class WorkCardService : IWorkCardService
             again = await FindByKeyAsync(cmd.WorkOrderId, cmd.RequestKey, ct);
             if (again != null)
                 return new(WorkOrderOutcome.Repeated, again.RecId, Array.Empty<string>());
-            var status = await _db.WorkOrders.AsNoTracking().Where(w => w.RecId == cmd.WorkOrderId).Select(w => w.Status).SingleAsync(ct);
+            var work = await _db.WorkOrders.AsNoTracking().Where(w => w.RecId == cmd.WorkOrderId).Select(w => new { w.Status, w.ProductionOrderRecId }).SingleAsync(ct);
+            var status = work.Status;
             if (!WorkOrderRules.AcceptsExecution(status))
                 return Fail(WorkOrderOutcome.Invalid, $"Nowe wykonanie można zapisać tylko na zleceniu zwolnionym (stan: {status}).");
+            if (work.ProductionOrderRecId != null)
+            {
+                // OP11-B: praca operacji produkcji podlega bramce wykonania zlecenia produkcyjnego (jak raport operacji).
+                await ProductionOrderLocks.LockAsync(_db, work.ProductionOrderRecId.Value, ct);
+                var production = await _db.ProductionOrders.AsNoTracking().Where(p => p.RecId == work.ProductionOrderRecId).Select(p => p.Status).SingleAsync(ct);
+                if (!ProductionRules.AcceptsExecution(production))
+                    return Fail(WorkOrderOutcome.Invalid,
+                        $"Praca operacji produkcji jest możliwa tylko dla zlecenia produkcyjnego zwolnionego lub rozpoczętego (obecny stan: {ProductionStatuses.Label(production)}).");
+            }
 
             var next = (await _db.WorkExecutionCards.Where(c => c.WorkOrderRecId == cmd.WorkOrderId).MaxAsync(c => (int?)c.CardNo, ct) ?? 0) + 1;
             var d = cmd.Data;

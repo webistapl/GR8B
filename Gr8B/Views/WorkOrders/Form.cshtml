@@ -23,6 +23,9 @@
         </div>
         <div class="form-group"><label for="SalesOrderLineId">Powiązana pozycja sprzedaży (opcjonalnie, ten sam projekt)</label>
             <select class="form-control" id="SalesOrderLineId" name="SalesOrderLineId" asp-items="@(new SelectList(Model.SourceLines, "Value", "Text", Model.Input.SalesOrderLineId?.ToString()))"><option value="">-- brak: zadanie samodzielne --</option></select></div>
+        <div class="form-group"><label for="ProductionOperationId">Albo operacja zlecenia produkcyjnego (opcjonalnie, ten sam projekt)</label>
+            <select class="form-control" id="ProductionOperationId" name="ProductionOperationId" asp-items="@(new SelectList(Model.ProductionOperations, "Value", "Text", Model.Input.ProductionOperationId?.ToString()))"><option value="">-- brak --</option></select>
+            <small class="form-text text-muted">Praca kart takiego zlecenia jest pracą tej operacji (liczona raz). Nowa karta wymaga zlecenia produkcyjnego zwolnionego lub rozpoczętego.</small></div>
         <button type="submit" class="btn btn-success">Zapisz</button>
         <a asp-action="Index" class="btn btn-link">Anuluj</a>
     </form>
