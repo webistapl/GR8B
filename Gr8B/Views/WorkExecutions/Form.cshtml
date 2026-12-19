@@ -1,0 +1,27 @@
+@model Gr8B.ViewModels.WorkExecutionFormVM
+@{ ViewData["Title"] = "Karta wykonania pracy"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Karta wykonania — zlecenie @Model.WorkOrderNo</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form method="post" asp-action="@(Model.Input.CardId == null ? "Create" : "Edit")">
+        <input type="hidden" name="WorkOrderId" value="@Model.Input.WorkOrderId" />
+        <input type="hidden" name="CardId" value="@Model.Input.CardId" />
+        <input type="hidden" name="Version" value="@Model.Input.Version" />
+        <input type="hidden" name="RequestKey" value="@Model.Input.RequestKey" />
+        <div class="form-group"><label for="ExecutorEmployeeId">Wykonawca</label>
+            <select class="form-control" id="ExecutorEmployeeId" name="ExecutorEmployeeId" asp-items="@(new SelectList(Model.Employees, "Value", "Text", Model.Input.ExecutorEmployeeId?.ToString()))"></select></div>
+        <div class="form-row">
+            <div class="form-group col-md-3"><label for="WorkDate">Data pracy</label><input type="date" class="form-control" id="WorkDate" name="WorkDate" value="@Model.Input.WorkDate?.ToString("yyyy-MM-dd")" /></div>
+            <div class="form-group col-md-3"><label for="Hours">Czas pracy (godziny)</label><input class="form-control" id="Hours" name="Hours" value="@Model.Input.Hours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></div>
+            <div class="form-group col-md-3"><label for="Qty">Ilość (opcjonalnie)</label><input class="form-control" id="Qty" name="Qty" value="@Model.Input.Qty?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" /></div>
+            <div class="form-group col-md-3"><label for="UnitCode">Jednostka</label><input class="form-control" id="UnitCode" name="UnitCode" maxlength="20" value="@Model.Input.UnitCode" /></div>
+        </div>
+        <div class="form-group"><label for="Result">Wynik pracy</label><textarea class="form-control" id="Result" name="Result" maxlength="1000">@Model.Input.Result</textarea></div>
+        <div class="form-group"><label for="Comment">Komentarz</label><textarea class="form-control" id="Comment" name="Comment" maxlength="1000">@Model.Input.Comment</textarea></div>
+        <button type="submit" class="btn btn-success">Zapisz</button>
+        <a asp-action="Index" asp-route-workOrderId="@Model.Input.WorkOrderId" class="btn btn-link">Anuluj</a>
+    </form>
+</div>
