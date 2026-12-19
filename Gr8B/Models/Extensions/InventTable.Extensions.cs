@@ -1,9 +1,13 @@
+using Gr8B.Companies;
 using Gr8B.Infrastructure.Attributes;
 
 namespace Gr8B.Models;
 
-public partial class InventTable
+public partial class InventTable : ICompanyOwned
 {
+    /// <summary>Spółka kartoteki: towary i usługi są prowadzone osobno w każdej spółce (decyzja 4.1 mapy izolacji, 19.12.2026).</summary>
+    public string DataAreaId { get; set; } = null!;
+
     /// <summary>Rodzaj kartoteki: towar albo usługa (<see cref="ItemKinds"/>); stabilny kod, nie RecId słownika.</summary>
     public string ItemKind { get; set; } = null!;
 

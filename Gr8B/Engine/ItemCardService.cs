@@ -1,3 +1,4 @@
+using Gr8B.Companies;
 using Gr8B.Models;
 using Gr8B.ViewModels;
 using Microsoft.EntityFrameworkCore;
@@ -16,12 +17,14 @@ public sealed record ItemResult(long RecId, IReadOnlyDictionary<string, string> 
 /// <summary>
 /// Kartoteka towarów i usług (TSK-015, US-008): zapis bez domyślnych RecId słowników, rodzaj (towar/usługa) odrębny od
 /// sposobu realizacji, kontrola wersji oraz brak niekontrolowanego usuwania kartoteki użytej w dokumentach.
-/// Własność kartoteki (wspólna czy per spółka) pozostaje do decyzji (company-isolation-map.md, p. 4.1).
+/// Kartoteka należy do spółki (company-isolation-map.md, decyzja 4.1): kod jest unikalny w spółce, a odczyt i zapis
+/// dotyczą wyłącznie kartotek zweryfikowanej spółki żądania.
 /// </summary>
 public sealed class ItemCardService
 {
     public const string ConflictMessage = "Kartoteka została zmieniona przez inną osobę. Odśwież stronę i ponów zmianę.";
     public const string UsedMessage = "Kartoteka jest użyta w dokumentach. Historia pozostaje: wycofaj ją (dezaktywuj) zamiast usuwać.";
+    public const string DuplicateCodeMessage = "Kartoteka o tym kodzie już istnieje w tej spółce.";
     public const string KindOfUsedMessage = "Kartoteka jest użyta w dokumentach, więc nie można zmienić jej rodzaju.";
 
     /// <summary>
@@ -32,12 +35,18 @@ public sealed class ItemCardService
 
     private readonly AppDbContext _db;
     private readonly IUserContextService _user;
+    private readonly ICompanyContext _company;
 
-    public ItemCardService(AppDbContext db, IUserContextService user)
+    public ItemCardService(AppDbContext db, IUserContextService user, ICompanyContext company)
     {
         _db = db;
         _user = user;
+        _company = company;
     }
+
+    /// <summary>Kartoteki zweryfikowanej spółki żądania; kartoteka innej spółki jest traktowana jak nieistniejąca.</summary>
+    public async Task<IQueryable<InventTable>> OwnAsync(CancellationToken ct = default)
+        => _db.InventTables.InCompany(await _company.CodeAsync(ct));
 
     /// <summary>Słowniki wymagane przez kartotekę, w których brak aktywnej pozycji: formularz pokazuje je zamiast zgadywać RecId.</summary>
     public async Task<IReadOnlyList<string>> MissingDictionariesAsync(CancellationToken ct = default)
@@ -60,10 +69,11 @@ public sealed class ItemCardService
 
     public async Task<ItemResult> CreateAsync(InventTableVM input, CancellationToken ct = default)
     {
-        var errors = await ValidateAsync(input, null, ct);
+        var dataAreaId = await _company.CodeAsync(ct);
+        var errors = await ValidateAsync(input, null, dataAreaId, ct);
         if (errors.Count > 0) return new(0, errors);
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
-        var entity = new InventTable { CreatedBy = employee, CreatedDateTime = DateTime.UtcNow };
+        var entity = new InventTable { DataAreaId = dataAreaId, CreatedBy = employee, CreatedDateTime = DateTime.UtcNow };
         Apply(entity, input);
         _db.InventTables.Add(entity);
         return await SaveAsync(entity, ct);
@@ -71,10 +81,10 @@ public sealed class ItemCardService
 
     public async Task<ItemResult> UpdateAsync(InventTableVM input, CancellationToken ct = default)
     {
-        var entity = await _db.InventTables.FirstOrDefaultAsync(i => i.RecId == input.RecId, ct);
+        var entity = await (await OwnAsync(ct)).FirstOrDefaultAsync(i => i.RecId == input.RecId, ct);
         if (entity == null) return ItemResult.Missing();
         if (entity.Version != input.Version) return ItemResult.Fail(string.Empty, ConflictMessage);
-        var errors = await ValidateAsync(input, entity, ct);
+        var errors = await ValidateAsync(input, entity, entity.DataAreaId, ct);
         if (errors.Count > 0) return new(0, errors);
         var employee = await _user.RequireEmployeeRecIdAsync(ct);
         _db.Entry(entity).Property(i => i.Version).OriginalValue = input.Version;
@@ -87,7 +97,7 @@ public sealed class ItemCardService
     /// <summary>Usuwa tylko nieużytą kartotekę; użytą trzeba wycofać, aby dokumenty zachowały historię.</summary>
     public async Task<ItemResult> DeleteAsync(long id, uint version, CancellationToken ct = default)
     {
-        var entity = await _db.InventTables.FirstOrDefaultAsync(i => i.RecId == id, ct);
+        var entity = await (await OwnAsync(ct)).FirstOrDefaultAsync(i => i.RecId == id, ct);
         if (entity == null) return ItemResult.Missing();
         if (entity.Version != version) return ItemResult.Fail(string.Empty, ConflictMessage);
         if (await IsUsedAsync(id, ct)) return ItemResult.Fail(string.Empty, UsedMessage);
@@ -118,14 +128,14 @@ public sealed class ItemCardService
         target.IsActive = input.IsActive;
     }
 
-    private async Task<Dictionary<string, string>> ValidateAsync(InventTableVM input, InventTable? existing, CancellationToken ct)
+    private async Task<Dictionary<string, string>> ValidateAsync(InventTableVM input, InventTable? existing, string dataAreaId, CancellationToken ct)
     {
         var errors = new Dictionary<string, string>();
         var itemId = input.ItemId?.Trim();
         if (string.IsNullOrEmpty(itemId)) errors[nameof(input.ItemId)] = "Podaj kod kartoteki.";
         else if (itemId.Length > 50) errors[nameof(input.ItemId)] = "Kod może mieć najwyżej 50 znaków.";
-        else if (await _db.InventTables.AnyAsync(i => i.ItemId == itemId && i.RecId != input.RecId, ct))
-            errors[nameof(input.ItemId)] = "Kartoteka o tym kodzie już istnieje.";
+        else if (await _db.InventTables.InCompany(dataAreaId).AnyAsync(i => i.ItemId == itemId && i.RecId != input.RecId, ct))
+            errors[nameof(input.ItemId)] = DuplicateCodeMessage;
         var name = input.ItemName?.Trim();
         if (string.IsNullOrEmpty(name)) errors[nameof(input.ItemName)] = "Podaj nazwę kartoteki.";
         else if (name.Length > 255) errors[nameof(input.ItemName)] = "Nazwa może mieć najwyżej 255 znaków.";
@@ -178,7 +188,8 @@ public sealed class ItemCardService
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             _db.ChangeTracker.Clear();
-            return ItemResult.Fail(nameof(InventTableVM.ItemId), "Kartoteka o tym kodzie już istnieje.");
+            // Równoległy zapis tego samego kodu w tej spółce: rozstrzyga indeks UQ_InventTable_Company_ItemId.
+            return ItemResult.Fail(nameof(InventTableVM.ItemId), DuplicateCodeMessage);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } && _db.Entry(entity).State == EntityState.Deleted)
         {

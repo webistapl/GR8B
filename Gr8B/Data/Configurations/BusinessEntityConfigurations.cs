@@ -837,6 +837,12 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         entity.Property(e => e.FulfillmentMethod).HasMaxLength(16).IsUnicode(false).IsRequired();
         entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin
 
+        // Kartoteka spółki (decyzja 4.1): pozycje dokumentów wskazują ją złożonym kluczem (DataAreaId, RecId).
+        entity.Property(e => e.DataAreaId).HasMaxLength(10).IsUnicode(false).IsRequired();
+        entity.HasAlternateKey(e => new { e.DataAreaId, e.RecId }).HasName("AK_InventTable_DataAreaId_RecId");
+        entity.HasOne<Company>().WithMany().HasForeignKey(e => e.DataAreaId).HasPrincipalKey(c => c.DataAreaId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Company");
+
         // TSK-015: słowniki kartoteki są wskazywane kluczem obcym; bez domyślnych RecId (np. waluta 11, typ 1).
         entity.HasOne<UnitTable>().WithMany().HasForeignKey(e => e.UnitId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_InventTable_Unit");
@@ -861,7 +867,8 @@ internal sealed class InventTableConfiguration : IEntityTypeConfiguration<Invent
         .IsUnique()
         ;
 
-        entity.HasIndex(e => e.ItemId, "UQ_ItemId").IsUnique();
+        // Ten sam kod może istnieć w każdej spółce; w jednej spółce jest unikalny.
+        entity.HasIndex(e => new { e.DataAreaId, e.ItemId }, "UQ_InventTable_Company_ItemId").IsUnique();
 
         entity.Property(e => e.CreatedDateTime)
         .HasDefaultValueSql("CURRENT_TIMESTAMP")
@@ -2028,7 +2035,8 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         .HasConstraintName("FK_SalesInvoiceLine_SalesInvoice");
 
         entity.HasOne(d => d.Item).WithMany(p => p.SalesInvoiceLines)
-        .HasForeignKey(d => d.ItemId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ItemId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesInvoiceLine_InventTable");
 
         entity.HasOne(d => d.LineStatus).WithMany(p => p.SalesInvoiceLines)
@@ -2417,7 +2425,8 @@ internal sealed class SalesQuotationLineConfiguration : IEntityTypeConfiguration
         entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.SalesQuotationLineCreatedByNavigations).HasForeignKey(d => d.CreatedBy);
 
         entity.HasOne(d => d.Item).WithMany(p => p.SalesQuotationLines)
-        .HasForeignKey(d => d.ItemId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ItemId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .OnDelete(DeleteBehavior.ClientSetNull)
         .HasConstraintName("FK_SalesQuotationLine_InventTable");
 

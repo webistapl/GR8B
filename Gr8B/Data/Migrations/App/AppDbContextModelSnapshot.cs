@@ -1907,6 +1907,12 @@ namespace Gr8B.Data.Migrations.App
                     b.Property<long>("CurrencyId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DataAreaId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Ean")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
@@ -1988,6 +1994,9 @@ namespace Gr8B.Data.Migrations.App
                     b.HasKey("RecId")
                         .HasName("PK_ProductTable");
 
+                    b.HasAlternateKey("DataAreaId", "RecId")
+                        .HasName("AK_InventTable_DataAreaId_RecId");
+
                     b.HasIndex("InventTypeId");
 
                     b.HasIndex("UnitId");
@@ -2005,7 +2014,7 @@ namespace Gr8B.Data.Migrations.App
                     b.HasIndex(new[] { "RecId" }, "PK_InventTable")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "ItemId" }, "UQ_ItemId")
+                    b.HasIndex(new[] { "DataAreaId", "ItemId" }, "UQ_InventTable_Company_ItemId")
                         .IsUnique();
 
                     b.ToTable("InventTable", "erp", t =>
@@ -4715,6 +4724,8 @@ namespace Gr8B.Data.Migrations.App
 
                     b.HasIndex("DataAreaId", "InvoiceId");
 
+                    b.HasIndex("DataAreaId", "ItemId");
+
                     b.HasIndex("DataAreaId", "ProjectId");
 
                     b.HasIndex("SalesOrderId", "SalesOrderLineId");
@@ -5648,6 +5659,8 @@ namespace Gr8B.Data.Migrations.App
                         .HasColumnName("xmin");
 
                     b.HasKey("RecId");
+
+                    b.HasIndex("DataAreaId", "ItemId");
 
                     b.HasIndex("DataAreaId", "QuotationId");
 
@@ -7375,6 +7388,14 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_InventTable_Currency");
 
+                    b.HasOne("Gr8B.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("DataAreaId")
+                        .HasPrincipalKey("DataAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_InventTable_Company");
+
                     b.HasOne("Gr8B.Models.InventGroupTable", null)
                         .WithMany()
                         .HasForeignKey("InventGroupId")
@@ -7855,11 +7876,6 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_SalesInvoiceLine_Company");
 
-                    b.HasOne("Gr8B.Models.InventTable", "Item")
-                        .WithMany("SalesInvoiceLines")
-                        .HasForeignKey("ItemId")
-                        .HasConstraintName("FK_SalesInvoiceLine_InventTable");
-
                     b.HasOne("Gr8B.Models.InvoiceLineStatus", "LineStatus")
                         .WithMany("SalesInvoiceLines")
                         .HasForeignKey("LineStatusId")
@@ -7890,6 +7906,12 @@ namespace Gr8B.Data.Migrations.App
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_SalesInvoiceLine_SalesInvoice");
+
+                    b.HasOne("Gr8B.Models.InventTable", "Item")
+                        .WithMany("SalesInvoiceLines")
+                        .HasForeignKey("DataAreaId", "ItemId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .HasConstraintName("FK_SalesInvoiceLine_InventTable");
 
                     b.HasOne("Gr8B.Models.ProjTable", "Project")
                         .WithMany("SalesInvoiceLines")
@@ -8199,17 +8221,18 @@ namespace Gr8B.Data.Migrations.App
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationLine_Company");
 
-                    b.HasOne("Gr8B.Models.InventTable", "Item")
-                        .WithMany("SalesQuotationLines")
-                        .HasForeignKey("ItemId")
-                        .IsRequired()
-                        .HasConstraintName("FK_SalesQuotationLine_InventTable");
-
                     b.HasOne("Gr8B.Models.UnitTable", "Unit")
                         .WithMany("SalesQuotationLines")
                         .HasForeignKey("UnitId")
                         .IsRequired()
                         .HasConstraintName("FK_SalesQuotationLine_UnitTable");
+
+                    b.HasOne("Gr8B.Models.InventTable", "Item")
+                        .WithMany("SalesQuotationLines")
+                        .HasForeignKey("DataAreaId", "ItemId")
+                        .HasPrincipalKey("DataAreaId", "RecId")
+                        .IsRequired()
+                        .HasConstraintName("FK_SalesQuotationLine_InventTable");
 
                     b.HasOne("Gr8B.Models.SalesQuotationTable", "Quotation")
                         .WithMany("SalesQuotationLines")

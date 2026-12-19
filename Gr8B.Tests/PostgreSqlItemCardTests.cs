@@ -1,3 +1,4 @@
+using Gr8B.Companies;
 using Gr8B.Controllers;
 using Gr8B.Engine;
 using Gr8B.Models;
@@ -13,13 +14,17 @@ namespace Gr8B.Tests;
 /// TSK-015 (US-008) na PostgreSQL: kartoteka towaru/usługi bez domyślnych RecId słowników, rodzaj odrębny od sposobu
 /// realizacji, kontrola wersji i wycofanie zamiast usunięcia kartoteki użytej w dokumentach.
 /// </summary>
-public class PostgreSqlItemCardTests
+public partial class PostgreSqlItemCardTests
 {
     private sealed record Dicts(long Unit, long Currency, long Group, long Type, long Vendor);
+
+    /// <summary>Spółka kartotek w testach karty; kartoteka jest spółkowa (decyzja 4.1).</summary>
+    private static readonly ICompanyContext Dev1 = new FixedCompanyContext("DEV1");
 
     private static async Task<Dicts> DictionariesAsync(PostgreSqlCompanyKeysTests.TemporaryDb db)
     {
         await using var app = db.NewApp();
+        await app.EnsureCompanyAsync("DEV1");
         var currency = new CurrencyTable { CurrencyCode = "ICU", CurrencyName = "Item currency", IsActive = true };
         var unit = new UnitTable { UnitId = "ICU", UnitName = "Item unit", IsActive = true };
         var vendor = new VendTable { VendAlias = "ICV", VendName = "Item vendor" };
@@ -66,10 +71,11 @@ public class PostgreSqlItemCardTests
         var (user, scope) = Actor(employee);
         using var _ = scope;
         await using var app = db.NewApp(user);
-        var service = new ItemCardService(app, user);
+        await app.EnsureCompanyAsync("DEV1");
+        var service = new ItemCardService(app, user, Dev1);
 
         Assert.Equal(new[] { "jednostek miary", "walut", "grup towarowych", "typów produktu" }, await service.MissingDictionariesAsync());
-        var controller = new InventTablesController(app, null!, null!, user);
+        var controller = new InventTablesController(app, null!, null!, user, Dev1);
         var form = Assert.IsType<InventCreateVM>(Assert.IsType<ViewResult>(await controller.Create()).Model);
         Assert.Equal(4, form.MissingDictionaries.Count);
         Assert.Null(form.Invent.UnitId); // brak podstawionego RecId
@@ -83,7 +89,7 @@ public class PostgreSqlItemCardTests
         Assert.Equal(0, await app.InventTables.CountAsync());
 
         // Baza nie ma już wartości domyślnych słowników: pominięta waluta to błąd FK, a nie waluta 11.
-        var row = new InventTable { ItemId = "RAW-1", ItemName = "Raw", ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase, IsActive = true };
+        var row = new InventTable { DataAreaId = "DEV1", ItemId = "RAW-1", ItemName = "Raw", ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase, IsActive = true };
         app.InventTables.Add(row);
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => app.SaveChangesAsync());
         Assert.StartsWith("FK_InventTable_", ((PostgresException)ex.InnerException!).ConstraintName);
@@ -102,7 +108,7 @@ public class PostgreSqlItemCardTests
         long madeToOrder, assembly, bought;
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             // Wyrób na zamówienie: towar realizowany przez produkcję; montaż: usługa z pracy własnej, bez dostawcy.
             var r1 = await service.CreateAsync(Input(d, " WYR-1 ", ItemKinds.Goods, FulfillmentMethods.Production));
             var r2 = await service.CreateAsync(Input(d, "MONT-1", ItemKinds.Service, FulfillmentMethods.OwnWork));
@@ -171,7 +177,7 @@ public class PostgreSqlItemCardTests
         long first, second;
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             first = (await service.CreateAsync(Input(d, "RACE-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             second = (await service.CreateAsync(Input(d, "RACE-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
         }
@@ -189,7 +195,7 @@ public class PostgreSqlItemCardTests
             var change = Task.Run(async () =>
             {
                 await using var app = db.NewApp(user);
-                return await new ItemCardService(app, user).UpdateAsync(form);
+                return await new ItemCardService(app, user, Dev1).UpdateAsync(form);
             });
             await WaitForLockWaitersAsync(db, 1);
             await tx.CommitAsync();
@@ -245,7 +251,7 @@ public class PostgreSqlItemCardTests
         long first, second, order;
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             first = (await service.CreateAsync(Input(d, "PRACE-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             second = (await service.CreateAsync(Input(d, "PRACE-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             var po = new PurchOrder { PurchOrderId = "PO-RACE" };
@@ -267,7 +273,7 @@ public class PostgreSqlItemCardTests
             var change = Task.Run(async () =>
             {
                 await using var app = db.NewApp(user);
-                return await new ItemCardService(app, user).UpdateAsync(form);
+                return await new ItemCardService(app, user, Dev1).UpdateAsync(form);
             });
             await WaitForLockWaitersAsync(db, 1);
             await tx.CommitAsync();
@@ -325,7 +331,7 @@ public class PostgreSqlItemCardTests
         long used, first, second, order;
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             used = (await service.CreateAsync(Input(d, "PDEL-0", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             first = (await service.CreateAsync(Input(d, "PDEL-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             second = (await service.CreateAsync(Input(d, "PDEL-2", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
@@ -359,7 +365,7 @@ public class PostgreSqlItemCardTests
             var delete = Task.Run(async () =>
             {
                 await using var app = db.NewApp(user);
-                return await new ItemCardService(app, user).DeleteAsync(first, version);
+                return await new ItemCardService(app, user, Dev1).DeleteAsync(first, version);
             });
             await WaitForLockWaitersAsync(db, 1);
             await tx.CommitAsync();
@@ -411,7 +417,7 @@ public class PostgreSqlItemCardTests
         long unused;
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             unused = (await service.CreateAsync(Input(d, "FREE-1", ItemKinds.Goods, FulfillmentMethods.Purchase))).RecId;
             Assert.True(await service.IsUsedAsync(used));
             Assert.False(await service.IsUsedAsync(unused));
@@ -425,7 +431,7 @@ public class PostgreSqlItemCardTests
 
         await using (var app = db.NewApp(user))
         {
-            var service = new ItemCardService(app, user);
+            var service = new ItemCardService(app, user, Dev1);
             // Rodzaj użytej kartoteki jest stały (dostawa towaru i akceptacja usługi to inne realizacje).
             var form = Form(await ReadAsync(db, used));
             form.ItemKind = ItemKinds.Service;
@@ -462,7 +468,7 @@ public class PostgreSqlItemCardTests
         // Nieużytą kartotekę można usunąć (kontroler: tylko z aktualną wersją).
         await using (var app = db.NewApp(user))
         {
-            var controller = new InventTablesController(app, null!, null!, user);
+            var controller = new InventTablesController(app, null!, null!, user, Dev1);
             var result = await controller.DeleteConfirmed(unused, (await ReadAsync(db, unused)).Version);
             Assert.Equal("Index", Assert.IsType<RedirectToActionResult>(result).ActionName);
             Assert.False(await app.InventTables.AnyAsync(i => i.RecId == unused));

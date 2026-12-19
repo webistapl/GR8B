@@ -10,6 +10,7 @@ using AutoMapper.QueryableExtensions;
 using Gr8B.ViewModels;
 using AutoMapper;
 using Gr8B.Engine;
+using Gr8B.Companies;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Gr8B.Controllers
@@ -21,11 +22,11 @@ namespace Gr8B.Controllers
         private readonly NumberSequenceService _numberSequenceService;
         private readonly IMapper _mapper;
         private readonly IUserContextService _userContext;
+        private readonly ICompanyContext _company;
 
-
-
-        public InventTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContext)
+        public InventTablesController(AppDbContext context, NumberSequenceService numberSequenceService, IMapper mapper, IUserContextService userContext, ICompanyContext company)
         {
+            _company = company;
             _userContext = userContext;
             _context = context;
             _numberSequenceService = numberSequenceService;
@@ -35,7 +36,7 @@ namespace Gr8B.Controllers
         // GET: InventTables
         public async Task<IActionResult> Index(long? vendorFilter, long? groupFilter, bool? isActiveFilter)
         {
-            var query = _context.InventTables
+            var query = (await OwnAsync())
                 .Include(i => i.InventType)
                 .AsQueryable();
 
@@ -71,11 +72,14 @@ namespace Gr8B.Controllers
 
             return View(items);
         }
-        private ItemCardService Items => new(_context, _userContext);
+        private ItemCardService Items => new(_context, _userContext, _company);
+
+        /// <summary>Kartoteki zweryfikowanej spółki żądania (decyzja 4.1): kartoteka innej spółki daje 404.</summary>
+        private async Task<IQueryable<InventTable>> OwnAsync() => _context.InventTables.InCompany(await _company.CodeAsync());
 
         public async Task<IActionResult> Details(long id)
         {
-            var vm = await _context.InventTables.AsNoTracking().Where(i => i.RecId == id).Select(i => new InventTableVM
+            var vm = await (await OwnAsync()).AsNoTracking().Where(i => i.RecId == id).Select(i => new InventTableVM
             {
                 RecId = i.RecId, Version = i.Version, ItemId = i.ItemId, ItemName = i.ItemName, Ean = i.Ean,
                 ItemKind = i.ItemKind, FulfillmentMethod = i.FulfillmentMethod,
@@ -123,7 +127,7 @@ namespace Gr8B.Controllers
         [HttpGet]
         public async Task<IActionResult> Edit(long id)
         {
-            var invent = await _context.InventTables.AsNoTracking().FirstOrDefaultAsync(i => i.RecId == id);
+            var invent = await (await OwnAsync()).AsNoTracking().FirstOrDefaultAsync(i => i.RecId == id);
             if (invent == null) return NotFound();
             var model = new InventCreateVM
             {
@@ -160,7 +164,7 @@ namespace Gr8B.Controllers
         public async Task<IActionResult> Delete(long? id)
         {
             if (id == null) return NotFound();
-            var inventTable = await _context.InventTables.AsNoTracking().Include(i => i.InventType).FirstOrDefaultAsync(m => m.RecId == id);
+            var inventTable = await (await OwnAsync()).AsNoTracking().Include(i => i.InventType).FirstOrDefaultAsync(m => m.RecId == id);
             if (inventTable == null) return NotFound();
             ViewBag.IsUsed = await Items.IsUsedAsync(inventTable.RecId);
             return View(inventTable);
@@ -203,16 +207,12 @@ namespace Gr8B.Controllers
             model.MissingDictionaries = await Items.MissingDictionariesAsync();
         }
 
-        private bool InventTableExists(long id)
-        {
-            return _context.InventTables.Any(e => e.RecId == id);
-        }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleStatus(long id)
         {
-            var product = _context.InventTables.Find(id);
+            var product = await (await OwnAsync()).FirstOrDefaultAsync(i => i.RecId == id);
             if (product == null)
                 return NotFound();
 

@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(34, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(35, (await app.Database.GetAppliedMigrationsAsync()).Count());
         // Nowa oferta wymaga jednego aktywnego domyślnego stanu ROB.
         var draft = await app.SalesQuotationStatuses.AsNoTracking().Where(s => s.StatusCode == "ROB").ToListAsync();
         Assert.Equal(("Robocza", true, true), (Assert.Single(draft).StatusName, draft[0].IsActive, draft[0].IsDefault));
@@ -121,7 +121,8 @@ public class PostgreSqlMigrationTests
         var account = new Actor("9f1c2d3e-ab12-4c5d-8e9f-0a1b2c3d4e5f", "tester@example.test");
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
         using var actorScope = userContext.BeginScope(account, employee.RecId);
-        var controller = new InventTablesController(app, null!, null!, userContext);
+        await app.EnsureCompanyAsync("DEV1");
+        var controller = new InventTablesController(app, null!, null!, userContext, new FixedCompanyContext("DEV1"));
         var created = await controller.Create(new InventCreateVM { Invent = new InventTableVM {
             ItemId = "TSK8-ITEM", ItemName = "Probe", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
             ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase,
