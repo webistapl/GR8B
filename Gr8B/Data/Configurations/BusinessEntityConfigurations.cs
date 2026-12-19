@@ -1519,8 +1519,12 @@ internal sealed class ProjTableConfiguration : IEntityTypeConfiguration<ProjTabl
         .HasForeignKey(d => d.ManagerId)
         .HasConstraintName("FK_ProjTable_Employees_Manager");
 
+        entity.Property(e => e.Version).IsRowVersion(); // PostgreSQL xmin (US-006)
+        // US-006: projekt nadrzędny z tej samej spółki (złożony FK do AK_ProjTable_DataAreaId_RecId).
         entity.HasOne(d => d.ParentProj).WithMany(p => p.InverseParentProj)
-        .HasForeignKey(d => d.ParentProjId)
+        .HasForeignKey(d => new { d.DataAreaId, d.ParentProjId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_ProjTable_ParentProj");
 
         entity.HasOne(d => d.Phase).WithMany(p => p.ProjTables)
@@ -2551,8 +2555,11 @@ internal sealed class SalesQuotationTableConfiguration : IEntityTypeConfiguratio
         .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
         .HasConstraintName("FK_SalesQuotationTable_ProjTable");
 
+        // US-006: zamówienie oferty z tej samej spółki (złożony FK do AK_SalesOrder_DataAreaId_RecId).
         entity.HasOne(d => d.SalesOrder).WithMany(p => p.SalesQuotationTables)
-        .HasForeignKey(d => d.SalesOrderId)
+        .HasForeignKey(d => new { d.DataAreaId, d.SalesOrderId })
+        .HasPrincipalKey(p => new { p.DataAreaId, p.RecId })
+        .OnDelete(DeleteBehavior.Restrict)
         .HasConstraintName("FK_SalesQuotationTable_SalesOrder");
 
         entity.HasOne(d => d.SalesQuotationStatusNavigation).WithMany(p => p.SalesQuotationTables)

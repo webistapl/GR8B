@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Gr8B.Data.Migrations.App
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261219054345_DocumentLineDiscountAmount")]
+    [Migration("20261219070000_DocumentLineDiscountAmount")]
     partial class DocumentLineDiscountAmount
     {
         /// <inheritdoc />
