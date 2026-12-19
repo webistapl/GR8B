@@ -12,6 +12,7 @@ using Gr8B.Companies;
 using Gr8B.Services;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Gr8B.ViewModels;
+using Gr8B.Security;
 
 namespace Gr8B.Controllers
 {
@@ -24,10 +25,13 @@ namespace Gr8B.Controllers
         private readonly NumberSequenceService  _numberSequenceService;
         private readonly IDropdownProvider      _dropdowns;
         private readonly ICompanyContext        _company;
+        private readonly SalesQuotationReleaseService _release;
 
-        public SalesQuotationTablesController(AppDbContext context, IUserContextService userContextService, NumberSequenceService numberSequenceService, IDropdownProvider dropdowns, ICompanyContext company)
+        public SalesQuotationTablesController(AppDbContext context, IUserContextService userContextService, NumberSequenceService numberSequenceService, IDropdownProvider dropdowns, ICompanyContext company,
+            SalesQuotationReleaseService? release = null)
         {
             _company = company;
+            _release = release ?? new SalesQuotationReleaseService(context, new ClosedFinanceProfileGate());
             _context = context;
             _userContextService = userContextService;
             _dropdowns = dropdowns;
@@ -68,7 +72,13 @@ namespace Gr8B.Controllers
         // GET: SalesQuotationTables/Details/5
         public async Task<IActionResult> Details(long id)
         {
-            var quotation = await (await OwnAsync())
+            var vm = await BuildDetailsAsync(id);
+            return vm == null ? NotFound() : View(vm);
+        }
+
+        private async Task<SalesQuotationTableVM?> BuildDetailsAsync(long id, IEnumerable<string>? errors = null)
+        {
+            var quotation = await (await OwnAsync()).AsNoTracking()
                 .Include(q => q.Cust)
                 .Include(q => q.Project)
                 .Include(q => q.CurrencyCodeNavigation)
@@ -76,26 +86,95 @@ namespace Gr8B.Controllers
                 .FirstOrDefaultAsync(q => q.RecId == id);
 
             if (quotation == null)
-                return NotFound();
+                return null;
 
-            var lines = await _context.SalesQuotationLines
+            var lines = await _context.SalesQuotationLines.AsNoTracking()
                 .Where(l => l.QuotationId == id)
                 .Include(l => l.Item)
                 .OrderBy(l => l.LineNum)
                 .ToListAsync();
 
-            var vm = new SalesQuotationTableVM
+            return new SalesQuotationTableVM
             {
                 Quotation = quotation,
                 Lines = lines,
-                IsEditable = quotation.SalesQuotationStatusNavigation?.StatusCode == SalesQuotationLinesController.EditableStatusCode,
-                Items = await _context.InventTables.AsNoTracking().Where(i => i.IsActive)
+                IsEditable = quotation.SalesQuotationStatusNavigation?.StatusCode == QuotationStatusCodes.Draft,
+                IsReleased = quotation.SalesQuotationStatusNavigation?.StatusCode == QuotationStatusCodes.Released,
+                ReleaseKey = Guid.NewGuid(),
+                Versions = await _context.SalesQuotationVersions.AsNoTracking().InCompany(quotation.DataAreaId)
+                    .Where(v => v.QuotationRecId == id).OrderByDescending(v => v.VersionNo).ToListAsync(),
+                Changes = await _context.SalesQuotationStatusChanges.AsNoTracking().InCompany(quotation.DataAreaId)
+                    .Where(c => c.QuotationRecId == id).OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).ToListAsync(),
+                ActionErrors = errors?.ToList() ?? new List<string>(),
+                Items = await _context.InventTables.AsNoTracking().InCompany(quotation.DataAreaId).Where(i => i.IsActive)
                     .OrderBy(i => i.ItemId)
                     .Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString()))
                     .ToListAsync()
             };
+        }
 
-            return View(vm);
+        private QuotationActor Actor(long employeeId) => new(employeeId, _userContextService.RequireActor().AccountId);
+
+        /// <summary>Sukces: powrót na kartę (PRG). Odmowa: karta z błędami i kodem odpowiedzi; dane pozostają bez zmian.</summary>
+        private async Task<IActionResult> ActionResultAsync(long id, QuotationActionResult result)
+        {
+            if (result.Success)
+                return RedirectToAction(nameof(Details), new { id });
+            _context.ChangeTracker.Clear();
+            var vm = await BuildDetailsAsync(id, result.Errors);
+            if (vm == null)
+                return NotFound();
+            Response.StatusCode = result.Outcome switch
+            {
+                QuotationOutcome.Conflict => StatusCodes.Status409Conflict,
+                QuotationOutcome.Blocked => StatusCodes.Status403Forbidden,
+                QuotationOutcome.NotFound => StatusCodes.Status404NotFound,
+                _ => StatusCodes.Status400BadRequest
+            };
+            return View(nameof(Details), vm);
+        }
+
+        // POST: SalesQuotationTables/Release/5 — TSK-020: wydanie wersji (migawka, stan WYD, dziennik). Wymaga prawa SalesQuotation.Release.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesQuotationRelease)]
+        public async Task<IActionResult> Release(long id, uint version, Guid requestKey)
+        {
+            if (requestKey == Guid.Empty)
+                return await ActionResultAsync(id, new QuotationActionResult(QuotationOutcome.Invalid, null, new[] { "Formularz nie ma identyfikatora operacji. Odśwież stronę." }));
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            var result = await _release.ReleaseAsync(new ReleaseQuotationCommand(await _company.CodeAsync(), id, version, requestKey, Actor(employee)));
+            return await ActionResultAsync(id, result);
+        }
+
+        // POST: SalesQuotationTables/NewRevision/5 — wydana oferta wraca do szkicu; wydane wersje pozostają bez zmian.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesQuotationRelease)]
+        public async Task<IActionResult> NewRevision(long id, uint version, string? reason)
+        {
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            return await ActionResultAsync(id, await _release.NewRevisionAsync(await _company.CodeAsync(), id, version, reason, Actor(employee)));
+        }
+
+        // POST: SalesQuotationTables/RecordHandover/5 — data i kanał przekazania wersji klientowi; nie zmienia treści wersji.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesQuotationRelease)]
+        public async Task<IActionResult> RecordHandover(long id, long versionId, DateOnly? handoverDate, string? channel)
+        {
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            return await ActionResultAsync(id, await _release.RecordHandoverAsync(await _company.CodeAsync(), id, versionId, handoverDate, channel, Actor(employee)));
+        }
+
+        // GET: SalesQuotationTables/QuotationVersion/5?versionNo=1 — treść wydanej wersji (migawka).
+        public async Task<IActionResult> QuotationVersion(long id, int versionNo)
+        {
+            var code = await _company.CodeAsync();
+            var version = await _context.SalesQuotationVersions.AsNoTracking().InCompany(code)
+                .Include(v => v.Lines.OrderBy(l => l.LineNum))
+                .FirstOrDefaultAsync(v => v.QuotationRecId == id && v.VersionNo == versionNo);
+            return version == null ? NotFound() : View(version);
         }
 
         // GET: SalesQuotationTables/Create
@@ -370,9 +449,13 @@ namespace Gr8B.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(long id)
         {
-            var salesQuotationTable = await (await OwnAsync()).FirstOrDefaultAsync(q => q.RecId == id);
+            var salesQuotationTable = await (await OwnAsync()).Include(q => q.SalesQuotationStatusNavigation).FirstOrDefaultAsync(q => q.RecId == id);
             if (salesQuotationTable != null)
             {
+                // Oferta z wydaną wersją (albo poza szkicem) jest historią przekazaną klientowi: nie wolno jej usunąć.
+                if (salesQuotationTable.SalesQuotationStatusNavigation?.StatusCode != QuotationStatusCodes.Draft
+                    || await _context.SalesQuotationVersions.AnyAsync(v => v.QuotationRecId == id))
+                    return Conflict("Oferty z wydaną wersją nie można usunąć.");
                 _context.SalesQuotationTables.Remove(salesQuotationTable);
             }
 

@@ -1,0 +1,84 @@
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gr8b_staging
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+    secrets: [db_admin_password, db_app_password]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-gr8b-roles.sh:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "gr8b_staging"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: ${GR8B_IMAGE:?Set GR8B_IMAGE to the staging image}
+    restart: unless-stopped
+    env_file:
+      - path: ${GR8B_APP_ENV_FILE:?Set GR8B_APP_ENV_FILE outside the checkout}
+        format: raw
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      ReverseProxy__KnownProxy: ${GR8B_PROXY_IP:-172.30.106.254}
+    volumes:
+      - app-keys:/var/lib/gr8b/keys
+    networks: [frontend, database]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r protocol status rest <&3; test \"$$status\" = 200"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    env_file:
+      - path: ${GR8B_PROXY_ENV_FILE:?Set GR8B_PROXY_ENV_FILE outside the checkout}
+        format: raw
+    environment:
+      GR8B_SITE_ADDRESS: ${GR8B_SITE_ADDRESS:?Set GR8B_SITE_ADDRESS to the staging host}
+      GR8B_TLS_DIRECTIVE: ${GR8B_TLS_DIRECTIVE:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+      - proxy-config:/config
+    ports:
+      - "${GR8B_BIND_ADDRESS:-0.0.0.0}:${GR8B_HTTP_PORT:-80}:80"
+      - "${GR8B_BIND_ADDRESS:-0.0.0.0}:${GR8B_HTTPS_PORT:-443}:443"
+    networks:
+      frontend:
+        ipv4_address: ${GR8B_PROXY_IP:-172.30.106.254}
+      ingress: {}
+    depends_on:
+      app:
+        condition: service_healthy
+
+secrets:
+  db_admin_password:
+    file: ${GR8B_DB_ADMIN_PASSWORD_FILE:?Set GR8B_DB_ADMIN_PASSWORD_FILE outside the checkout}
+  db_app_password:
+    file: ${GR8B_DB_APP_PASSWORD_FILE:?Set GR8B_DB_APP_PASSWORD_FILE outside the checkout}
+
+networks:
+  ingress: {}
+  database:
+    internal: true
+  frontend:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${GR8B_FRONTEND_SUBNET:-172.30.106.0/24}
+
+volumes:
+  db-data:
+  app-keys:
+  proxy-data:
+  proxy-config:

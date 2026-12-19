@@ -1,10 +1,14 @@
-﻿@model Gr8B.ViewModels.InventTableVM
+@model Gr8B.ViewModels.InventTableVM
 
 @{
     ViewBag.Title = "Szczegóły produktu";
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
+@if (ViewBag.ItemMessage is string itemMessage)
+{
+    <div class="alert alert-warning" data-item-message>@itemMessage</div>
+}
 <div class="content-header mb-4">
     <div class="d-flex justify-content-between align-items-center">
         <h1 class="m-0">
@@ -66,14 +70,13 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
-                @using (Html.BeginForm("ToggleStatus", "InventTables", new { id = Model.RecId }, FormMethod.Post))
-                {
-                    @Html.AntiForgeryToken()
+                <form asp-action="ToggleStatus" asp-route-id="@Model.RecId" method="post">
+                    <input type="hidden" name="version" value="@Model.Version" />
                     <button type="submit" class="btn @(Model.IsActive ? "btn-warning" : "btn-success")">
                         <i class="fas @(Model.IsActive ? "fa-eye-slash" : "fa-eye") me-1"></i>
                         @(Model.IsActive ? "Dezaktywuj" : "Aktywuj")
                     </button>
-                }
+                </form>
             </div>
         </div>
     </div>
@@ -124,11 +127,19 @@
                                 </div>
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Grupa produktu:</div>
-                                    <div class="col-sm-7">Model.Inve?.Name</div>
+                                    <div class="col-sm-7">@Model.GroupName</div>
                                 </div>
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Typ produktu:</div>
-                                    <div class="col-sm-7">Model.InventTypeTable?.Name</div>
+                                    <div class="col-sm-7">@Model.TypeName</div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-sm-5 fw-bold">Rodzaj:</div>
+                                    <div class="col-sm-7" data-item-kind="@Model.ItemKind">@Gr8B.Models.ItemKinds.Label(Model.ItemKind)</div>
+                                </div>
+                                <div class="row mb-2">
+                                    <div class="col-sm-5 fw-bold">Sposób realizacji:</div>
+                                    <div class="col-sm-7" data-fulfillment="@Model.FulfillmentMethod">@Gr8B.Models.FulfillmentMethods.Label(Model.FulfillmentMethod)</div>
                                 </div>
                             </div>
                         </div>
@@ -142,15 +153,15 @@
                             <div class="info-card-body p-3">
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Cena podstawowa:</div>
-                                    <div class="col-sm-7">@Model.Price @Model.CurrencyId</div>
+                                    <div class="col-sm-7">@Model.Price?.ToString("N2") @Model.CurrencyCode</div>
                                 </div>
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Dostawca:</div>
-                                    <div class="col-sm-7">Model.VendTable?.VendName</div>
+                                    <div class="col-sm-7">@(Model.VendorName ?? "Brak")</div>
                                 </div>
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Jednostka:</div>
-                                    <div class="col-sm-7">Model.UnitTable?.Name</div>
+                                    <div class="col-sm-7">@Model.UnitCode</div>
                                 </div>
                                 <div class="row mb-2">
                                     <div class="col-sm-5 fw-bold">Status:</div>

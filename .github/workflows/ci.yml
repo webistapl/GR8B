@@ -156,6 +156,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: dev-db scripts on CLI stubs (pinned scope, fail-fast; bash and pwsh)
         run: tools/tests/dev-db-tests.sh
+      - name: Check staging monitor exit codes and events
+        run: tools/tests/staging-monitor-tests.sh
       - name: Validate and start Compose PostgreSQL
         run: |
           cp .env.example .env

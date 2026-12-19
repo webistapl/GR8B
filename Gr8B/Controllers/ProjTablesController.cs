@@ -467,6 +467,10 @@ namespace Gr8B.Controllers
 
             var storedCustId = await (await OwnAsync()).Where(x => x.RecId == id).Select(x => x.CustId).FirstOrDefaultAsync();
             await CustomerBelongsToCompanyAsync(model, storedCustId);
+            var dataAreaId = await _company.CodeAsync();
+            // Faktury robocze projektu muszą zachować klienta projektu (InvoiceSourceIntegrity, egzekwuje też baza).
+            var invoiceError = await InvoiceSourceIntegrity.ProjectCustomerChangeErrorAsync(_context, dataAreaId, id, model.CustId);
+            if (invoiceError != null) ModelState.AddModelError(nameof(ProjTableVM.CustId), invoiceError);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
@@ -484,7 +488,19 @@ namespace Gr8B.Controllers
             entity.ModifiedDate = DateTime.UtcNow;
             entity.ModifiedBy = modifiedBy;
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            {
+                // Faktura powstała równolegle po sprawdzeniu: baza odmawia zmiany klienta projektu.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(nameof(ProjTableVM.CustId), await InvoiceSourceIntegrity.ProjectCustomerChangeErrorAsync(_context, dataAreaId, id, model.CustId)
+                    ?? InvoiceSourceIntegrity.ChangedSourceMessage);
+                await PrepareDropdownsAsync(model);
+                return View(model);
+            }
             return RedirectToAction(nameof(Index));
         }
 

@@ -108,7 +108,7 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
         var lines = await _db.SalesOrderLines.AsNoTracking()
             .Where(l => l.SalesOrderId == order.RecId && l.SalesLineStatus != CancelledLineStatus)
             .OrderBy(l => l.LineNumber).ToListAsync(ct);
-        var items = await _db.InventTables.AsNoTracking().Where(i => lines.Select(l => l.ItemId).Contains(i.RecId))
+        var items = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => lines.Select(l => l.ItemId).Contains(i.RecId))
             .Select(i => new { i.RecId, i.ItemId, i.ItemName, i.IsActive }).ToDictionaryAsync(i => i.RecId, ct);
         var unitIds = lines.Where(l => l.UnitId != null).Select(l => l.UnitId!.Value).Distinct().ToList();
         var units = await _db.UnitTables.AsNoTracking().Where(u => unitIds.Contains(u.RecId)).ToDictionaryAsync(u => u.RecId, ct);
@@ -130,6 +130,9 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             await ValidateRevisionAsync(order, last!, lines, errors, ct);
         else
             await ValidateProjectChoiceAsync(cmd, order, errors, ct);
+        var invoiceError = await InvoiceSourceIntegrity.ConfirmationErrorAsync(_db, cmd.DataAreaId, order.RecId,
+            isRevision ? last!.ProjectRecId : cmd.ExistingProjectId, ct);
+        if (invoiceError != null) errors.Add(invoiceError);
         if (errors.Count > 0)
             return new(ConfirmOutcome.Invalid, null, null, errors);
 
@@ -206,6 +209,15 @@ public sealed class SalesOrderConfirmationService : ISalesOrderConfirmationServi
             await _db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return new(ConfirmOutcome.Confirmed, confirmation.RecId, projectId, Array.Empty<string>());
+        }
+        catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+        {
+            // Potwierdzenie nadaje projekt zamówieniu; faktura robocza bez tego projektu (np. dodana równolegle po walidacji)
+            // zostałaby rozspójniona. Komunikat wymienia faktury do ręcznego rozwiązania.
+            await tx.RollbackAsync(CancellationToken.None);
+            _db.ChangeTracker.Clear();
+            return Fail(ConfirmOutcome.Invalid, await InvoiceSourceIntegrity.ConfirmationErrorAsync(_db, cmd.DataAreaId, cmd.OrderId, null, ct)
+                ?? InvoiceSourceIntegrity.ChangedSourceMessage);
         }
         catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex is DbUpdateException { InnerException: PostgresException { SqlState: "23505" } })
         {

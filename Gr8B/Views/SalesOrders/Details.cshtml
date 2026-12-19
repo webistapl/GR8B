@@ -81,21 +81,25 @@
             </tbody>
         </table>
     }
-    @if (ViewBag.CanCreateInvoice)
+    @* Tworzenie faktury z zamówienia jest wstrzymane (decyzja o typie pozycji i grupie podatkowej): bez przycisku i bez komunikatu. *@
+    @if (ViewBag.InvoiceCreationEnabled == true)
     {
-        <form asp-action="CreateInvoice" method="post" class="mt-3">
-            <input type="hidden" name="salesOrderId" value="@Model.RecId" />
-            @Html.AntiForgeryToken()
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-file-invoice"></i> Utwórz fakturę
-            </button>
-        </form>
-    }
-    else
-    {
-        <div class="alert alert-info mt-3">
-            Nie można utworzyć faktury dla tego zamówienia
-        </div>
+        @if (ViewBag.CanCreateInvoice)
+        {
+            <form asp-action="CreateInvoice" method="post" class="mt-3">
+                <input type="hidden" name="salesOrderId" value="@Model.RecId" />
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-file-invoice"></i> Utwórz fakturę
+                </button>
+            </form>
+        }
+        else
+        {
+            <div class="alert alert-info mt-3">
+                Nie można utworzyć faktury dla tego zamówienia
+            </div>
+        }
     }
 </div>
 
