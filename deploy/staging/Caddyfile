@@ -1,0 +1,7 @@
+{$GR8B_SITE_ADDRESS} {
+    {$GR8B_TLS_DIRECTIVE}
+    basic_auth {
+        {$GR8B_PROXY_USER} {$GR8B_PROXY_PASSWORD_HASH}
+    }
+    reverse_proxy app:8080
+}

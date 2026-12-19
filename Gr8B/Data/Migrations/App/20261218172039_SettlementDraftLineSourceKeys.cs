@@ -41,7 +41,9 @@ namespace Gr8B.Data.Migrations.App
             // Istniejące pozycje dziedziczą zamówienie nagłówka. Pozycja niespójna ze swoim źródłem nie przejdzie nowych FK
             // i zatrzyma migrację zamiast zostać ukryta.
             migrationBuilder.Sql(@"UPDATE erp.""SettlementDraftLine"" l SET ""SalesOrderRecId"" = d.""SalesOrderRecId""
-FROM erp.""SettlementDraft"" d WHERE d.""RecId"" = l.""DraftRecId"";");
+FROM erp.""SettlementDraft"" d WHERE d.""RecId"" = l.""DraftRecId"";
+ALTER TABLE erp.""SettlementDraftLine"" ALTER COLUMN ""SalesOrderRecId"" DROP DEFAULT;");
+            // 0 służył tylko do dodania kolumny NOT NULL; zastępcza wartość klucza nie zostaje w schemacie (audyt US-006).
 
             migrationBuilder.AddUniqueConstraint(
                 name: "AK_SettlementDraft_RecId_Order",
