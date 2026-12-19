@@ -70,14 +70,13 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Anuluj</button>
-                @using (Html.BeginForm("ToggleStatus", "InventTables", new { id = Model.RecId }, FormMethod.Post))
-                {
-                    @Html.AntiForgeryToken()
+                <form asp-action="ToggleStatus" asp-route-id="@Model.RecId" method="post">
+                    <input type="hidden" name="version" value="@Model.Version" />
                     <button type="submit" class="btn @(Model.IsActive ? "btn-warning" : "btn-success")">
                         <i class="fas @(Model.IsActive ? "fa-eye-slash" : "fa-eye") me-1"></i>
                         @(Model.IsActive ? "Dezaktywuj" : "Aktywuj")
                     </button>
-                }
+                </form>
             </div>
         </div>
     </div>

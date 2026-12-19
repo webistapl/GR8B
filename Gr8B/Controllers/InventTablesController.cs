@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace Gr8B.Controllers
 {
     [Authorize(Roles = "Sprzedaż,Admin")]
+    [RequireCompany]
     public class InventTablesController : Controller
     {
         private readonly AppDbContext _context;
@@ -210,7 +211,7 @@ namespace Gr8B.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ToggleStatus(long id)
+        public async Task<IActionResult> ToggleStatus(long id, uint version)
         {
             var product = await (await OwnAsync()).FirstOrDefaultAsync(i => i.RecId == id);
             if (product == null)
@@ -219,6 +220,7 @@ namespace Gr8B.Controllers
             var actor = _userContext.RequireActor();
             var employeeRecId = await _userContext.RequireEmployeeRecIdAsync();
 
+            _context.Entry(product).Property(i => i.Version).OriginalValue = version;
             product.IsActive = !product.IsActive;
             product.ModifiedBy = employeeRecId;
             product.ModifiedDateTime = DateTime.UtcNow;
@@ -237,7 +239,14 @@ namespace Gr8B.Controllers
             };
 
             _context.AuditLogs.Add(auditLog);
-            _context.SaveChanges();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(ItemCardService.ConflictMessage);
+            }
 
             return RedirectToAction("Details", new { id = product.RecId, statusChanged = true });
         }

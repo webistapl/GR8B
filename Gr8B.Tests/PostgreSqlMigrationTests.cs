@@ -133,7 +133,7 @@ public class PostgreSqlMigrationTests
         Assert.Equal(DateTimeKind.Utc, item.CreatedDateTime!.Value.Kind);
         Assert.Equal(employee.RecId, item.CreatedBy);
         Assert.InRange(item.CreatedDateTime!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
-        Assert.IsType<RedirectToActionResult>(await controller.ToggleStatus(item.RecId));
+        Assert.IsType<RedirectToActionResult>(await controller.ToggleStatus(item.RecId, item.Version));
         app.ChangeTracker.Clear();
         item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
         Assert.False(item.IsActive);

@@ -1,5 +1,6 @@
 using Gr8B.Companies;
 using Gr8B.Controllers;
+using Gr8B.Data;
 using Gr8B.ViewModels;
 using Gr8B.Engine;
 using Gr8B.Models;
@@ -8,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using System.Net;
+using static Gr8B.Tests.HttpHelpers;
 
 namespace Gr8B.Tests;
 
@@ -19,6 +22,64 @@ namespace Gr8B.Tests;
 public partial class PostgreSqlItemCardTests
 {
     private static readonly ICompanyContext Dev2 = new FixedCompanyContext("DEV2");
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Http_item_write_requires_the_company_of_the_open_form(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        await db.SeedAsync();
+        var employee = await db.AddEmployeeAsync();
+        var dictionaries = await DictionariesAsync(db);
+        var (user, scope) = Actor(employee);
+        using var actor = scope;
+
+        long itemId;
+        string userName;
+        Dictionary<string, long> companies;
+        await using (var app = db.NewApp(user))
+        {
+            var created = await new ItemCardService(app, user, Dev1).CreateAsync(
+                Input(dictionaries, "HTTP-COMPANY", ItemKinds.Goods, FulfillmentMethods.Purchase));
+            Assert.True(created.Succeeded);
+            itemId = created.RecId;
+            userName = (await app.Employees.SingleAsync(e => e.RecId == employee)).Email!.Split('@')[0];
+            companies = await app.Companies.ToDictionaryAsync(c => c.DataAreaId, c => c.RecId);
+        }
+
+        using var factory = new AppFactory(configure: services =>
+        {
+            PostgreSqlOrderHttpTests.UseNpgsql<AuthDbContext>(services, db.ConnectionString, "auth");
+            PostgreSqlOrderHttpTests.UseNpgsql<AppDbContext>(services, db.ConnectionString, "erp");
+        });
+        var testPassword = Guid.NewGuid().ToString("N") + "Aa1!";
+        var account = await factory.SeedUserAsync(userName, testPassword, "Sprzedaż");
+        await factory.SetMembershipAsync(account, companies["DEV1"], true);
+        await factory.SetMembershipAsync(account, companies["DEV2"], true);
+        var client = NewClient(factory);
+        Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(client, userName, testPassword)).StatusCode);
+
+        var details = await client.GetStringAsync($"/InventTables/Details/{itemId}?company=DEV1");
+        Assert.Contains("name=\"__Company\" value=\"DEV1\"", details);
+        var select = await client.GetStringAsync("/Company/Select");
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/Company/Select", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["company"] = "DEV2", ["returnUrl"] = "/", ["__RequestVerificationToken"] = FormToken(select) }))).StatusCode);
+
+        var version = (await ReadAsync(db, itemId)).Version.ToString();
+        Assert.Contains($"name=\"version\" value=\"{version}\"", details);
+        var toggleForm = new Dictionary<string, string> { ["__RequestVerificationToken"] = FormToken(details), ["version"] = version };
+        var toggleUrl = $"/InventTables/ToggleStatus/{itemId}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(toggleUrl, new FormUrlEncodedContent(toggleForm))).StatusCode);
+        Assert.True((await ReadAsync(db, itemId)).IsActive);
+
+        toggleForm["__Company"] = "DEV2";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(toggleUrl, new FormUrlEncodedContent(toggleForm))).StatusCode);
+        toggleForm["__Company"] = "DEV1";
+        Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync(toggleUrl, new FormUrlEncodedContent(toggleForm))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(toggleUrl, new FormUrlEncodedContent(toggleForm))).StatusCode);
+        Assert.False((await ReadAsync(db, itemId)).IsActive);
+    }
 
     [PostgreSqlTheory]
     [InlineData("GR8B_POSTGRES_TEST_A")]
@@ -53,7 +114,7 @@ public partial class PostgreSqlItemCardTests
             Assert.IsType<NotFoundResult>(await controller.Details(own));
             Assert.IsType<NotFoundResult>(await controller.Edit(own));
             Assert.IsType<NotFoundResult>(await controller.Delete(own));
-            Assert.IsType<NotFoundResult>(await controller.ToggleStatus(own));
+            Assert.IsType<NotFoundResult>(await controller.ToggleStatus(own, (await ReadAsync(db, own)).Version));
             Assert.IsType<NotFoundResult>(await controller.DeleteConfirmed(own, (await ReadAsync(db, own)).Version));
             var service = new ItemCardService(app, user, Dev2);
             var form = Form(await ReadAsync(db, own));
