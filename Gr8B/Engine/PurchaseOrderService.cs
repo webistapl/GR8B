@@ -331,7 +331,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
         var salesOrderIds = new List<long>();
         if (cmd.Lines.Count == 0) errors.Add("Dodaj co najmniej jedną pozycję.");
         var itemIds = cmd.Lines.Select(l => l.ItemId).Distinct().ToList();
-        var found = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => new { i.RecId, i.UnitId }).ToListAsync(ct);
+        var found = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => itemIds.Contains(i.RecId) && i.IsActive).Select(i => new { i.RecId, i.UnitId }).ToListAsync(ct);
         foreach (var f in found) items[f.RecId] = new ItemRef(f.UnitId);
 
         var sources = new Dictionary<long, (string DataAreaId, long? ProjId, long Status, int LineStatus)>();
@@ -398,7 +398,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
         if (errors.Count > 0)
             return new(WorkOrderOutcome.Invalid, null, null, errors);
 
-        var items = await _db.InventTables.AsNoTracking().Where(i => order.Lines.Select(l => l.ItemId).Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, ct);
+        var items = await _db.InventTables.AsNoTracking().InCompany(order.DataAreaId).Where(i => order.Lines.Select(l => l.ItemId).Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, ct);
         var units = await _db.UnitTables.AsNoTracking().ToDictionaryAsync(u => u.RecId, u => u.UnitId, ct);
         var last = await _db.PurchOrderConfirmations.AsNoTracking().Where(c => c.PurchOrderRecId == cmd.OrderId).MaxAsync(c => (int?)c.VersionNo, ct) ?? 0;
 

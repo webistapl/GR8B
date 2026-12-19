@@ -44,7 +44,7 @@ public class PostgreSqlMigrationTests
         await auth.Database.MigrateAsync();
         await app.Database.MigrateAsync();
         Assert.Single(await auth.Database.GetAppliedMigrationsAsync());
-        Assert.Equal(37, (await app.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(42, (await app.Database.GetAppliedMigrationsAsync()).Count());
         // Nowa oferta wymaga jednego aktywnego domyślnego stanu ROB.
         var draft = await app.SalesQuotationStatuses.AsNoTracking().Where(s => s.StatusCode == "ROB").ToListAsync();
         Assert.Equal(("Robocza", true, true), (Assert.Single(draft).StatusName, draft[0].IsActive, draft[0].IsDefault));
@@ -121,9 +121,11 @@ public class PostgreSqlMigrationTests
         var account = new Actor("9f1c2d3e-ab12-4c5d-8e9f-0a1b2c3d4e5f", "tester@example.test");
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
         using var actorScope = userContext.BeginScope(account, employee.RecId);
-        var controller = new InventTablesController(app, null!, null!, userContext);
+        await app.EnsureCompanyAsync("DEV1");
+        var controller = new InventTablesController(app, null!, null!, userContext, new FixedCompanyContext("DEV1"));
         var created = await controller.Create(new InventCreateVM { Invent = new InventTableVM {
             ItemId = "TSK8-ITEM", ItemName = "Probe", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
+            ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase,
             VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1.2345m } });
         Assert.IsType<RedirectToActionResult>(created);
         app.ChangeTracker.Clear();
@@ -131,7 +133,7 @@ public class PostgreSqlMigrationTests
         Assert.Equal(DateTimeKind.Utc, item.CreatedDateTime!.Value.Kind);
         Assert.Equal(employee.RecId, item.CreatedBy);
         Assert.InRange(item.CreatedDateTime!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
-        Assert.IsType<RedirectToActionResult>(await controller.ToggleStatus(item.RecId));
+        Assert.IsType<RedirectToActionResult>(await controller.ToggleStatus(item.RecId, item.Version));
         app.ChangeTracker.Clear();
         item = await app.InventTables.SingleAsync(i => i.ItemId == "TSK8-ITEM");
         Assert.False(item.IsActive);

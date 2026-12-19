@@ -338,16 +338,17 @@ public class PostgreSqlCompanyKeysTests
             return q.RecId;
         }
 
-        private (long Item, long Unit)? _itemFixtures;
+        private (long Currency, long Unit, long Vendor, long Group, long Type)? _itemDictionaries;
+        private readonly Dictionary<string, long> _items = new();
 
-        /// <summary>Pozycja oferty wskazuje towar i jednostkę; tworzone raz na bazę.</summary>
+        /// <summary>Pozycja oferty wskazuje towar spółki oferty i jednostkę; towar tworzony raz na spółkę.</summary>
         public async Task<long> AddLineAsync(string dataAreaId, long quotationId, int lineNum)
         {
             await using var app = NewApp();
-            await EnsureItemAsync(app);
+            var item = await EnsureItemAsync(app, dataAreaId);
             var line = new SalesQuotationLine
             {
-                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = _itemFixtures!.Value.Item, UnitId = _itemFixtures.Value.Unit,
+                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = item, UnitId = _itemDictionaries!.Value.Unit,
                 Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
             };
             app.SalesQuotationLines.Add(line);
@@ -355,12 +356,11 @@ public class PostgreSqlCompanyKeysTests
             return line.RecId;
         }
 
-        /// <summary>RecId towaru testowego (tworzonego raz na bazę).</summary>
-        public async Task<long> ItemAsync()
+        /// <summary>RecId towaru testowego spółki (kartoteka jest spółkowa; tworzony raz na spółkę).</summary>
+        public async Task<long> ItemAsync(string dataAreaId = "DEV1")
         {
             await using var app = NewApp();
-            await EnsureItemAsync(app);
-            return _itemFixtures!.Value.Item;
+            return await EnsureItemAsync(app, dataAreaId);
         }
 
         /// <summary>Przestawia ofertę w status roboczy ROB, w którym wolno zmieniać pozycje.</summary>
@@ -379,9 +379,12 @@ public class PostgreSqlCompanyKeysTests
             await app.SaveChangesAsync();
         }
 
-        private async Task EnsureItemAsync(AppDbContext app)
+        /// <summary>Jednostka towarów testowych (wspólny słownik).</summary>
+        public long ItemUnit => _itemDictionaries!.Value.Unit;
+
+        private async Task<long> EnsureItemAsync(AppDbContext app, string dataAreaId)
         {
-            if (_itemFixtures == null)
+            if (_itemDictionaries == null)
             {
                 var currency = new CurrencyTable { CurrencyCode = "LNE", CurrencyName = "Lines", IsActive = true };
                 var unit = new UnitTable { UnitId = "LNE", UnitName = "Lines", IsActive = true };
@@ -390,12 +393,20 @@ public class PostgreSqlCompanyKeysTests
                 var type = new InventTypeTable { TypeCode = "LNE", TypeName = "Lines type", IsActive = true };
                 app.AddRange(currency, unit, vendor, group, type);
                 await app.SaveChangesAsync();
-                var item = new InventTable { ItemId = "LNE-1", ItemName = "Line item", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
-                    VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1m };
+                _itemDictionaries = (currency.RecId, unit.RecId, vendor.RecId, group.RecId, type.RecId);
+            }
+            if (!_items.TryGetValue(dataAreaId, out var id))
+            {
+                var d = _itemDictionaries.Value;
+                // Ten sam kod w każdej spółce: kod jest unikalny tylko w spółce (decyzja 4.1).
+                var item = new InventTable { DataAreaId = dataAreaId, ItemId = "LNE-1", ItemName = "Line item", IsActive = true,
+                    CurrencyId = d.Currency, UnitId = d.Unit, VendorId = d.Vendor, InventGroupId = d.Group, InventTypeId = d.Type, PackQty = 1m,
+                    ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase };
                 app.Add(item);
                 await app.SaveChangesAsync();
-                _itemFixtures = (item.RecId, unit.RecId);
+                _items[dataAreaId] = id = item.RecId;
             }
+            return id;
         }
         public long OrderStatus { get; private set; }
         public long OrderType { get; private set; }

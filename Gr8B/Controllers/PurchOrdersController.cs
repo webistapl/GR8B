@@ -183,7 +183,7 @@ public class PurchOrdersController : Controller
             Vendors = await _db.VendTables.AsNoTracking().OrderBy(v => v.VendName).Select(v => new SelectListItem(v.VendName, v.RecId.ToString())).ToListAsync(),
             Projects = await _db.ProjTables.AsNoTracking().InCompany(code).Where(p => p.IsActive).OrderBy(p => p.ProjName).Select(p => new SelectListItem(p.ProjId + " - " + p.ProjName, p.RecId.ToString())).ToListAsync(),
             Currencies = await _db.CurrencyTables.AsNoTracking().OrderBy(c => c.CurrencyCode).Select(c => new SelectListItem(c.CurrencyCode, c.RecId.ToString())).ToListAsync(),
-            Items = await _db.InventTables.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync()
+            Items = await _db.InventTables.AsNoTracking().InCompany(code).Where(i => i.IsActive).OrderBy(i => i.ItemId).Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString())).ToListAsync()
         };
     }
 
@@ -194,7 +194,7 @@ public class PurchOrdersController : Controller
         if (o == null) return null;
         var itemIds = o.Lines.Select(l => l.ItemId).Distinct().ToList();
         var sourceIds = o.Lines.Where(l => l.RefSalesOrderLine != null).Select(l => l.RefSalesOrderLine!.Value).Distinct().ToList();
-        var items = await _db.InventTables.AsNoTracking().Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId + " - " + i.ItemName);
+        var items = await _db.InventTables.AsNoTracking().InCompany(code).Where(i => itemIds.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId + " - " + i.ItemName);
         var units = await _db.UnitTables.AsNoTracking().ToDictionaryAsync(u => u.RecId, u => u.UnitId);
         var sources = await _db.SalesOrderLines.AsNoTracking().Where(l => sourceIds.Contains(l.RecId))
             .Select(l => new { l.RecId, Label = l.SalesOrder.SalesOrderId + " / poz. " + l.LineNumber }).ToDictionaryAsync(l => l.RecId, l => l.Label);

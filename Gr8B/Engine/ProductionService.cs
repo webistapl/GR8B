@@ -94,11 +94,11 @@ public sealed class ProductionService : IProductionService
         var errors = new List<string>();
         if (Clean(cmd.Name) == null) errors.Add("Podaj nazwę wzorca.");
         if (cmd.BaseQty <= 0 || !FourDecimals(cmd.BaseQty)) errors.Add("Ilość bazowa musi być dodatnia (najwyżej 4 miejsca po przecinku).");
-        if (!await _db.InventTables.AsNoTracking().AnyAsync(i => i.RecId == cmd.ItemId, ct)) errors.Add("Wyrób nie istnieje.");
+        if (!await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).AnyAsync(i => i.RecId == cmd.ItemId, ct)) errors.Add("Wyrób nie istnieje.");
         if (cmd.Operations.Count == 0) errors.Add("Wzorzec wymaga co najmniej jednej operacji.");
         ValidateOperations(cmd.Operations, errors);
         var compIds = cmd.Components.Select(c => c.ItemId).Distinct().ToList();
-        var found = await _db.InventTables.AsNoTracking().Where(i => compIds.Contains(i.RecId)).Select(i => new { i.RecId, i.UnitId }).ToDictionaryAsync(i => i.RecId, ct);
+        var found = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => compIds.Contains(i.RecId)).Select(i => new { i.RecId, i.UnitId }).ToDictionaryAsync(i => i.RecId, ct);
         foreach (var c in cmd.Components)
         {
             if (!found.ContainsKey(c.ItemId)) errors.Add($"Komponent {c.ItemId} nie istnieje.");
@@ -160,7 +160,7 @@ public sealed class ProductionService : IProductionService
         var project = await _db.ProjTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(p => p.RecId == cmd.ProjectId).Select(p => new { p.IsActive }).FirstOrDefaultAsync(ct);
         if (project == null) errors.Add("Projekt nie istnieje w tej spółce.");
         else if (!project.IsActive) errors.Add("Projekt jest nieaktywny.");
-        var item = await _db.InventTables.AsNoTracking().Where(i => i.RecId == cmd.ItemId).Select(i => new { i.UnitId }).FirstOrDefaultAsync(ct);
+        var item = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => i.RecId == cmd.ItemId).Select(i => new { i.UnitId }).FirstOrDefaultAsync(ct);
         if (item == null) errors.Add("Wyrób nie istnieje.");
         if (cmd.Qty <= 0 || !FourDecimals(cmd.Qty)) errors.Add("Ilość musi być dodatnia (najwyżej 4 miejsca po przecinku).");
         if (cmd.PlannedEnd < cmd.PlannedStart) errors.Add("Termin zakończenia jest wcześniejszy niż rozpoczęcia.");
@@ -191,7 +191,7 @@ public sealed class ProductionService : IProductionService
         {
             ValidateOperations(cmd.ManualOperations, errors);
             var ids = cmd.ManualComponents.Select(c => c.ItemId).Distinct().ToList();
-            var found = await _db.InventTables.AsNoTracking().Where(i => ids.Contains(i.RecId)).Select(i => new { i.RecId, i.UnitId }).ToDictionaryAsync(i => i.RecId, ct);
+            var found = await _db.InventTables.AsNoTracking().InCompany(cmd.DataAreaId).Where(i => ids.Contains(i.RecId)).Select(i => new { i.RecId, i.UnitId }).ToDictionaryAsync(i => i.RecId, ct);
             foreach (var c in cmd.ManualComponents)
             {
                 if (!found.ContainsKey(c.ItemId)) errors.Add($"Komponent {c.ItemId} nie istnieje.");
@@ -406,7 +406,7 @@ public sealed class ProductionService : IProductionService
             .Join(_db.ProductionOrders.InCompany(dataAreaId).Where(o => o.ProjectRecId == projectId && o.Status != ProductionStatuses.Cancelled), c => c.ProductionOrderRecId, o => o.RecId, (c, o) => c)
             .GroupBy(c => new { c.ItemId, c.UnitId }).Select(g => new { g.Key.ItemId, g.Key.UnitId, Required = g.Sum(c => c.QtyRequired) }).ToListAsync(ct);
         var ids = rows.Select(r => r.ItemId).ToList();
-        var codes = await _db.InventTables.AsNoTracking().Where(i => ids.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId, ct);
+        var codes = await _db.InventTables.AsNoTracking().InCompany(dataAreaId).Where(i => ids.Contains(i.RecId)).ToDictionaryAsync(i => i.RecId, i => i.ItemId, ct);
         return rows.OrderBy(r => codes.GetValueOrDefault(r.ItemId, "")).Select(r => new ComponentDemandRow(r.ItemId, codes.GetValueOrDefault(r.ItemId, ""), r.UnitId, r.Required)).ToList();
     }
 }
