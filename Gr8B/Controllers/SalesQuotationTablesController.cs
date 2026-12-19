@@ -26,10 +26,14 @@ namespace Gr8B.Controllers
         private readonly IDropdownProvider      _dropdowns;
         private readonly ICompanyContext        _company;
         private readonly SalesQuotationReleaseService _release;
+        private readonly SalesQuotationConversionService _conversion;
+        private readonly SalesQuotationCopyService _copy;
 
         public SalesQuotationTablesController(AppDbContext context, IUserContextService userContextService, NumberSequenceService numberSequenceService, IDropdownProvider dropdowns, ICompanyContext company,
-            SalesQuotationReleaseService? release = null)
+            SalesQuotationReleaseService? release = null, SalesQuotationConversionService? conversion = null, SalesQuotationCopyService? copy = null)
         {
+            _copy = copy ?? new SalesQuotationCopyService(context, numberSequenceService);
+            _conversion = conversion ?? new SalesQuotationConversionService(context, numberSequenceService);
             _company = company;
             _release = release ?? new SalesQuotationReleaseService(context, new ClosedFinanceProfileGate());
             _context = context;
@@ -94,6 +98,9 @@ namespace Gr8B.Controllers
                 .OrderBy(l => l.LineNum)
                 .ToListAsync();
 
+            var order = quotation.SalesOrderId == null ? null : await _context.SalesOrders.AsNoTracking().InCompany(quotation.DataAreaId)
+                .Where(o => o.RecId == quotation.SalesOrderId).Select(o => new { o.RecId, o.SalesOrderId }).FirstOrDefaultAsync();
+
             return new SalesQuotationTableVM
             {
                 Quotation = quotation,
@@ -106,6 +113,15 @@ namespace Gr8B.Controllers
                 Changes = await _context.SalesQuotationStatusChanges.AsNoTracking().InCompany(quotation.DataAreaId)
                     .Where(c => c.QuotationRecId == id).OrderByDescending(c => c.ChangedDateTime).ThenByDescending(c => c.RecId).ToListAsync(),
                 ActionErrors = errors?.ToList() ?? new List<string>(),
+                Order = order == null ? null : (order.RecId, order.SalesOrderId),
+                StatusCode = quotation.SalesQuotationStatusNavigation?.StatusCode,
+                CopiedFrom = quotation.CopiedFromQuotationRecId == null ? null : await _context.SalesQuotationTables.AsNoTracking().InCompany(quotation.DataAreaId)
+                    .Where(q => q.RecId == quotation.CopiedFromQuotationRecId).Select(q => q.QuotationId).FirstOrDefaultAsync(),
+                CopiedTo = await _context.SalesQuotationTables.AsNoTracking().InCompany(quotation.DataAreaId)
+                    .Where(q => q.CopiedFromQuotationRecId == quotation.RecId).OrderBy(q => q.RecId)
+                    .Select(q => new SelectListItem(q.QuotationId, q.RecId.ToString())).ToListAsync(),
+                OrderTypes = await _context.OrderTypeTables.AsNoTracking().OrderBy(t => t.TypeName)
+                    .Select(t => new SelectListItem(t.TypeName, t.RecId.ToString())).ToListAsync(),
                 Items = await _context.InventTables.AsNoTracking().InCompany(quotation.DataAreaId).Where(i => i.IsActive)
                     .OrderBy(i => i.ItemId)
                     .Select(i => new SelectListItem(i.ItemId + " - " + i.ItemName, i.RecId.ToString()))
@@ -165,6 +181,43 @@ namespace Gr8B.Controllers
         {
             var employee = await _userContextService.RequireEmployeeRecIdAsync();
             return await ActionResultAsync(id, await _release.RecordHandoverAsync(await _company.CodeAsync(), id, versionId, handoverDate, channel, Actor(employee)));
+        }
+
+        // POST: SalesQuotationTables/Convert/5 — TSK-023/024: jedno robocze zamówienie z najnowszej wydanej wersji.
+        // Ponowienie zwraca istniejące zamówienie; wymaga prawa SalesOrder.Maintain.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesOrderMaintain)]
+        public async Task<IActionResult> Convert(long id, long versionId, long orderTypeId)
+        {
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            var result = await _conversion.ConvertAsync(new ConvertQuotationCommand(await _company.CodeAsync(), id, versionId, orderTypeId, Actor(employee)));
+            if (result.Success)
+                return RedirectToAction("Details", "SalesOrders", new { id = result.OrderRecId });
+            return await ActionResultAsync(id, new QuotationActionResult(result.Outcome, null, result.Errors));
+        }
+
+        // POST: SalesQuotationTables/MarkLost/5 — US-012: wydana oferta bez zamówienia przechodzi w stan Utracona (UTR) z powodem.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireOperationRight(OperationRights.SalesQuotationRelease)]
+        public async Task<IActionResult> MarkLost(long id, uint version, string? reason)
+        {
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            return await ActionResultAsync(id, await _release.MarkLostAsync(await _company.CodeAsync(), id, version, reason, Actor(employee)));
+        }
+
+        // POST: SalesQuotationTables/CopyToNew/5 — US-012: nowa oferta robocza z ostatniej wydanej wersji; źródło bez zmian.
+        // Jak „Nowa oferta” nie wymaga osobnego prawa; ten sam token formularza zwraca istniejącą kopię.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CopyToNew(long id, Guid token)
+        {
+            var employee = await _userContextService.RequireEmployeeRecIdAsync();
+            var result = await _copy.CopyAsync(new CopyQuotationCommand(await _company.CodeAsync(), id, token, Actor(employee)));
+            if (result.Success)
+                return RedirectToAction(nameof(Details), new { id = result.QuotationRecId });
+            return await ActionResultAsync(id, new QuotationActionResult(result.Outcome, null, result.Errors));
         }
 
         // GET: SalesQuotationTables/QuotationVersion/5?versionNo=1 — treść wydanej wersji (migawka).
