@@ -37,6 +37,8 @@ public static class DraftIssueCodes
     public const string OrderNotConfirmed = "ORDER_NOT_CONFIRMED";
     public const string TermsChanged = "TERMS_CHANGED";
     public const string PartyChanged = "PARTY_CHANGED";
+    public const string NoLines = "DRAFT_NO_LINES";
+    public const string ConfirmationMissing = "CONFIRMATION_MISSING";
     public const string SourceMissing = "SOURCE_MISSING";
     public const string QtyUnavailable = "QTY_UNAVAILABLE";
     public const string AmountChanged = "AMOUNT_CHANGED";
@@ -203,12 +205,20 @@ public sealed class SettlementDraftService : ISettlementDraftService
         if (draft.Status == SettlementDraftStatuses.Cancelled)
             return new(draft.RecId, draft.DraftNumber, new[] { new DraftIssue(DraftIssueCodes.Cancelled, "Szkic jest anulowany.") });
 
+        if (draft.Lines.Count == 0)
+            issues.Add(new(DraftIssueCodes.NoLines, "Szkic nie zawiera pozycji rozliczenia."));
+
         var order = await _db.SalesOrders.AsNoTracking().InCompany(dataAreaId).SingleAsync(o => o.RecId == draft.SalesOrderRecId, ct);
         var confirmed = await _db.SalesOrderStatuses.AsNoTracking().AnyAsync(s => s.RecId == order.SalesOrderStatus && s.StatusCode == OrderStatusCodes.Confirmed, ct);
         if (!confirmed)
             issues.Add(new(DraftIssueCodes.OrderNotConfirmed, "Zamówienie nie jest w stanie potwierdzonym (np. jest otwarte do zmiany warunków)."));
         var terms = await _db.SalesOrderConfirmations.AsNoTracking().Include(c => c.Lines)
-            .Where(c => c.SalesOrderRecId == draft.SalesOrderRecId).OrderByDescending(c => c.VersionNo).FirstAsync(ct);
+            .Where(c => c.SalesOrderRecId == draft.SalesOrderRecId).OrderByDescending(c => c.VersionNo).FirstOrDefaultAsync(ct);
+        if (terms == null)
+        {
+            issues.Add(new(DraftIssueCodes.ConfirmationMissing, "Brak potwierdzonych warunków zamówienia."));
+            return new(draft.RecId, draft.DraftNumber, issues);
+        }
         if (terms.VersionNo != draft.ConfirmationVersionNo)
             issues.Add(new(DraftIssueCodes.TermsChanged, $"Szkic powstał na warunkach wersji {draft.ConfirmationVersionNo}, a obowiązuje wersja {terms.VersionNo}."));
         if (terms.CustId != draft.CustId || terms.ProjectRecId != draft.ProjectRecId || terms.CurrencyCode != draft.CurrencyCode)

@@ -32,18 +32,21 @@ public class SettlementDraftsController : Controller
     {
         var order = await _db.SalesOrders.AsNoTracking().InCompany(await _company.CodeAsync()).FirstOrDefaultAsync(o => o.RecId == orderId);
         if (order == null) return NotFound();
-        var currency = await _db.CurrencyTables.AsNoTracking().Where(c => c.RecId == order.CurrencyCode).Select(c => c.CurrencyCode).FirstOrDefaultAsync();
         var drafts = await _db.SettlementDrafts.AsNoTracking().Include(d => d.Lines).Where(d => d.SalesOrderRecId == orderId).OrderByDescending(d => d.RecId).ToListAsync();
+        var currencyIds = drafts.Select(d => d.CurrencyCode).Distinct().ToArray();
+        var currencies = await _db.CurrencyTables.AsNoTracking().Where(c => currencyIds.Contains(c.RecId))
+            .ToDictionaryAsync(c => c.RecId, c => c.CurrencyCode);
         var numbers = await _db.SalesOrderLines.AsNoTracking().Where(l => l.SalesOrderId == orderId).ToDictionaryAsync(l => l.RecId, l => l.LineNumber);
         var checks = new Dictionary<long, IReadOnlyList<DraftIssue>>();
         foreach (var d in drafts)
             checks[d.RecId] = (await _service.VerifyAsync(order.DataAreaId, d.RecId, HttpContext.RequestAborted))?.Issues ?? Array.Empty<DraftIssue>();
         return View(new SettlementDraftListVM
         {
-            OrderId = orderId, OrderNumber = order.SalesOrderId, Currency = currency ?? "",
+            OrderId = orderId, OrderNumber = order.SalesOrderId,
             Drafts = drafts.Select(d => new SettlementDraftRowVM
             {
                 Id = d.RecId, Number = d.DraftNumber, Issues = checks[d.RecId].Select(i => i.Message).ToList(), Status = d.Status, ProposedDate = d.ProposedDate, NetAmount = d.NetAmount, By = d.CreatedByAccount,
+                Currency = currencies.GetValueOrDefault(d.CurrencyCode) ?? "",
                 Lines = d.Lines.OrderBy(l => numbers.GetValueOrDefault(l.SalesOrderLineRecId)).Select(l =>
                     $"poz. {numbers.GetValueOrDefault(l.SalesOrderLineRecId)}: {l.Qty:0.####} × {l.SalesPrice:0.##} (rabat {l.DiscountPercentage:0.##}%) = {l.NetAmount:0.00} netto").ToList()
             }).ToList()

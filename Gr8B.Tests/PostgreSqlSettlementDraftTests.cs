@@ -320,6 +320,20 @@ public class PostgreSqlSettlementDraftTests
         Assert.Contains("data-draft-current=\"ROZ-0001\"", index); // TSK-034: szkic zgodny z bieżącymi źródłami
         Assert.Contains("18,00 netto", index.Replace('.', ',')); // 2 szt. z 90/10
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/SettlementDrafts/Index?orderId={o.Id}&company=DEV2")).StatusCode);
+
+        string draftCurrency;
+        await using (var app = db.NewApp())
+        {
+            draftCurrency = await app.CurrencyTables.Where(x => x.RecId == db.Currency).Select(x => x.CurrencyCode).SingleAsync();
+            var otherCurrency = new CurrencyTable { CurrencyCode = "VFX", CurrencyName = "Verification fixture", IsActive = true };
+            app.CurrencyTables.Add(otherCurrency);
+            await app.SaveChangesAsync();
+            var order = await app.SalesOrders.SingleAsync(x => x.RecId == o.Id);
+            order.CurrencyCode = otherCurrency.RecId;
+            await app.SaveChangesAsync();
+        }
+        var historical = WebUtility.HtmlDecode(await client.GetStringAsync($"/SettlementDrafts/Index?orderId={o.Id}&company=DEV1"));
+        Assert.Contains($"netto 18,00 {draftCurrency}", historical.Replace('.', ','));
     }
 
     private static async Task<DraftVerification> VerifyAsync(Ctx c, long draftId, IFulfillmentAllocationReader? allocations = null)
@@ -406,6 +420,36 @@ public class PostgreSqlSettlementDraftTests
             await app.SaveChangesAsync();
         }
         Assert.Equal(new[] { DraftIssueCodes.AmountChanged, DraftIssueCodes.TotalMismatch }, Codes(await VerifyAsync(c, renewed.DraftId.Value)));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("GR8B_POSTGRES_TEST_A")]
+    [Trait("Category", "PostgreSQL")]
+    public async Task Verification_reports_empty_drafts_and_missing_confirmation(string variable)
+    {
+        await using var db = await PostgreSqlCompanyKeysTests.TemporaryDb.CreateAsync(variable);
+        var c = await SetupWithNumbersAsync(db);
+        var o = await ConfirmedAsync(c, "SO-EMPTY");
+        var delivery = await DeliverAsync(c, o, 1m);
+        var created = await Create(c, Dc(c, o.Id, null, L(delivery, 1m)));
+        Assert.True(created.Success);
+        var draftId = created.DraftId!.Value;
+
+        await using (var app = db.NewApp())
+        {
+            await app.SettlementDraftLines.Where(l => l.DraftRecId == draftId).ExecuteDeleteAsync();
+            await app.SettlementDrafts.Where(d => d.RecId == draftId).ExecuteUpdateAsync(set => set.SetProperty(d => d.NetAmount, 0m));
+        }
+        Assert.Equal(new[] { DraftIssueCodes.NoLines }, Codes(await VerifyAsync(c, draftId)));
+
+        await using (var app = db.NewApp())
+        {
+            var confirmations = app.SalesOrderConfirmations.Where(x => x.SalesOrderRecId == o.Id);
+            var confirmationIds = confirmations.SelectMany(x => x.Lines).Select(x => x.RecId);
+            await app.SalesOrderConfirmationLines.Where(x => confirmationIds.Contains(x.RecId)).ExecuteDeleteAsync();
+            await confirmations.ExecuteDeleteAsync();
+        }
+        Assert.Equal(new[] { DraftIssueCodes.ConfirmationMissing, DraftIssueCodes.NoLines }, Codes(await VerifyAsync(c, draftId)));
     }
 
     [PostgreSqlTheory]

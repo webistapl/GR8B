@@ -39,6 +39,7 @@ public class SettlementDraftRowVM
     public string Status { get; set; } = "";
     public DateOnly ProposedDate { get; set; }
     public decimal NetAmount { get; set; }
+    public string Currency { get; set; } = "";
     public string By { get; set; } = "";
     public IReadOnlyList<string> Lines { get; set; } = Array.Empty<string>();
 
@@ -50,6 +51,5 @@ public class SettlementDraftListVM
 {
     public long OrderId { get; set; }
     public string OrderNumber { get; set; } = "";
-    public string Currency { get; set; } = "";
     public IReadOnlyList<SettlementDraftRowVM> Drafts { get; set; } = Array.Empty<SettlementDraftRowVM>();
 }

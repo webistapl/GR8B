@@ -7,7 +7,7 @@
     @foreach (var d in Model.Drafts)
     {
         <div class="card mb-2"><div class="card-body py-2">
-            <strong>@d.Number</strong> &mdash; @d.Status, data @d.ProposedDate.ToString("yyyy-MM-dd"), netto @d.NetAmount.ToString("0.00") @Model.Currency, przygotował(a) @d.By
+            <strong>@d.Number</strong> &mdash; @d.Status, data @d.ProposedDate.ToString("yyyy-MM-dd"), netto @d.NetAmount.ToString("0.00") @d.Currency, przygotował(a) @d.By
             <ul class="mb-0">@foreach (var l in d.Lines) { <li>@l</li> }</ul>
             @if (d.Issues.Count > 0)
             {
