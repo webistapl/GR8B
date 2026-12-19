@@ -55,27 +55,184 @@
     </div>
 </div>
 
-<div class="p-2 text-end">
-    <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine">
-        <i class="fas fa-plus"></i> Dodaj linię
-    </button>
+@if (Model.ActionErrors.Any())
+{
+    <div class="alert alert-danger" role="alert" id="quotationActionErrors">
+        <ul class="mb-0">
+            @foreach (var error in Model.ActionErrors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@* TSK-020: akcje stanu oferty. Serwer sprawdza prawo, spółkę, stan, wersję i profil; przycisk jest tylko podpowiedzią. *@
+<div class="card shadow-sm mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+        @if (Model.IsEditable)
+        {
+            <form asp-action="Release" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="hidden" name="requestKey" value="@Model.ReleaseKey" />
+                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane"></i> Wydaj wersję @(Model.Versions.Count + 1)</button>
+            </form>
+            <span class="text-muted small">Wydanie utrwala treść i kwoty; edycja wydanej wersji nie jest możliwa.</span>
+        }
+        @if (Model.Order != null)
+        {
+            <span id="quotationOrder">Zamówienie: <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.Order.Value.RecId">@Model.Order.Value.Number</a></span>
+        }
+        @if (Model.IsReleased && Model.Order == null && Model.Versions.Any())
+        {
+            <form asp-action="Convert" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="versionId" value="@Model.Versions.First().RecId" />
+                <select name="orderTypeId" class="form-select form-select-sm" required>
+                    <option value="">- typ zamówienia -</option>
+                    @foreach (var t in Model.OrderTypes)
+                    {
+                        <option value="@t.Value">@t.Text</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-sm btn-success text-nowrap"><i class="fas fa-file-signature"></i> Utwórz zamówienie z wersji @Model.Versions.First().VersionNo</button>
+            </form>
+        }
+        @if (Model.IsReleased && Model.Order == null)
+        {
+            <form asp-action="NewRevision" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="text" name="reason" maxlength="500" class="form-control form-control-sm" placeholder="Powód zmiany (opcjonalnie)" />
+                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><i class="fas fa-code-branch"></i> Nowa wersja</button>
+            </form>
+        }
+        @if (Model.IsReleased && Model.Order == null)
+        {
+            <form asp-action="MarkLost" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="version" value="@Model.Quotation.Version" />
+                <input type="text" name="reason" maxlength="500" required class="form-control form-control-sm" placeholder="Powód utraty" />
+                <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap"><i class="fas fa-times-circle"></i> Oznacz utratę</button>
+            </form>
+        }
+        @if (Model.CanCopy)
+        {
+            <form asp-action="CopyToNew" asp-route-id="@Model.Quotation.RecId" method="post" class="d-inline-flex gap-1">
+                <input type="hidden" name="token" value="@Guid.NewGuid()" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap"><i class="fas fa-copy"></i> Kopiuj do nowej oferty</button>
+            </form>
+        }
+        @if (Model.StatusCode == Gr8B.Engine.QuotationStatusCodes.Lost)
+        {
+            <span id="quotationLost" class="text-danger">Oferta utracona: konwersja i nowe wersje są niedostępne. Dalsza sprzedaż – przez kopię do nowej oferty.</span>
+        }
+        @if (Model.IsReleased && Model.Order == null && Model.Versions.Any() && DateOnly.FromDateTime(Model.Quotation.ValidUntilDate) < DateOnly.FromDateTime(DateTime.UtcNow))
+        {
+            <span id="quotationExpired" class="text-warning">Termin ważności minął: przed konwersją otwórz nową wersję z przedłużoną ważnością albo skopiuj ofertę.</span>
+        }
+        @if (Model.CopiedFrom != null)
+        {
+            <span id="quotationCopiedFrom">Kopia oferty: <a asp-action="Details" asp-route-id="@Model.Quotation.CopiedFromQuotationRecId">@Model.CopiedFrom</a></span>
+        }
+        @foreach (var c in Model.CopiedTo)
+        {
+            <span class="quotationCopiedTo">Skopiowana do: <a asp-action="Details" asp-route-id="@c.Value">@c.Text</a></span>
+        }
+    </div>
 </div>
+
+@if (Model.Versions.Any())
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-light font-weight-bold"><i class="fas fa-history text-secondary"></i> Wydane wersje</div>
+        <div class="card-body p-0">
+            <table class="table table-sm m-0 align-middle" id="quotationVersions">
+                <thead class="thead-light">
+                    <tr><th>Wersja</th><th>Wydano</th><th>Wydał</th><th>Ważna do</th><th class="text-end">Kwota</th><th>Profil</th><th>Przekazanie</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in Model.Versions)
+                    {
+                        <tr>
+                            <td><a asp-action="QuotationVersion" asp-route-id="@Model.Quotation.RecId" asp-route-versionNo="@v.VersionNo">@v.VersionNo</a></td>
+                            <td>@v.ReleasedDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+                            <td>@v.ReleasedByAccount</td>
+                            <td>@v.ValidUntilDate.ToString("yyyy-MM-dd")</td>
+                            <td class="text-end">@Gr8B.Engine.MoneyFormat.Format(v.TotalAmount, v.CurrencyCode)</td>
+                            <td class="small">@v.ProfileVersion</td>
+                            <td>
+                                @if (v.HandoverDate != null)
+                                {
+                                    <span>@v.HandoverDate.Value.ToString("yyyy-MM-dd"), @v.HandoverChannel</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="RecordHandover" asp-route-id="@Model.Quotation.RecId" method="post" class="d-flex gap-1">
+                                        <input type="hidden" name="versionId" value="@v.RecId" />
+                                        <input type="date" name="handoverDate" class="form-control form-control-sm" value="@DateTime.UtcNow.ToString("yyyy-MM-dd")" required />
+                                        <input type="text" name="channel" maxlength="100" class="form-control form-control-sm" placeholder="Kanał" required />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">Odnotuj</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.Changes.Any())
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-light font-weight-bold"><i class="fas fa-list text-secondary"></i> Dziennik oferty</div>
+        <div class="card-body p-0">
+            <table class="table table-sm m-0" id="quotationLog">
+                <thead class="thead-light"><tr><th>Czas (UTC)</th><th>Operacja</th><th>Wersja</th><th>Wykonawca</th><th>Uwagi</th></tr></thead>
+                <tbody>
+                    @foreach (var c in Model.Changes)
+                    {
+                        <tr>
+                            <td>@c.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@(c.Action switch { "Release" => "Wydanie wersji", "NewRevision" => "Nowa wersja robocza", "Handover" => "Przekazanie klientowi", "Convert" => "Konwersja do zamówienia", "MarkLost" => "Utrata oferty", _ => c.Action })</td>
+                            <td>@c.VersionNo</td>
+                            <td>@c.ActorAccount</td>
+                            <td>@c.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.IsEditable)
+{
+    <div class="p-2 text-end">
+        <button type="button" class="btn btn-sm btn-outline-success" id="btnAddLine">
+            <i class="fas fa-plus"></i> Dodaj linię
+        </button>
+    </div>
+}
+else
+{
+    <div class="alert alert-info py-2">Oferta nie jest w statusie roboczym, więc pozycji nie można zmieniać.</div>
+}
 
 <div class="card shadow-sm mb-3">
     <div class="card-header bg-light font-weight-bold">
         <i class="fas fa-stream text-secondary"></i> Linie oferty (edycja in-line)
     </div>
     <div class="card-body p-0">
-        <form id="quotationLinesForm">
+        <form id="quotationLinesForm" onsubmit="return false;">
             <table class="table table-sm table-hover m-0 align-middle">
                 <thead class="thead-light">
                     <tr>
                         <th>LP</th>
-                        <th>Kod towaru</th>
+                        <th>Towar</th>
                         <th>Opis</th>
                         <th style="width: 90px;">Ilość</th>
                         <th style="width: 120px;">Cena</th>
-                        <th style="width: 90px;">Rabat</th>
+                        <th style="width: 90px;">Rabat %</th>
                         <th>Kwota</th>
                         <th class="text-center">Akcja</th>
                     </tr>
@@ -83,18 +240,30 @@
                 <tbody id="quotationLinesBody">
                     @foreach (var line in Model.Lines)
                     {
-                        <tr data-line-id="@line.RecId" data-version="@line.Version">
-                            <td>@line.LineNum</td>
-                            <td><input class="form-control form-control-sm line-desc" value="@line.ItemId" /></td>
-                            <td><input class="form-control form-control-sm line-desc" value="@line.Description" /></td>
-                            <td><input class="form-control form-control-sm line-qty" value="@line.SalesQty" /></td>
-                            <td><input class="form-control form-control-sm line-price" value="@line.SalesPrice" /></td>
-                            <td><input class="form-control form-control-sm line-discount" value="@line.LineDiscountPercent" /></td>
-                            <td class="text-end total-cell" id="Total_@line.RecId">@line.LineAmount.ToString("C")</td>
+                        <tr data-line-id="@line.RecId" data-version="@line.Version" data-amount="@line.LineAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                            <td class="line-no">@line.LineNum</td>
+                            <td>
+                                <select class="form-select form-select-sm line-item" disabled="@(!Model.IsEditable)">
+                                    @if (!Model.Items.Any(i => i.Value == line.ItemId.ToString()))
+                                    {
+                                        <option value="@line.ItemId" selected>@line.Item.ItemId - @line.Item.ItemName (nieaktywny)</option>
+                                    }
+                                    @foreach (var item in Model.Items)
+                                    {
+                                        <option value="@item.Value" selected="@(item.Value == line.ItemId.ToString())">@item.Text</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input class="form-control form-control-sm line-desc" maxlength="100" value="@line.Description" disabled="@(!Model.IsEditable)" /></td>
+                            <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm line-qty" value="@line.SalesQty.ToString(System.Globalization.CultureInfo.InvariantCulture)" disabled="@(!Model.IsEditable)" /></td>
+                            <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-price" value="@line.SalesPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" disabled="@(!Model.IsEditable)" /></td>
+                            <td><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm line-discount" value="@((line.LineDiscountPercent ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))" disabled="@(!Model.IsEditable)" /></td>
+                            <td class="text-end total-cell">@Gr8B.Engine.MoneyFormat.Format(line.LineAmount, Model.Quotation.CurrencyCodeNavigation?.CurrencyCode)</td>
                             <td class="text-center">
-                                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="@line.RecId">
-                                    <i class="fas fa-check"></i>
-                                </button>
+                                @if (Model.IsEditable)
+                                {
+                                    <button type="button" class="btn btn-sm btn-success btn-save-line"><i class="fas fa-check"></i></button>
+                                }
                             </td>
                         </tr>
                     }
@@ -106,132 +275,119 @@
 
 <div class="card shadow-sm">
     <div class="card-body text-end">
-        <strong>Kwota brutto:</strong>
-        <span id="TotalAmount" class="ms-2 text-primary fw-bold">
-            @Model.TotalAmount?.ToString("C") ?? "0,00 zł"
-        </span>
+        <strong>Kwota:</strong>
+        <span id="TotalAmount" class="ms-2 text-primary fw-bold">@(Gr8B.Engine.MoneyFormat.Format(Model.TotalAmount ?? 0m, Model.Quotation.CurrencyCodeNavigation?.CurrencyCode))</span>
     </div>
 </div>
+
+@if (Model.IsEditable)
+{
+    <template id="newLineTemplate">
+        <tr data-line-id="0" data-version="" data-amount="0">
+            <td class="line-no">&bull;</td>
+            <td>
+                <select class="form-select form-select-sm line-item">
+                    <option value="">- wybierz towar -</option>
+                    @foreach (var item in Model.Items)
+                    {
+                        <option value="@item.Value">@item.Text</option>
+                    }
+                </select>
+            </td>
+            <td><input class="form-control form-control-sm line-desc" maxlength="100" /></td>
+            <td><input type="number" min="0.01" step="0.01" class="form-control form-control-sm line-qty" value="1" /></td>
+            <td><input type="number" min="0" step="0.01" class="form-control form-control-sm line-price" value="" placeholder="cena" /></td>
+            <td><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm line-discount" value="0" /></td>
+            <td class="text-end total-cell">@Gr8B.Engine.MoneyFormat.Format(0m, Model.Quotation.CurrencyCodeNavigation?.CurrencyCode)</td>
+            <td class="text-center"><button type="button" class="btn btn-sm btn-success btn-save-line"><i class="fas fa-check"></i></button></td>
+        </tr>
+    </template>
+}
+
 @section Scripts {
     <script>
-                const quotationId = parseInt('@Model.Quotation.RecId');
-                let newLineCounter = -1;
+        (function () {
+            // Oferta pochodzi z modelu strony, nigdy ze stałej; trasy są jawne.
+            const quotationId = @Model.Quotation.RecId;
+            const base = '@Url.Content("~/SalesQuotationLines")/' + quotationId;
+            // Waluta pochodzi z dokumentu; nie narzucamy PLN ani profilu zaokrągleń (tylko prezentacja z 2 miejscami).
+            const currency = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Quotation.CurrencyCodeNavigation?.CurrencyCode ?? ""));
+            const money = v => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (currency ? ' ' + currency : '');
 
-                // Toast helper
-                function showToast(message, success = true) {
-                    const toast = $(`<div class="toast align-items-center text-white ${success ? 'bg-success' : 'bg-danger'} border-0" role="alert" aria-live="assertive" aria-atomic="true">
-                        <div class="d-flex">
-                            <div class="toast-body">${message}</div>
-                            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-                        </div>
-                    </div>`).appendTo('body');
+            function showToast(message, success = true) {
+                const toast = $(`<div class="toast align-items-center text-white ${success ? 'bg-success' : 'bg-danger'} border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                    <div class="d-flex"><div class="toast-body"></div></div></div>`).appendTo('body');
+                toast.find('.toast-body').text(message);
+                new bootstrap.Toast(toast[0]).show();
+                setTimeout(() => toast.remove(), 5000);
+            }
 
-                    const bsToast = new bootstrap.Toast(toast[0]);
-                    bsToast.show();
-                    setTimeout(() => toast.remove(), 5000);
+            function updateQuotationTotal() {
+                let sum = 0;
+                $('#quotationLinesBody tr').each(function () { sum += parseFloat($(this).attr('data-amount')) || 0; });
+                $('#TotalAmount').text(money(sum));
+            }
+
+            $('#btnAddLine').on('click', function () {
+                $('#quotationLinesBody').append(document.getElementById('newLineTemplate').content.cloneNode(true));
+            });
+
+            // Podgląd kwoty w wierszu; wiążąca jest kwota policzona i zapisana przez serwer.
+            $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
+                const row = $(this).closest('tr');
+                const qty = parseFloat(row.find('.line-qty').val()) || 0;
+                const price = parseFloat(row.find('.line-price').val()) || 0;
+                const discount = parseFloat(row.find('.line-discount').val()) || 0;
+                const total = qty * price * (1 - discount / 100);
+                row.find('.total-cell').text(money(total));
+            });
+
+            $('#quotationLinesBody').on('click', '.btn-save-line', function () {
+                const button = $(this);
+                const row = button.closest('tr');
+                const lineId = parseInt(row.attr('data-line-id'), 10) || 0;
+                const itemId = parseInt(row.find('.line-item').val(), 10) || 0;
+                const qty = parseFloat(row.find('.line-qty').val()) || 0;
+                const discount = parseFloat(row.find('.line-discount').val()) || 0;
+                const priceText = (row.find('.line-price').val() || '').trim();
+                const price = priceText === '' ? null : parseFloat(priceText);
+
+                if (price === null || isNaN(price)) { showToast('Podaj cenę pozycji', false); return; }
+                if (price < 0) { showToast('Cena nie może być ujemna', false); return; }
+                if (price === 0 && !confirm('Cena pozycji wynosi 0. Czy na pewno zapisać pozycję z ceną zero?')) return;
+                if (!itemId) { showToast('Wybierz towar', false); return; }
+                if (qty <= 0) { showToast('Ilość musi być większa niż 0', false); return; }
+                if (discount < 0 || discount > 100) { showToast('Rabat musi mieścić się w przedziale 0-100%', false); return; }
+
+                const data = {
+                    ItemId: itemId,
+                    Description: row.find('.line-desc').val() || '',
+                    Qty: qty,
+                    SalesPrice: price,
+                    ConfirmZeroPrice: price === 0,
+                    DiscountPercentage: discount
+                };
+                let url = base + '/Add';
+                if (lineId > 0) {
+                    url = base + '/Update/' + lineId;
+                    data.Version = parseInt(row.attr('data-version'), 10);
                 }
 
-                // Dodaj nową linię
-                $('#btnAddLine').on('click', function () {
-                    const lineId = newLineCounter--;
-                    const row = $(`
-        <tr data-line-id="${lineId}" style="display:none;">
-            <td>•</td>
-            <td><input name="ItemId" class="form-control form-control-sm line-desc" /></td>
-            <td><input name="Description" class="form-control form-control-sm line-desc" /></td>
-            <td><input name="Qty" type="number" class="form-control form-control-sm line-qty" value="1" min="0.01" step="0.01" /></td>
-            <td><input name="SalesPrice" type="number" class="form-control form-control-sm line-price" value="0.00" step="0.01" /></td>
-            <td><input name="DiscountPercentage" type="number" class="form-control form-control-sm line-discount" value="0" min="0" max="100" step="0.01" /></td>
-            <td class="total-cell text-end" id="Total_${lineId}">0,00 zł</td>
-            <td class="text-center">
-                <button type="button" class="btn btn-sm btn-success btn-save-line" data-id="${lineId}">
-                    <i class="fas fa-check"></i>
-                </button>
-            </td>
-        </tr>`);
-                    $('#quotationLinesBody').append(row);
-                    row.fadeIn(200);
-                });
-
-                // Przeliczanie pojedynczej linii
-                $('#quotationLinesBody').on('input', '.line-qty, .line-price, .line-discount', function () {
-                    const row = $(this).closest('tr');
-                    const lineId = row.data('line-id');
-                    const quotationId = 1;
-                    const qty = parseFloat(row.find('.line-qty').val()) || 0;
-                    const price = parseFloat(row.find('.line-price').val()) || 0;
-                    const discount = parseFloat(row.find('.line-discount').val()) || 0;
-
-                    const total = qty * price * (1 - discount / 100);
-                    $(`#Total_${lineId}`).text(total.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
-
-                    updateQuotationTotal();
-                });
-
-                // Zapis linii (nowa lub edytowana)
-                $('#quotationLinesBody').on('click', '.btn-save-line', function () {
-                    const button = $(this);
-                    const lineId = button.data('id');
-                    const row = $(`tr[data-line-id="${lineId}"]`);
-                    const quotationId = 1;
-                    const qty = parseFloat(row.find('.line-qty').val()) || 0;
-                    const discount = parseFloat(row.find('.line-discount').val()) || 0;
-
-                    if (qty <= 0) {
-                        showToast("Ilość musi być większa niż 0", false);
-                        return;
-                    }
-                    if (discount > 100) {
-                        showToast("Rabat nie może przekraczać 100%", false);
-                        return;
-                    }
-                    debugger;
-                    const data = {
-                        RecId: lineId,
-                        QuotationId: quotationId,
-                        Qty: qty,
-                        SalesPrice: parseFloat(row.find('.line-price').val()) || 0,
-                        DiscountPercentage: discount,
-                        Description: row.find('.line-desc').val() || ''
-                    };
-                    debugger;
-                    const url = lineId < 0
-                        ? '@Url.Action("AddLineAjax", "SalesQuotationTables")'
-                        : '@Url.Action("UpdateLineInline", "SalesQuotationTables")';
-
-                    button.prop('disabled', true);
-
-                    $.ajax({
-                        url: url,
-                        type: 'POST',
-                        contentType: 'application/json',
-                        data: JSON.stringify(data)
-                    }).done(function (result) {
-                        $(`#Total_${lineId}`).text(result.total || result.formattedTotal);
-
-                        if (lineId < 0 && result.id) {
-                            row.attr('data-line-id', result.id);
-                            row.find('.btn-save-line').data('id', result.id);
-                            row.find('td:first').text(result.lineNumber || '•');
-                        }
-
-                        showToast("Zapisano linię ✔️");
+                button.prop('disabled', true);
+                $.ajax({ url: url, type: 'POST', contentType: 'application/json', data: JSON.stringify(data) })
+                    .done(function (result) {
+                        row.attr('data-line-id', result.id).attr('data-version', result.version).attr('data-amount', result.amount);
+                        row.find('.line-no').text(result.lineNumber);
+                        row.find('.total-cell').text(result.total);
+                        showToast('Zapisano linię');
                         updateQuotationTotal();
-                    }).fail(function () {
-                        showToast("Błąd zapisu linii ❌", false);
-                    }).always(function () {
-                        button.prop('disabled', false);
-                    });
-                });
-
-                // Przelicz łączną kwotę brutto
-                function updateQuotationTotal() {
-                    let sum = 0;
-                    $('.total-cell').each(function () {
-                        const val = $(this).text().replace(/[^\d,]/g, '').replace(',', '.');
-                        sum += parseFloat(val) || 0;
-                    });
-                    $('#TotalAmount').text(sum.toLocaleString('pl-PL', { style: 'currency', currency: 'PLN' }));
-                }
+                    })
+                    .fail(function (xhr) {
+                        const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Błąd zapisu linii';
+                        showToast(msg, false);
+                    })
+                    .always(function () { button.prop('disabled', false); });
+            });
+        })();
     </script>
 }

@@ -1,0 +1,35 @@
+@model Gr8B.ViewModels.ProductionTemplateFormVM
+@{ ViewData["Title"] = "Nowy wzorzec"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Nowy wzorzec (nowa wersja dla wyrobu)</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form method="post" asp-action="Create">
+        <div class="form-group"><label>Wyrób</label><select asp-for="Input.ItemId" asp-items="Model.Items" class="form-control"><option value="">—</option></select></div>
+        <div class="form-row">
+            <div class="form-group col-md-8"><label>Nazwa</label><input asp-for="Input.Name" class="form-control" /></div>
+            <div class="form-group col-md-4"><label>Ilość bazowa wyrobu</label><input asp-for="Input.BaseQty" class="form-control" /></div>
+        </div>
+        <h2 class="h5">Operacje (godziny na ilość bazową)</h2>
+        @for (var i = 0; i < Model.Input.Operations.Count; i++)
+        {
+            <div class="form-row mb-1">
+                <div class="col-2"><input asp-for="Input.Operations[i].OperationNo" class="form-control" placeholder="Nr" /></div>
+                <div class="col-7"><input asp-for="Input.Operations[i].Name" class="form-control" placeholder="Operacja" /></div>
+                <div class="col-3"><input asp-for="Input.Operations[i].PlannedHours" class="form-control" placeholder="Godziny" /></div>
+            </div>
+        }
+        <h2 class="h5 mt-3">Komponenty (ilość na ilość bazową)</h2>
+        @for (var i = 0; i < Model.Input.Components.Count; i++)
+        {
+            <div class="form-row mb-1">
+                <div class="col-9"><select asp-for="Input.Components[i].ItemId" asp-items="Model.Items" class="form-control"><option value="">komponent</option></select></div>
+                <div class="col-3"><input asp-for="Input.Components[i].Qty" class="form-control" placeholder="Ilość" /></div>
+            </div>
+        }
+        <button class="btn btn-primary mt-2">Zapisz jako nową wersję</button>
+        <a asp-action="Index" class="btn btn-link">Anuluj</a>
+    </form>
+</div>

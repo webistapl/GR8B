@@ -1,0 +1,50 @@
+@model Gr8B.ViewModels.FulfillmentFormVM
+@{ ViewData["Title"] = "Potwierdzenie realizacji"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Potwierdzenie realizacji zamówienia @Model.OrderNumber</h1>
+    @if (Model.Errors.Count > 0)
+    {
+        <div class="alert alert-danger"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+    }
+    <form asp-action="Create" method="post">
+        <input type="hidden" name="OrderId" value="@Model.Input.OrderId" />
+        <input type="hidden" name="RequestKey" value="@Model.Input.RequestKey" />
+        <div class="form-group">
+            <label for="ActualDate">Data dostawy / wykonania</label>
+            <input type="date" class="form-control" id="ActualDate" name="ActualDate" value="@Model.Input.ActualDate?.ToString("yyyy-MM-dd")" />
+        </div>
+        <table class="table table-sm">
+            <thead><tr><th></th><th>Lp.</th><th>Pozycja</th><th class="text-right">Zamówiono</th><th class="text-right">Anulowano</th><th class="text-right">Zaakceptowano</th><th class="text-right">Pozostało</th><th>Ilość</th><th>Rodzaj i dane</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Rows.Count; i++)
+            {
+                var r = Model.Rows[i];
+                var posted = Model.Input.Lines.FirstOrDefault(x => x.OrderLineId == r.OrderLineId);
+                <tr>
+                    <td><input type="hidden" name="Lines[@i].OrderLineId" value="@r.OrderLineId" /><input type="checkbox" name="Lines[@i].Selected" value="true" @(posted?.Selected == true ? "checked" : "") /></td>
+                    <td>@r.LineNumber</td><td>@r.Item (@r.Unit)</td>
+                    <td class="text-right">@r.Ordered.ToString("0.####")</td><td class="text-right">@r.Cancelled.ToString("0.####")</td>
+                    <td class="text-right">@r.Accepted.ToString("0.####")</td><td class="text-right">@r.Open.ToString("0.####")</td>
+                    <td><input class="form-control form-control-sm" style="width:6rem" name="Lines[@i].Qty" value="@posted?.Qty?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" /></td>
+                    <td>
+                        <select class="form-control form-control-sm mb-1" name="Lines[@i].Kind">
+                            <option value="Goods" selected="@(posted?.Kind != "Service")">Towar</option>
+                            <option value="Service" selected="@(posted?.Kind == "Service")">Usługa</option>
+                        </select>
+                        <input class="form-control form-control-sm mb-1" name="Lines[@i].DeliveryPlace" placeholder="Towar: miejsce / odbiorca" value="@posted?.DeliveryPlace" />
+                        <input class="form-control form-control-sm mb-1" name="Lines[@i].ServiceDescription" placeholder="Usługa: opis wykonanego zakresu" value="@posted?.ServiceDescription" />
+                        <input class="form-control form-control-sm mb-1" name="Lines[@i].AcceptedByPerson" placeholder="Usługa: osoba akceptująca" value="@posted?.AcceptedByPerson" />
+                        <input class="form-control form-control-sm" name="Lines[@i].ProofReference" placeholder="Dowód / protokół (opcjonalnie)" value="@posted?.ProofReference" />
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <div class="form-group">
+            <label for="Notes">Uwagi</label>
+            <textarea class="form-control" id="Notes" name="Notes" maxlength="500">@Model.Input.Notes</textarea>
+        </div>
+        <button type="submit" class="btn btn-success">Potwierdź realizację</button>
+        <a asp-action="Index" asp-route-orderId="@Model.Input.OrderId" class="btn btn-link">Anuluj</a>
+    </form>
+</div>

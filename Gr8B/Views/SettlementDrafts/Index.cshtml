@@ -1,0 +1,27 @@
+@model Gr8B.ViewModels.SettlementDraftListVM
+@{ ViewData["Title"] = "Dokumenty robocze rozliczenia"; }
+<div class="container mt-4">
+    <h1 class="h3 mb-3">Dokumenty robocze rozliczenia zamówienia @Model.OrderNumber</h1>
+    <p class="text-muted">Dokument roboczy to dane przygotowane do dalszego wystawienia w Optimie. Nie jest fakturą i nie zajmuje ilości; kwoty są wstępne, do czasu zatwierdzonego profilu kalkulacji.</p>
+    @if (Model.Drafts.Count == 0) { <p class="text-muted">Brak dokumentów roboczych.</p> }
+    @foreach (var d in Model.Drafts)
+    {
+        <div class="card mb-2"><div class="card-body py-2">
+            <strong>@d.Number</strong> &mdash; @d.Status, data @d.ProposedDate.ToString("yyyy-MM-dd"), netto @d.NetAmount.ToString("0.00") @d.Currency, przygotował(a) @d.By
+            <ul class="mb-0">@foreach (var l in d.Lines) { <li>@l</li> }</ul>
+            @if (d.Issues.Count > 0)
+            {
+                <div class="alert alert-warning mt-2 mb-0" data-draft-issues="@d.Number">
+                    <strong>Szkic nieaktualny</strong> — przed zatwierdzeniem przygotuj nowy szkic:
+                    <ul class="mb-0">@foreach (var i in d.Issues) { <li>@i</li> }</ul>
+                </div>
+            }
+            else if (d.Status == Gr8B.Models.SettlementDraftStatuses.Draft)
+            {
+                <div class="small text-success mt-1" data-draft-current="@d.Number">Zgodny z bieżącymi realizacjami i warunkami (nie gwarantuje wyłączności ilości).</div>
+            }
+        </div></div>
+    }
+    <a asp-action="Create" asp-route-orderId="@Model.OrderId" class="btn btn-primary">Przygotuj dokument roboczy</a>
+    <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-link">Wróć do zamówienia</a>
+</div>

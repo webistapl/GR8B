@@ -153,7 +153,8 @@ public class PostgreSqlNumberSequenceTests
         long order1, order2, order3;
         await using (var seed = db.NewApp())
         {
-            seed.NumberSequences.Add(Sequence("DEV1", "SO", "SO-{####}"));
+            // Faktura ma własny numerator SI (FUN-10); numerator zamówień SO nie może być przez nią zużywany.
+            seed.NumberSequences.AddRange(Sequence("DEV1", "SI", "SI-{####}"), Sequence("DEV1", "SO", "SO-{####}"));
             var status = new SalesOrderStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
             var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
             // Serwis faktury używa stałych identyfikatorów enumów (Draft/Unpaid/NotProcessed = 1): słowniki muszą mieć RecId 1.
@@ -165,7 +166,7 @@ public class PostgreSqlNumberSequenceTests
             Assert.Equal(new long[] { 1, 1, 1 }, new[] { invoiceStatus.RecId, paymentStatus.RecId, compliance.RecId });
             SalesOrder Order(string id, long? currency) => new()
             {
-                SalesOrderId = id, CustId = f.Cust1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
+                DataAreaId = "DEV1", SalesOrderId = id, CustId = f.Cust1, ProjId = f.Proj1, CurrencyCode = currency, SalesOrderStatus = status.RecId, OrderTypeId = type.RecId,
                 SalesRepId = employee, CreatedDate = DateTime.UtcNow
             };
             var o1 = Order("ORD-1", db.Currency); var o2 = Order("ORD-2", null); var o3 = Order("ORD-3", db.Currency);
@@ -184,7 +185,7 @@ public class PostgreSqlNumberSequenceTests
 
         var first = await Create(order1);
         Assert.True(first.IsSuccess, string.Join(" | ", errors));
-        Assert.Equal("SO-0001", first.Data.InvoiceId);
+        Assert.Equal("SI-0001", first.Data.InvoiceId);
 
         // Dokument nie powstaje (błąd po nadaniu numeru, zapis w scope wycofany), numer 2 pozostaje zużyty.
         var failed = await Create(order2);
@@ -194,7 +195,12 @@ public class PostgreSqlNumberSequenceTests
 
         var third = await Create(order3);
         Assert.True(third.IsSuccess, string.Join(" | ", errors));
-        Assert.Equal("SO-0003", third.Data.InvoiceId);
+        Assert.Equal("SI-0003", third.Data.InvoiceId);
+        await using (var read = db.NewApp())
+        {
+            Assert.Equal(4, (await read.NumberSequences.SingleAsync(n => n.DataAreaId == "DEV1" && n.Code == "SI")).NextNumber);
+            Assert.Equal(1, (await read.NumberSequences.SingleAsync(n => n.DataAreaId == "DEV1" && n.Code == "SO")).NextNumber);
+        }
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>

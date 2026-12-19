@@ -1,4 +1,4 @@
-﻿@model Gr8B.Models.SalesQuotationTable
+﻿@model Gr8B.ViewModels.QuotationFormVM
 
 @{
     ViewBag.Title = "Nowa oferta sprzedaży";
@@ -14,7 +14,8 @@
 <div class="card mt-3">
     <div class="card-body">
         <form asp-action="Create">
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <input type="hidden" asp-for="CreateToken" />
 
             <div class="row">
                 <!-- Sekcja 1: Daty -->
@@ -44,9 +45,8 @@
                     </div>
 
                     <div class="form-group">
-                        <label asp-for="SalesQuotationStatus" class="control-label"></label>
-                        <select asp-for="SalesQuotationStatus" class="form-control" asp-items="ViewBag.SalesQuotationStatus"></select>
-                        <span asp-validation-for="SalesQuotationStatus" class="text-danger"></span>
+                        <label>Numer i status</label>
+                        <div class="form-control-plaintext text-muted">Numer nadaje system w spółce; oferta powstaje jako robocza.</div>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -84,6 +84,13 @@
                             <option value="">-- Wybierz --</option>
                         </select>
                         <span asp-validation-for="ProjectId" class="text-danger"></span>
+                    </div>
+                    <div class="form-group">
+                        <label asp-for="OpportunityId" class="control-label"></label>
+                        <select asp-for="OpportunityId" class="form-control" asp-items="ViewBag.OpportunityId">
+                            <option value="">-- Bez szansy --</option>
+                        </select>
+                        <span asp-validation-for="OpportunityId" class="text-danger"></span>
                     </div>
                 </div>
             </div>

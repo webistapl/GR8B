@@ -11,8 +11,18 @@ public class ProjTableVM
 {
     public long RecId { get; set; }
 
+    /// <summary>Wersja projektu (xmin) z chwili otwarcia formularza; nieaktualna daje konflikt zamiast nadpisania.</summary>
+    public uint Version { get; set; }
+
+    /// <summary>
+    /// Token jednej operacji utworzenia (US-007): nadaje go serwer przy otwarciu formularza i zachowuje przy ponowieniu
+    /// oraz przy poprawie błędów walidacji; nowy formularz dostaje nowy token.
+    /// </summary>
+    public Guid CreateToken { get; set; }
+
+    /// <summary>Numer nadany przez serwer w numeracji spółki; tylko do wyświetlenia, nie jest przenoszony do encji.</summary>
     [Display(Name = "Numer projektu")]
-    public string ProjId { get; set; } = null!;
+    public string? ProjId { get; set; }
 
     [Display(Name = "Nazwa projektu")]
 

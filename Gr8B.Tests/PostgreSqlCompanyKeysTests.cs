@@ -56,6 +56,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotationId = await db.AddQuotationAsync("DEV1", "VER-1", f.Cust1, null);
+        await db.MakeEditableAsync(quotationId);
 
         // Poziom EF: dwie sesje ładują tę samą wersję, druga zapisuje po pierwszej.
         await using (var a = db.NewApp())
@@ -90,10 +91,10 @@ public class PostgreSqlCompanyKeysTests
             using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), employee);
             var controller = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
             stale.Notes = "stale overwrite";
-            var result = await controller.Edit(quotationId, stale);
+            var result = await controller.Edit(quotationId, Form(stale));
             var view = Assert.IsType<ViewResult>(result);
             Assert.False(controller.ModelState.IsValid);
-            Assert.Equal("newer", Assert.IsType<SalesQuotationTable>(view.Model).Notes);
+            Assert.Equal("newer", Assert.IsType<Gr8B.ViewModels.QuotationFormVM>(view.Model).Notes);
         }
         await using (var verify = db.NewApp())
             Assert.Equal("newer", (await verify.SalesQuotationTables.SingleAsync(q => q.RecId == quotationId)).Notes);
@@ -107,7 +108,7 @@ public class PostgreSqlCompanyKeysTests
             using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), employee);
             var controller = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
             fresh.Notes = "saved";
-            Assert.IsType<RedirectToActionResult>(await controller.Edit(quotationId, fresh));
+            Assert.IsType<RedirectToActionResult>(await controller.Edit(quotationId, Form(fresh)));
         }
         await using (var verify = db.NewApp())
             Assert.Equal("saved", (await verify.SalesQuotationTables.SingleAsync(q => q.RecId == quotationId)).Notes);
@@ -121,6 +122,7 @@ public class PostgreSqlCompanyKeysTests
         await using var db = await TemporaryDb.CreateAsync(variable);
         var f = await db.SeedAsync();
         var quotation2 = await db.AddQuotationAsync("DEV2", "ISO-2", f.Cust2, null);
+        await db.MakeEditableAsync(quotation2);
         var employee = await db.AddEmployeeAsync();
         var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
 
@@ -129,7 +131,7 @@ public class PostgreSqlCompanyKeysTests
 
         // Spółka DEV1 nie widzi dokumentu spółki DEV2 w tej samej bazie.
         var inDev1 = new SalesQuotationTablesController(app, userContext, new NumberSequenceService(app), new EmptyDropdowns(), new FixedCompanyContext("DEV1"));
-        Assert.IsType<NotFoundResult>(await inDev1.Edit(quotation2, new SalesQuotationTable { RecId = quotation2 }));
+        Assert.IsType<NotFoundResult>(await inDev1.Edit(quotation2, new Gr8B.ViewModels.QuotationFormVM { RecId = quotation2 }));
         Assert.IsType<NotFoundResult>(await inDev1.Details(quotation2));
 
         // W spółce DEV2 aplikacja odrzuca klienta spółki DEV1 przed zapisem (baza i tak by to odrzuciła).
@@ -138,7 +140,7 @@ public class PostgreSqlCompanyKeysTests
         await using (var read = db.NewApp())
             posted = await read.SalesQuotationTables.AsNoTracking().SingleAsync(q => q.RecId == quotation2);
         posted.CustId = f.Cust1;
-        var result = await inDev2.Edit(quotation2, posted);
+        var result = await inDev2.Edit(quotation2, Form(posted));
         Assert.IsType<ViewResult>(result);
         Assert.False(inDev2.ModelState.IsValid);
         await using var verify = db.NewApp();
@@ -163,7 +165,10 @@ public class PostgreSqlCompanyKeysTests
 
         var own2 = await db.AddProjectAsync("DEV2", "OWN-3", f.Cust2);
         await using var app = db.NewApp();
-        ProjTablesController In(string company) => new(app, new NumberSequenceService(app), null!, null!, new FixedCompanyContext(company));
+        // Utworzenie wymaga konta wykonawcy (operacja US-007 jest przypisana do konta); odmowa walidacji nie zapisuje niczego.
+        var userContext = new UserContextService(new HttpContextAccessor(), new NoEmployeeLinks());
+        using var scope = userContext.BeginScope(new Actor("editor-account", "editor"), await db.AddEmployeeAsync());
+        ProjTablesController In(string company) => new(app, new NumberSequenceService(app), null!, userContext, new FixedCompanyContext(company));
 
         // Lookup: formularz i wyszukiwarka spółki DEV2 nie pokazują klienta DEV1 (ani jego nazwy), DEV1 widzi własnego.
         var create2 = Assert.IsType<ViewResult>(await In("DEV2").Create());
@@ -176,7 +181,7 @@ public class PostgreSqlCompanyKeysTests
 
         // Aplikacja: podstawienie CustId klienta DEV1 w spółce DEV2 jest odrzucone przed zapisem (Create i Edit).
         var createController = In("DEV2");
-        var posted = new Gr8B.ViewModels.ProjTableVM { ProjName = "Podstawiony", CustId = f.Cust1, IsActive = true };
+        var posted = new Gr8B.ViewModels.ProjTableVM { CreateToken = Guid.NewGuid(), ProjName = "Podstawiony", CustId = f.Cust1, IsActive = true };
         var createResult = Assert.IsType<ViewResult>(await createController.Create(posted));
         Assert.False(createController.ModelState.IsValid);
         Assert.Contains(nameof(Gr8B.ViewModels.ProjTableVM.CustId), createController.ModelState.Keys);
@@ -191,6 +196,13 @@ public class PostgreSqlCompanyKeysTests
         Assert.Equal(f.Cust2, (await verify.ProjTables.SingleAsync(p => p.RecId == own2)).CustId);
         Assert.False(await verify.ProjTables.AnyAsync(p => p.ProjName == "Podstawiony"));
     }
+    /// <summary>Wejście formularza oferty zbudowane z zapisanego dokumentu (bez numeru, statusu i autorstwa).</summary>
+    internal static Gr8B.ViewModels.QuotationFormVM Form(SalesQuotationTable q) => new()
+    {
+        RecId = q.RecId, Version = q.Version, QuotationDate = q.QuotationDate, ValidUntilDate = q.ValidUntilDate, CustId = q.CustId,
+        ProjectId = q.ProjectId, CurrencyCode = q.CurrencyCode, PaymentTerms = q.PaymentTerms, DeliveryTermsId = q.DeliveryTermsId, Notes = q.Notes
+    };
+
     internal sealed class EmptyDropdowns : Gr8B.Services.IDropdownProvider
     {
         private static Microsoft.AspNetCore.Mvc.Rendering.SelectList Empty() => new(Array.Empty<object>());
@@ -241,6 +253,15 @@ public class PostgreSqlCompanyKeysTests
 
         public long Currency => _currency;
 
+        public long QuotationStatus => _status;
+
+        /// <summary>Kolejne oferty fixture'u dostają wskazany stan (np. ROB z migracji).</summary>
+        public void UseQuotationStatus(long statusId) => _status = statusId;
+
+        public long Priority => _priority;
+
+        public string ConnectionString => _connection;
+
         public AuthDbContext NewAuth() => PostgreSqlModelTests.Auth(_connection);
 
         public AppDbContext NewApp(IUserContextService? userContext = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
@@ -258,7 +279,8 @@ public class PostgreSqlCompanyKeysTests
             await app.EnsureCompanyAsync("DEV1");
             await app.EnsureCompanyAsync("DEV2");
             var currency = new CurrencyTable { CurrencyCode = "CKT", CurrencyName = "Company keys", IsActive = true };
-            var status = new SalesQuotationStatus { StatusId = 1, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = true };
+            // Dowolny niedomyślny stan fixture'u (nie ROB): domyślnym roboczym jest ROB z migracji QuotationDraftStatus.
+            var status = new SalesQuotationStatus { StatusId = 90, StatusCode = "NEW", StatusName = "New", IsActive = true, IsDefault = false };
             var type = new CustomerTypeTable { TypeCode = "CKT", TypeName = "Company keys", IsActive = true };
             app.AddRange(currency, status, type);
             await app.SaveChangesAsync();
@@ -316,13 +338,53 @@ public class PostgreSqlCompanyKeysTests
             return q.RecId;
         }
 
-        private (long Item, long Unit)? _itemFixtures;
+        private (long Currency, long Unit, long Vendor, long Group, long Type)? _itemDictionaries;
+        private readonly Dictionary<string, long> _items = new();
 
-        /// <summary>Pozycja oferty wskazuje towar i jednostkę; tworzone raz na bazę.</summary>
+        /// <summary>Pozycja oferty wskazuje towar spółki oferty i jednostkę; towar tworzony raz na spółkę.</summary>
         public async Task<long> AddLineAsync(string dataAreaId, long quotationId, int lineNum)
         {
             await using var app = NewApp();
-            if (_itemFixtures == null)
+            var item = await EnsureItemAsync(app, dataAreaId);
+            var line = new SalesQuotationLine
+            {
+                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = item, UnitId = _itemDictionaries!.Value.Unit,
+                Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
+            };
+            app.SalesQuotationLines.Add(line);
+            await app.SaveChangesAsync();
+            return line.RecId;
+        }
+
+        /// <summary>RecId towaru testowego spółki (kartoteka jest spółkowa; tworzony raz na spółkę).</summary>
+        public async Task<long> ItemAsync(string dataAreaId = "DEV1")
+        {
+            await using var app = NewApp();
+            return await EnsureItemAsync(app, dataAreaId);
+        }
+
+        /// <summary>Przestawia ofertę w status roboczy ROB, w którym wolno zmieniać pozycje.</summary>
+        public async Task MakeEditableAsync(long quotationId)
+        {
+            await using var app = NewApp();
+            var status = await app.SalesQuotationStatuses.FirstOrDefaultAsync(s => s.StatusCode == "ROB");
+            if (status == null)
+            {
+                status = new SalesQuotationStatus { StatusId = 2, StatusCode = "ROB", StatusName = "Robocza", IsActive = true };
+                app.Add(status);
+                await app.SaveChangesAsync();
+            }
+            var q = await app.SalesQuotationTables.SingleAsync(x => x.RecId == quotationId);
+            q.SalesQuotationStatus = status.RecId;
+            await app.SaveChangesAsync();
+        }
+
+        /// <summary>Jednostka towarów testowych (wspólny słownik).</summary>
+        public long ItemUnit => _itemDictionaries!.Value.Unit;
+
+        private async Task<long> EnsureItemAsync(AppDbContext app, string dataAreaId)
+        {
+            if (_itemDictionaries == null)
             {
                 var currency = new CurrencyTable { CurrencyCode = "LNE", CurrencyName = "Lines", IsActive = true };
                 var unit = new UnitTable { UnitId = "LNE", UnitName = "Lines", IsActive = true };
@@ -331,21 +393,53 @@ public class PostgreSqlCompanyKeysTests
                 var type = new InventTypeTable { TypeCode = "LNE", TypeName = "Lines type", IsActive = true };
                 app.AddRange(currency, unit, vendor, group, type);
                 await app.SaveChangesAsync();
-                var item = new InventTable { ItemId = "LNE-1", ItemName = "Line item", IsActive = true, CurrencyId = currency.RecId, UnitId = unit.RecId,
-                    VendorId = vendor.RecId, InventGroupId = group.RecId, InventTypeId = type.RecId, PackQty = 1m };
+                _itemDictionaries = (currency.RecId, unit.RecId, vendor.RecId, group.RecId, type.RecId);
+            }
+            if (!_items.TryGetValue(dataAreaId, out var id))
+            {
+                var d = _itemDictionaries.Value;
+                // Ten sam kod w każdej spółce: kod jest unikalny tylko w spółce (decyzja 4.1).
+                var item = new InventTable { DataAreaId = dataAreaId, ItemId = "LNE-1", ItemName = "Line item", IsActive = true,
+                    CurrencyId = d.Currency, UnitId = d.Unit, VendorId = d.Vendor, InventGroupId = d.Group, InventTypeId = d.Type, PackQty = 1m,
+                    ItemKind = ItemKinds.Goods, FulfillmentMethod = FulfillmentMethods.Purchase };
                 app.Add(item);
                 await app.SaveChangesAsync();
-                _itemFixtures = (item.RecId, unit.RecId);
+                _items[dataAreaId] = id = item.RecId;
             }
-            var line = new SalesQuotationLine
-            {
-                DataAreaId = dataAreaId, QuotationId = quotationId, LineNum = lineNum, ItemId = _itemFixtures.Value.Item, UnitId = _itemFixtures.Value.Unit,
-                Description = "line", SalesQty = 1, SalesPrice = 10, LineAmount = 10, CreatedDateTime = DateTime.UtcNow
-            };
-            app.SalesQuotationLines.Add(line);
-            await app.SaveChangesAsync();
-            return line.RecId;
+            return id;
         }
+        public long OrderStatus { get; private set; }
+        public long OrderType { get; private set; }
+
+        /// <summary>Zamówienie sprzedaży spółki (klient i projekt tej samej spółki wymuszają złożone FK).</summary>
+        public async Task<long> AddOrderAsync(string dataAreaId, string number, long? custId, long? projectId, long salesRepId)
+        {
+            await using var app = NewApp();
+            await EnsureOrderFixturesAsync(app);
+            var order = new SalesOrder { DataAreaId = dataAreaId, SalesOrderId = number, CustId = custId, ProjId = projectId, SalesOrderStatus = OrderStatus,
+                OrderTypeId = OrderType, SalesRepId = salesRepId, CreatedDate = DateTime.UtcNow };
+            app.SalesOrders.Add(order);
+            await app.SaveChangesAsync();
+            return order.RecId;
+        }
+
+        public async Task EnsureOrderFixturesAsync(AppDbContext? app = null)
+        {
+            if (OrderStatus != 0) return;
+            await using var own = app == null ? NewApp() : null;
+            var ctx = app ?? own!;
+            var status = new SalesOrderStatus { StatusId = 1, StatusCode = "OPEN", StatusName = "Open", IsActive = true, IsDefault = true };
+            var type = new OrderTypeTable { TypeCode = "STD", TypeName = "Standard", IsActive = true };
+            ctx.AddRange(status, type);
+            // Numerator zamówień w każdej istniejącej spółce: numer nowego zamówienia nadaje serwer (US-007, TSK-013).
+            foreach (var company in await ctx.Companies.Select(c => c.DataAreaId).ToListAsync())
+                if (!await ctx.NumberSequences.AnyAsync(n => n.DataAreaId == company && n.Code == Gr8B.Controllers.SalesOrdersController.NumberSequenceCode))
+                    ctx.NumberSequences.Add(new NumberSequence { DataAreaId = company, Code = Gr8B.Controllers.SalesOrdersController.NumberSequenceCode,
+                        Format = "SO-{###}", NextNumber = 1, ResetAnnually = false, LastReset = DateTime.UtcNow, CreatedDateTime = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+            (OrderStatus, OrderType) = (status.RecId, type.RecId);
+        }
+
         public async Task<long> AddEmployeeAsync()
         {
             await using var app = NewApp();

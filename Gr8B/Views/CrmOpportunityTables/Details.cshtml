@@ -1,0 +1,84 @@
+@model Gr8B.Models.CrmOpportunityTable
+
+@{
+    ViewData["Title"] = "Szansa";
+}
+
+<h1>@Model.Title</h1>
+@if (TempData["OpportunityError"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+<div class="row">
+    <div class="col-md-6">
+        <dl class="row">
+            <dt class="col-sm-5">Klient</dt><dd class="col-sm-7">@Model.Cust.CustAlias - @Model.Cust.CustName</dd>
+            <dt class="col-sm-5">Kontakt</dt><dd class="col-sm-7">@(Model.ContactPersonRec == null ? "" : Model.ContactPersonRec.LastName + " " + Model.ContactPersonRec.FirstName)</dd>
+            <dt class="col-sm-5">Odpowiedzialny</dt><dd class="col-sm-7">@Model.Responsible.LastName @Model.Responsible.FirstName</dd>
+            <dt class="col-sm-5">Etap</dt><dd class="col-sm-7">@Model.Stage.Name</dd>
+            <dt class="col-sm-5">Wynik</dt><dd class="col-sm-7">@Gr8B.Models.OpportunityOutcome.Label(Model.Outcome)</dd>
+            <dt class="col-sm-5">Źródło</dt><dd class="col-sm-7">@Model.Source</dd>
+            <dt class="col-sm-5">Kwota netto</dt><dd class="col-sm-7">@(Model.EstRevenue?.ToString("N2") ?? "") @Model.Currency?.CurrencyCode</dd>
+            <dt class="col-sm-5">Prawdopodobieństwo</dt><dd class="col-sm-7">@(Model.Probability == null ? "" : Model.Probability + " %")</dd>
+            <dt class="col-sm-5">Przewidywane zamknięcie</dt><dd class="col-sm-7">@Model.ExpectedCloseDate?.ToString("yyyy-MM-dd")</dd>
+            @if (!Model.IsOpen)
+            {
+                <dt class="col-sm-5">Data zamknięcia</dt><dd class="col-sm-7">@Model.ClosedDate?.ToString("yyyy-MM-dd")</dd>
+                <dt class="col-sm-5">Powód zamknięcia</dt><dd class="col-sm-7">@Model.CloseReason</dd>
+            }
+            @if (Model.WonSalesOrderRecId != null)
+            {
+                <dt class="col-sm-5">Zamówienie wygranej</dt>
+                <dd class="col-sm-7" data-won-order="@ViewBag.WonOrderNumber"><a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@Model.WonSalesOrderRecId">@ViewBag.WonOrderNumber</a></dd>
+            }
+        </dl>
+    </div>
+    <div class="col-md-6">
+        @if (Model.IsOpen)
+        {
+            <form asp-action="ChangeStage" asp-route-id="@Model.RecId" method="post" class="form-inline mb-3">
+                <input type="hidden" name="version" value="@Model.Version" />
+                <label class="mr-2" for="stageId">Zmień etap</label>
+                <select name="stageId" id="stageId" class="form-control mr-2" asp-items="ViewBag.Stages"><option value="">Wybierz etap...</option></select>
+                <button type="submit" class="btn btn-secondary">Zmień etap</button>
+            </form>
+            <a asp-action="Edit" asp-route-id="@Model.RecId" class="btn btn-primary">Edytuj</a>
+            <a asp-action="Close" asp-route-id="@Model.RecId" class="btn btn-outline-danger">Zamknij szansę</a>
+        }
+    </div>
+</div>
+@{ var quotations = (IReadOnlyList<Gr8B.ViewModels.OpportunityQuotationRow>)ViewBag.Quotations; }
+<h4 class="mt-4">Oferty</h4>
+@if (quotations.Count == 0)
+{
+    <p class="text-muted" data-opportunity-quotations="0">Brak ofert. Ofertę powiąże się z szansą w nagłówku oferty.</p>
+}
+else
+{
+    <p class="text-muted small">Przegrana jednej oferty nie zamyka szansy. Wygraną ustala pierwsze potwierdzone zamówienie z oferty szansy.</p>
+    <table class="table table-sm" data-opportunity-quotations="@quotations.Count">
+        <thead><tr><th>Oferta</th><th>Data</th><th>Status</th><th>Zamówienie</th></tr></thead>
+        <tbody>
+        @foreach (var q in quotations)
+        {
+            <tr>
+                <td><a asp-controller="SalesQuotationTables" asp-action="Details" asp-route-id="@q.RecId">@q.QuotationId</a></td>
+                <td>@q.QuotationDate?.ToString("yyyy-MM-dd")</td>
+                <td>@q.StatusName</td>
+                <td>@if (q.SalesOrderRecId != null) { <a asp-controller="SalesOrders" asp-action="Details" asp-route-id="@q.SalesOrderRecId">@q.SalesOrderNumber</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+<h4 class="mt-4">Historia etapów</h4>
+<table class="table table-sm">
+    <thead><tr><th>Data (UTC)</th><th>Z etapu</th><th>Na etap</th></tr></thead>
+    <tbody>
+    @foreach (var h in Model.StageHistory.OrderBy(h => h.ChangedDateTime).ThenBy(h => h.RecId))
+    {
+        <tr><td>@h.ChangedDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@(h.FromStage?.Name ?? "—")</td><td>@h.ToStage.Name</td></tr>
+    }
+    </tbody>
+</table>
+<div><a asp-action="Index">Wróć do listy</a></div>

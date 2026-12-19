@@ -1,0 +1,58 @@
+@model Gr8B.Models.SalesQuotationVersion
+
+@{
+    ViewBag.Title = $"Oferta {Model.QuotationNumber} — wersja {Model.VersionNo}";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@* TSK-020: treść wydanej wersji pochodzi wyłącznie z migawki; zmiany kartotek i kolejne szkice jej nie zmieniają. *@
+<div class="content-header mb-3">
+    <h1 class="m-0"><i class="fas fa-file-invoice-dollar"></i> @ViewBag.Title</h1>
+    <div class="text-muted small">Wydano @Model.ReleasedDateTime.ToString("yyyy-MM-dd HH:mm") UTC, @Model.ReleasedByAccount; profil @Model.ProfileVersion</div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Klient</dt><dd class="col-sm-9">@Model.CustAlias — @Model.CustName</dd>
+            <dt class="col-sm-3">Data oferty</dt><dd class="col-sm-9">@Model.QuotationDate.ToString("yyyy-MM-dd")</dd>
+            <dt class="col-sm-3">Ważna do</dt><dd class="col-sm-9">@Model.ValidUntilDate.ToString("yyyy-MM-dd")</dd>
+            <dt class="col-sm-3">Waluta</dt><dd class="col-sm-9">@Model.CurrencyCode</dd>
+            <dt class="col-sm-3">Warunki płatności</dt><dd class="col-sm-9">@Model.PaymentTermsName</dd>
+            <dt class="col-sm-3">Warunki dostawy</dt><dd class="col-sm-9">@Model.DeliveryTermsName</dd>
+            <dt class="col-sm-3">Uwagi</dt><dd class="col-sm-9">@Model.Notes</dd>
+            <dt class="col-sm-3">Przekazanie</dt>
+            <dd class="col-sm-9">@(Model.HandoverDate == null ? "nieodnotowane" : $"{Model.HandoverDate:yyyy-MM-dd}, {Model.HandoverChannel} ({Model.HandoverRecordedByAccount})")</dd>
+        </dl>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body p-0">
+        <table class="table table-sm m-0" id="versionLines">
+            <thead class="thead-light">
+                <tr><th>LP</th><th>Towar</th><th>Opis</th><th class="text-end">Ilość</th><th>Jedn.</th><th class="text-end">Cena</th><th class="text-end">Rabat %</th><th class="text-end">Kwota</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Model.Lines.OrderBy(l => l.LineNum))
+                {
+                    <tr>
+                        <td>@l.LineNum</td>
+                        <td>@l.ItemCode — @l.ItemName</td>
+                        <td>@l.Description</td>
+                        <td class="text-end">@l.Qty.ToString("0.######")</td>
+                        <td>@l.UnitCode</td>
+                        <td class="text-end">@l.SalesPrice.ToString("0.00####")</td>
+                        <td class="text-end">@l.DiscountPercent.ToString("0.##")</td>
+                        <td class="text-end">@Gr8B.Engine.MoneyFormat.Format(l.LineAmount, Model.CurrencyCode)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr><th colspan="7" class="text-end">Razem</th><th class="text-end" id="versionTotal">@Gr8B.Engine.MoneyFormat.Format(Model.TotalAmount, Model.CurrencyCode)</th></tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<a asp-action="Details" asp-route-id="@Model.QuotationRecId" class="btn btn-sm btn-secondary">Powrót do oferty</a>

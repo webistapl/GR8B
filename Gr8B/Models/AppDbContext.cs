@@ -38,6 +38,64 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CompanyMembership> CompanyMemberships { get; set; }
 
+    public virtual DbSet<OperationRightAssignment> OperationRightAssignments { get; set; }
+
+    public virtual DbSet<SalesOrderConfirmation> SalesOrderConfirmations { get; set; }
+
+    public virtual DbSet<SalesOrderConfirmationLine> SalesOrderConfirmationLines { get; set; }
+
+    public virtual DbSet<SalesOrderStatusChange> SalesOrderStatusChanges { get; set; }
+
+    public virtual DbSet<SalesQuotationVersion> SalesQuotationVersions { get; set; }
+
+    public virtual DbSet<SalesQuotationVersionLine> SalesQuotationVersionLines { get; set; }
+
+    public virtual DbSet<SalesQuotationStatusChange> SalesQuotationStatusChanges { get; set; }
+
+    public virtual DbSet<SalesFulfillment> SalesFulfillments { get; set; }
+
+    public virtual DbSet<SalesFulfillmentLine> SalesFulfillmentLines { get; set; }
+    public virtual DbSet<SalesFulfillmentReversal> SalesFulfillmentReversals { get; set; }
+    public virtual DbSet<SettlementDraft> SettlementDrafts { get; set; }
+
+    public virtual DbSet<SettlementDraftLine> SettlementDraftLines { get; set; }
+
+    public virtual DbSet<WorkOrder> WorkOrders { get; set; }
+
+    public virtual DbSet<WorkOrderStatusChange> WorkOrderStatusChanges { get; set; }
+
+    public virtual DbSet<WorkExecutionCard> WorkExecutionCards { get; set; }
+
+    public virtual DbSet<WorkExecutionReview> WorkExecutionReviews { get; set; }
+
+    public virtual DbSet<WorkExecutionReversal> WorkExecutionReversals { get; set; }
+
+    public virtual DbSet<PurchOrderConfirmation> PurchOrderConfirmations { get; set; }
+
+    public virtual DbSet<PurchOrderConfirmationLine> PurchOrderConfirmationLines { get; set; }
+
+    public virtual DbSet<PurchOrderChange> PurchOrderChanges { get; set; }
+    public virtual DbSet<PurchOrderReceipt> PurchOrderReceipts { get; set; }
+    public virtual DbSet<PurchOrderReceiptReversal> PurchOrderReceiptReversals { get; set; }
+    public virtual DbSet<ProductionTemplate> ProductionTemplates { get; set; }
+    public virtual DbSet<ProductionTemplateOperation> ProductionTemplateOperations { get; set; }
+    public virtual DbSet<ProductionTemplateComponent> ProductionTemplateComponents { get; set; }
+    public virtual DbSet<ProductionOrder> ProductionOrders { get; set; }
+    public virtual DbSet<ProductionOrderOperation> ProductionOrderOperations { get; set; }
+    public virtual DbSet<ProductionOrderComponent> ProductionOrderComponents { get; set; }
+    public virtual DbSet<ProductionOrderStatusChange> ProductionOrderStatusChanges { get; set; }
+    public virtual DbSet<ProductionOperationReport> ProductionOperationReports { get; set; }
+    public virtual DbSet<ProductionOutputReport> ProductionOutputReports { get; set; }
+    public virtual DbSet<ProductionReportReversal> ProductionReportReversals { get; set; }
+
+    public virtual DbSet<SalesOrderRemainderCancellation> SalesOrderRemainderCancellations { get; set; }
+
+    public virtual DbSet<RoleOperationRight> RoleOperationRights { get; set; }
+
+    public virtual DbSet<OperationRightChangeLog> OperationRightChangeLogs { get; set; }
+
+    public virtual DbSet<DocumentCreateOperation> DocumentCreateOperations { get; set; }
+
     public virtual DbSet<ContractTypeDictionary> ContractTypeDictionaries { get; set; }
 
     public virtual DbSet<CountryTable> CountryTables { get; set; }
@@ -56,7 +114,7 @@ public virtual DbSet<AttachmentCategory> AttachmentCategories { get; set; }
 
     public virtual DbSet<CrmOpportunityStageTable> CrmOpportunityStageTables { get; set; }
 
-    public virtual DbSet<CrmOpportunityStatusTable> CrmOpportunityStatusTables { get; set; }
+    public virtual DbSet<CrmOpportunityStageHistory> CrmOpportunityStageHistories { get; set; }
 
     public virtual DbSet<CrmOpportunityTable> CrmOpportunityTables { get; set; }
 

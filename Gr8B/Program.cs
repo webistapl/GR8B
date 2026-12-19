@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using System.Net;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Gr8B.Models;
@@ -26,6 +29,26 @@ if (bootstrapRequested && effectiveArgs.Any(a => a.Contains("AdminPassword", Str
 
 var builder = WebApplication.CreateBuilder(effectiveArgs);
 
+var protectionKeyPath = builder.Configuration["DataProtection:KeyPath"];
+if (!string.IsNullOrWhiteSpace(protectionKeyPath))
+    builder.Services.AddDataProtection().SetApplicationName("Gr8B")
+        .PersistKeysToFileSystem(new DirectoryInfo(protectionKeyPath));
+
+var knownProxy = builder.Configuration["ReverseProxy:KnownProxy"];
+if (!string.IsNullOrWhiteSpace(knownProxy))
+{
+    var proxyAddress = IPAddress.Parse(knownProxy);
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.KnownProxies.Add(proxyAddress);
+    });
+}
+
+builder.Services.AddHealthChecks().AddCheck<Gr8B.Infrastructure.DatabaseReadinessCheck>("database");
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -47,6 +70,27 @@ builder.Services.AddRazorPages();
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 builder.Services.Configure<BootstrapOptions>(builder.Configuration.GetSection("Bootstrap"));
 builder.Services.AddScoped<AdminAccessGuard>();
+builder.Services.AddSingleton<Gr8B.Engine.IFinanceProfileGate, Gr8B.Engine.ConfigurationFinanceProfileGate>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesOrderConfirmationService, Gr8B.Engine.SalesOrderConfirmationService>();
+builder.Services.AddScoped<Gr8B.Engine.SalesQuotationReleaseService>();
+builder.Services.AddScoped<Gr8B.Engine.SalesQuotationConversionService>();
+builder.Services.AddScoped<Gr8B.Engine.SalesQuotationCopyService>();
+builder.Services.AddScoped<Gr8B.Engine.IOrderExecutionReader, Gr8B.Engine.FulfillmentExecutionReader>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesFulfillmentService, Gr8B.Engine.SalesFulfillmentService>();
+builder.Services.AddSingleton<Gr8B.Engine.IFulfillmentAllocationReader, Gr8B.Engine.NoAllocationReader>();
+builder.Services.AddScoped<Gr8B.Engine.IFulfillmentReversalService, Gr8B.Engine.FulfillmentReversalService>();
+builder.Services.AddScoped<Gr8B.Engine.ISettlementDraftService, Gr8B.Engine.SettlementDraftService>();
+builder.Services.AddScoped<Gr8B.Engine.WorkCardReader>();
+builder.Services.AddScoped<Gr8B.Engine.IWorkCardReader>(sp => sp.GetRequiredService<Gr8B.Engine.WorkCardReader>());
+builder.Services.AddScoped<Gr8B.Engine.IWorkExecutionReader>(sp => sp.GetRequiredService<Gr8B.Engine.WorkCardReader>());
+builder.Services.AddScoped<Gr8B.Engine.IWorkCardService, Gr8B.Engine.WorkCardService>();
+builder.Services.AddScoped<Gr8B.Engine.IPurchaseOrderService, Gr8B.Engine.PurchaseOrderService>();
+builder.Services.AddScoped<Gr8B.Engine.IPurchaseReceiptService, Gr8B.Engine.PurchaseReceiptService>();
+builder.Services.AddScoped<Gr8B.Engine.IProductionService, Gr8B.Engine.ProductionService>();
+builder.Services.AddScoped<Gr8B.Engine.IProductionExecutionService, Gr8B.Engine.ProductionExecutionService>();
+builder.Services.AddScoped<Gr8B.Engine.IWorkOrderService, Gr8B.Engine.WorkOrderService>();
+builder.Services.AddScoped<Gr8B.Engine.ISalesOrderRevisionService, Gr8B.Engine.SalesOrderRevisionService>();
+builder.Services.AddScoped<Gr8B.Security.IOperationRightService, Gr8B.Security.OperationRightService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyContext, Gr8B.Companies.HttpCompanyContext>();
 builder.Services.AddScoped<Gr8B.Companies.ICompanyCache, Gr8B.Companies.CompanyCache>();
@@ -57,6 +101,8 @@ builder.Services.AddScoped<NumberSequenceService>();
 builder.Services.AddScoped<INumberSequenceService, NumberSequenceService>();
 
 builder.Services.AddScoped<ISalesInvoiceService, SalesInvoiceService>();
+builder.Services.AddScoped<ICrmOpportunityService, CrmOpportunityService>();
+builder.Services.AddScoped<ICrmActivityService, CrmActivityService>();
 builder.Host.UseSerilog((ctx, lc) =>
 {
     lc.ReadFrom.Configuration(ctx.Configuration);
@@ -102,6 +148,8 @@ if (bootstrapRequested)
 }
 
 // === Middleware pipeline ===
+if (!string.IsNullOrWhiteSpace(knownProxy))
+    app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -122,6 +170,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseAjaxRequestMarker();
+
+app.MapHealthChecks("/health/ready").AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",

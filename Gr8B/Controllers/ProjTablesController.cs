@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -108,7 +108,6 @@ namespace Gr8B.Controllers
                 .Include(p => p.ProjStatusNavigation)
                 .Include(p => p.Phase)
                 .Include(p => p.RiskLevel)
-                .Include(p => p.SalesOrders)
                 .Include(p => p.ProjActivities)
                 //.Include(p => p.TimeRegistrations)
                 //.Include(p => p.ProjectCosts)
@@ -127,7 +126,23 @@ namespace Gr8B.Controllers
             vm.PhaseName = entity.Phase?.Name;
             vm.RiskLevelName = entity.RiskLevel?.Name;
 
-            return View(vm);
+            // Dokumenty sprzedaży projektu z odnośnikami (TSK-029): oferty tylko tej samej spółki, zamówienia po kluczu projektu.
+            var quotations = await _context.SalesQuotationTables.InCompany(entity.DataAreaId)
+                .Where(q => q.ProjectId == id)
+                .Include(q => q.SalesQuotationStatusNavigation)
+                .OrderBy(q => q.QuotationDate).ThenBy(q => q.RecId)
+                .Select(q => new ProjectDocumentLink("Oferta", "SalesQuotationTables", q.RecId, q.QuotationId ?? "",
+                    q.SalesQuotationStatusNavigation == null ? null : q.SalesQuotationStatusNavigation.StatusName, q.QuotationDate, q.CustId != entity.CustId))
+                .ToListAsync();
+            var orders = await _context.SalesOrders
+                .Where(o => o.ProjId == id)
+                .Include(o => o.SalesOrderStatusNavigation)
+                .OrderBy(o => o.CreatedDate).ThenBy(o => o.RecId)
+                .Select(o => new ProjectDocumentLink("Zamówienie", "SalesOrders", o.RecId, o.SalesOrderId,
+                    o.SalesOrderStatusNavigation.StatusName, o.CreatedDate, o.CustId != entity.CustId))
+                .ToListAsync();
+
+            return View(new ProjectCardVM { DataAreaId = entity.DataAreaId, Project = vm, Quotations = quotations, Orders = orders });
         }
 
 
@@ -178,7 +193,8 @@ namespace Gr8B.Controllers
                     .ToListAsync(),
 
                 IsActive = true,
-                CreatedDate = DateTime.UtcNow
+                CreatedDate = DateTime.UtcNow,
+                CreateToken = Guid.NewGuid() // jedna operacja utworzenia na otwarty formularz (US-007)
             };
 
             return View(vm);
@@ -228,19 +244,45 @@ namespace Gr8B.Controllers
 
        
         
+        /// <summary>Stały kod rodzaju dokumentu w operacjach tworzenia (US-007).</summary>
+        public const string CreateOperationDocumentType = "Project";
+
+        // POST: ProjTables/Create
+        // Ponowienie tego samego formularza (ten sam token) zwraca wcześniej utworzony projekt zamiast duplikatu (US-007).
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ProjTableVM model)
         {
+            var dataAreaId = await _company.CodeAsync();
+            // Konto (tekst) i pracownik (RecId) są odrębne; brak powiązania = odmowa 403, bez wartości zastępczych.
+            var actor = _userContextService.RequireActor();
+            if (model.CreateToken == Guid.Empty)
+            {
+                // Formularz bez tokenu (np. otwarty przed wdrożeniem): nowy token, a zapis wymaga świadomego ponowienia.
+                ModelState.AddModelError(string.Empty, "Formularz nie ma identyfikatora operacji. Sprawdź dane i zapisz ponownie.");
+                ModelState.Remove(nameof(ProjTableVM.CreateToken));
+                model.CreateToken = Guid.NewGuid();
+                await PrepareDropdownsAsync(model);
+                return View(model);
+            }
+
+            var operations = new DocumentCreateOperations(_context);
+            var requestHash = CreateRequestHash(model);
+            // Udana operacja jest rozpoznawana przed walidacją (w tym przed kontrolą nazwy) i przed rezerwacją numeru.
+            var completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken);
+            if (completed != null)
+                return await CompletedCreateAsync(completed, requestHash, model);
+
             await CustomerBelongsToCompanyAsync(model);
+            await ParentBelongsToCompanyAsync(model);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
                 return View(model);
             }
 
-            // ✅ Sprawdzenie unikalności ProjName
-            bool nameExists = await _context.ProjTables
+            // Nazwa projektu jest unikalna w spółce (D02): projekty innej spółki nie blokują nazwy ani nie zdradzają jej istnienia.
+            bool nameExists = await (await OwnAsync())
                 .AnyAsync(p => p.ProjName == model.ProjName);
 
             if (nameExists)
@@ -250,46 +292,89 @@ namespace Gr8B.Controllers
                 return View(model);
             }
 
-            // Konto (tekst) i pracownik (RecId) są odrębne; brak powiązania = odmowa 403, bez wartości zastępczych.
-            var actor = _userContextService.RequireActor();
             var employeeRecId = await _userContextService.RequireEmployeeRecIdAsync();
-
-            
-
-            // 🔢 Wygenerowanie ProjId
-            var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", await _company.CodeAsync(), employeeRecId);
-
-            // ✅ Sprawdzenie unikalności wygenerowanego numeru (na wypadek kolizji)
-            bool idExists = await _context.ProjTables
-                .AnyAsync(p => p.ProjId == projId);
-
-            if (idExists)
+            long projectRecId;
+            await using (var transaction = await _context.Database.BeginTransactionAsync())
             {
-                // Możesz też wygenerować ponownie albo przerwać
-                ModelState.AddModelError("", $"Wygenerowany numer projektu '{projId}' już istnieje. Spróbuj ponownie.");
-                await PrepareDropdownsAsync(model);
-                return View(model);
+                // Zajęcie operacji przed numerem: równoległe żądanie z tym samym tokenem czeka tutaj i nie rezerwuje numeru.
+                var claim = await operations.TryClaimAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken, requestHash);
+                if (claim == null)
+                {
+                    await transaction.RollbackAsync();
+                    completed = await operations.FindAsync(dataAreaId, CreateOperationDocumentType, actor.AccountId, model.CreateToken);
+                    if (completed != null)
+                        return await CompletedCreateAsync(completed, requestHash, model);
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać projektu. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(model);
+                    return View(model);
+                }
+
+                // Numer nadaje serwer w numeracji spółki; jego unikalność w spółce egzekwuje baza (UQ_ProjTable_Company_ProjId).
+                var projId = await _numberSequenceService.GetNextNumberAsync("PRJ", dataAreaId, employeeRecId);
+
+                var entity = _mapper.Map<ProjTable>(model);
+                entity.RecId = 0;
+                entity.ProjId = projId;
+                entity.DataAreaId = dataAreaId;
+
+                entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
+                entity.ModifiedBy = entity.CreatedBy;
+                entity.CreatedDate = DateTime.UtcNow;
+                entity.ModifiedDate = DateTime.UtcNow;
+
+                _context.ProjTables.Add(entity);
+                try
+                {
+                    await _context.SaveChangesAsync();
+                    await operations.CompleteAsync(claim.Value, entity.RecId);
+                    await transaction.CommitAsync();
+                }
+                catch (DbUpdateException)
+                {
+                    // Numer lub klucz obcy odrzucone przez bazę: wycofanie usuwa też zajęcie operacji, bez cichego sukcesu.
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+                    ModelState.AddModelError(string.Empty, "Nie udało się zapisać projektu. Sprawdź dane i ponów zapis.");
+                    await PrepareDropdownsAsync(model);
+                    return View(model);
+                }
+                projectRecId = entity.RecId;
             }
 
-            var entity = _mapper.Map<ProjTable>(model);
-            entity.ProjId = projId;
-            entity.DataAreaId = await _company.CodeAsync();
-
-            entity.CreatedBy = actor.AccountId; // kolumna tekstowa przechowuje konto Identity
-            entity.ModifiedBy = entity.CreatedBy;
-            entity.CreatedDate = DateTime.UtcNow;
-            entity.ModifiedDate = DateTime.UtcNow;
-
-            _context.ProjTables.Add(entity);
-            await _context.SaveChangesAsync();
-
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Details), new { id = projectRecId });
         }
+
+        /// <summary>
+        /// Wynik zatwierdzonej operacji: ta sama treść zwraca odnośnik do tego samego projektu, inna treść to jawny konflikt.
+        /// Kontrola członkostwa spółki już się odbyła (filtr), a projekt jest czytany wyłącznie w bieżącej spółce.
+        /// </summary>
+        private async Task<IActionResult> CompletedCreateAsync(DocumentCreateOperation completed, string requestHash, ProjTableVM model)
+        {
+            var project = completed.DocumentRecId == null ? null
+                : await (await OwnAsync()).AsNoTracking().Where(p => p.RecId == completed.DocumentRecId)
+                    .Select(p => new { p.RecId, p.ProjId }).FirstOrDefaultAsync();
+            if (project != null && string.Equals(completed.RequestHash, requestHash, StringComparison.Ordinal))
+                return RedirectToAction(nameof(Details), new { id = project.RecId });
+
+            ModelState.AddModelError(string.Empty, project == null
+                ? "Ta operacja została już zakończona, ale jej projekt nie jest dostępny. Otwórz nowy formularz."
+                : $"Ten formularz utworzył już projekt {project.ProjId} z innymi danymi. Otwórz projekt albo nowy formularz.");
+            await PrepareDropdownsAsync(model);
+            var conflict = View(model);
+            conflict.StatusCode = StatusCodes.Status409Conflict;
+            return conflict;
+        }
+
+        /// <summary>Treść żądania utworzenia (pola zapisywane z formularza, daty bez czasu); kolejność pól jest częścią kontraktu.</summary>
+        private static string CreateRequestHash(ProjTableVM m) => DocumentCreateOperations.Hash(
+            "v1", m.ProjName, m.Description, m.ProjStatus, m.ProjType, m.ProjGroupId, m.StartDate?.Date, m.EndDate?.Date, m.ManagerId,
+            m.CurrencyCode, m.IsActive, m.ProjPriority, m.BudgetAmount, m.ActualAmount, m.Notes, m.CustId, m.VendId, m.PhaseId,
+            m.RiskLevelId, m.ProgressPercent, m.ParentProjId);
 
         [HttpGet]
         public async Task<JsonResult> IsProjNameAvailable(string projName)
         {
-            bool exists = await _context.ProjTables.AnyAsync(p => p.ProjName == projName);
+            bool exists = await (await OwnAsync()).AnyAsync(p => p.ProjName == projName); // w spółce (D02)
             return Json(!exists); // true = dostępna
         }
 
@@ -297,17 +382,30 @@ namespace Gr8B.Controllers
         private async Task<IQueryable<CustTable>> OwnCustomersAsync() => _context.CustTables.InCompany(await _company.CodeAsync());
 
         /// <summary>Klient wskazany w formularzu musi należeć do bieżącej spółki (baza egzekwuje to złożonym FK).</summary>
-        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model)
+        private async Task<bool> CustomerBelongsToCompanyAsync(ProjTableVM model, long? unchangedCustId = null)
         {
             if (!model.CustId.HasValue) return true;
-            if (await (await OwnCustomersAsync()).AnyAsync(c => c.RecId == model.CustId.Value)) return true;
-            ModelState.AddModelError(nameof(ProjTableVM.CustId), "Wybrany klient nie istnieje w bieżącej spółce.");
+            var error = await MasterDataReferences.CustomerErrorAsync(_context, await _company.CodeAsync(), model.CustId, unchangedCustId);
+            if (error == null) return true;
+            ModelState.AddModelError(nameof(ProjTableVM.CustId), error);
             return false;
+        }
+
+        /// <summary>US-006: projekt nadrzędny istnieje w bieżącej spółce i nie jest samym projektem (baza egzekwuje spółkę złożonym FK).</summary>
+        private async Task ParentBelongsToCompanyAsync(ProjTableVM model, long? selfId = null)
+        {
+            if (!model.ParentProjId.HasValue) return;
+            if (model.ParentProjId == selfId)
+                ModelState.AddModelError(nameof(ProjTableVM.ParentProjId), "Projekt nie może być swoim projektem nadrzędnym.");
+            else if (!await (await OwnAsync()).AnyAsync(p => p.RecId == model.ParentProjId))
+                ModelState.AddModelError(nameof(ProjTableVM.ParentProjId), "Projekt nadrzędny nie istnieje w tej spółce.");
         }
 
         private async Task PrepareDropdownsAsync(ProjTableVM vm)
         {
+            var selectedCustomer = vm.CustId;
             vm.CustomerOptions = await (await OwnCustomersAsync())
+                .Where(c => c.IsActive || c.RecId == selectedCustomer)
                 .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CustName })
                 .ToListAsync();
 
@@ -374,7 +472,13 @@ namespace Gr8B.Controllers
             if (id != model.RecId)
                 return NotFound();
 
-            await CustomerBelongsToCompanyAsync(model);
+            var storedCustId = await (await OwnAsync()).Where(x => x.RecId == id).Select(x => x.CustId).FirstOrDefaultAsync();
+            await CustomerBelongsToCompanyAsync(model, storedCustId);
+            await ParentBelongsToCompanyAsync(model, id);
+            var dataAreaId = await _company.CodeAsync();
+            // Faktury robocze projektu muszą zachować klienta projektu (InvoiceSourceIntegrity, egzekwuje też baza).
+            var invoiceError = await InvoiceSourceIntegrity.ProjectCustomerChangeErrorAsync(_context, dataAreaId, id, model.CustId);
+            if (invoiceError != null) ModelState.AddModelError(nameof(ProjTableVM.CustId), invoiceError);
             if (!ModelState.IsValid)
             {
                 await PrepareDropdownsAsync(model);
@@ -391,8 +495,31 @@ namespace Gr8B.Controllers
             _mapper.Map(model, entity);
             entity.ModifiedDate = DateTime.UtcNow;
             entity.ModifiedBy = modifiedBy;
+            // US-006: zapis tylko na wersji z formularza; równoległa zmiana daje konflikt zamiast cichego nadpisania.
+            _context.Entry(entity).Property(p => p.Version).OriginalValue = model.Version;
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(string.Empty, "Projekt został zmieniony przez inną osobę po otwarciu formularza. Odśwież stronę i wprowadź zmiany ponownie.");
+                await PrepareDropdownsAsync(model);
+                var conflict = View(model);
+                conflict.StatusCode = StatusCodes.Status409Conflict;
+                return conflict;
+            }
+            catch (DbUpdateException ex) when (InvoiceSourceIntegrity.IsViolation(ex))
+            {
+                // Faktura powstała równolegle po sprawdzeniu: baza odmawia zmiany klienta projektu.
+                _context.ChangeTracker.Clear();
+                ModelState.AddModelError(nameof(ProjTableVM.CustId), await InvoiceSourceIntegrity.ProjectCustomerChangeErrorAsync(_context, dataAreaId, id, model.CustId)
+                    ?? InvoiceSourceIntegrity.ChangedSourceMessage);
+                await PrepareDropdownsAsync(model);
+                return View(model);
+            }
             return RedirectToAction(nameof(Index));
         }
 

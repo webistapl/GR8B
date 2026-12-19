@@ -12,6 +12,8 @@ using Gr8B.Mapping;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Gr8B.Companies;
+using Gr8B.Engine;
+using Npgsql;
 
 namespace Gr8B.Controllers
 {
@@ -82,6 +84,24 @@ namespace Gr8B.Controllers
                 vm.DictionaryWarnings.Add("Brak słownika krajów. Poproś administratora o jego uzupełnienie.");
             if (vm.CustTypeOptions.Count == 0)
                 vm.DictionaryWarnings.Add("Brak słownika rodzajów odbiorców. Nie można zapisać klienta, dopóki administrator go nie uzupełni.");
+        }
+
+        /// <summary>
+        /// TSK-015: przed zapisem pokazuje kartoteki spółki z tym samym NIP-em lub nazwą. Zwraca true, gdy formularz trzeba
+        /// pokazać ponownie (są podobne kartoteki, a użytkownik nie potwierdził zapisu mimo to).
+        /// </summary>
+        private async Task<bool> NeedsDuplicateDecisionAsync(CustTableVM vm, long? excludeRecId)
+        {
+            vm.Duplicates = (await CustomerDuplicateFinder.FindAsync(_context, await _company.CodeAsync(), vm.CustName, vm.Nip, excludeRecId)).ToList();
+            return vm.Duplicates.Count > 0 && !vm.ConfirmDuplicate;
+        }
+
+        private async Task FillOptionsAsync(CustTableVM vm)
+        {
+            vm.CountryOptions = await _context.CountryTables.OrderBy(c => c.CountryName)
+                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.CountryName }).ToListAsync();
+            vm.CustTypeOptions = await _context.CustomerTypeTables.OrderBy(c => c.TypeCode)
+                .Select(c => new SelectListItem { Value = c.RecId.ToString(), Text = c.TypeName }).ToListAsync();
         }
 
         // GET: CustTables/Create
@@ -167,6 +187,12 @@ namespace Gr8B.Controllers
                     .ToList();
                 AddDictionaryWarnings(custTableVM);
 
+                return View(custTableVM);
+            }
+            if (await NeedsDuplicateDecisionAsync(custTableVM, null))
+            {
+                await FillOptionsAsync(custTableVM);
+                AddDictionaryWarnings(custTableVM);
                 return View(custTableVM);
             }
             CustTable custTable = new CustTable();
@@ -276,6 +302,14 @@ namespace Gr8B.Controllers
             var custTable = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
             if (custTable == null)
                 return NotFound();
+            // Ostrzeżenie tylko wtedy, gdy zmiana nazwy lub NIP-u czyni kartotekę podobną do innej tej samej spółki.
+            var identityChanged = CustomerDuplicateFinder.NormalizeName(custTable.CustName) != CustomerDuplicateFinder.NormalizeName(custTableVM.CustName)
+                || CustomerDuplicateFinder.NormalizeNip(custTable.Nip) != CustomerDuplicateFinder.NormalizeNip(custTableVM.Nip);
+            if (identityChanged && await NeedsDuplicateDecisionAsync(custTableVM, custTable.RecId))
+            {
+                await FillOptionsAsync(custTableVM);
+                return View(custTableVM);
+            }
             _mapper.Map(custTableVM, custTable);
             await _context.SaveChangesAsync();
 
@@ -301,36 +335,59 @@ namespace Gr8B.Controllers
             return View(custTable);
         }
 
-        // POST: CustTables/Delete/5
+        /// <summary>
+        /// Wycofanie klienta (TSK-016): klient użyty w dokumentach, kontaktach lub aktywnościach jest tylko dezaktywowany,
+        /// więc historia pozostaje czytelna; usunięcie wiersza dotyczy wyłącznie klienta bez żadnych powiązań.
+        /// Wersja z formularza chroni przed działaniem na nieaktualnych danych.
+        /// </summary>
         [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]       
-        public async Task<IActionResult> DeleteConfirmed(long id)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(long id, uint version)
         {
-            var custTable = await (await OwnAsync())
-                .Include(c => c.SalesOrders)
-                .Include(c => c.CrmContactPeople)
-                //.Include(c => c.SalesInteractions)
-                .FirstOrDefaultAsync(c => c.RecId == id);
-
+            var custTable = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
             if (custTable == null)
-            {
                 return NotFound();
-            }
+            if (custTable.Version != version)
+                return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
 
-            // Sprawdzenie, czy istnieją powiązane rekordy
-            if (custTable.SalesOrders.Any() || custTable.CrmContactPeople.Any() /*|| custTable.SalesInteractions.Any()*/)
-            {
-                // Jeśli istnieją powiązane rekordy, oznacz `IsActive = false`
+            _context.Entry(custTable).Property(c => c.Version).OriginalValue = version;
+            var wasUsed = await MasterDataReferences.CustomerIsUsedAsync(_context, custTable.DataAreaId, custTable.RecId);
+            if (wasUsed)
                 custTable.IsActive = false;
-                _context.Update(custTable);
-            }
             else
-            {
-                // Jeśli brak powiązanych rekordów, usuń klienta
                 _context.CustTables.Remove(custTable);
-            }
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.ChangeTracker.Clear();
+                return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+            }
+            catch (DbUpdateException ex) when (!wasUsed &&
+                ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            {
+                _context.ChangeTracker.Clear();
+                var again = await (await OwnAsync()).FirstOrDefaultAsync(c => c.RecId == id);
+                if (again == null) return NotFound();
+                if (again.Version != version)
+                    return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+                if (!await MasterDataReferences.CustomerIsUsedAsync(_context, again.DataAreaId, again.RecId))
+                    throw;
+
+                again.IsActive = false;
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    _context.ChangeTracker.Clear();
+                    return Conflict("Klient został zmieniony przez inną osobę. Odśwież stronę i sprawdź go przed wycofaniem.");
+                }
+            }
             return RedirectToAction(nameof(Index));
         }
 
